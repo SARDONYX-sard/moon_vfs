@@ -44,7 +44,8 @@ impl Session {
                 found.push(Archive { plugin: loader(&name, &enabled).cloned(), name, origin: None });
             }
         }
-        for (_, slot) in self.overlay().iter() {
+        // Archives at the data folder's root only (a mod in a folder of its own has none).
+        for slot in self.overlay().slots().filter(|s| s.dir.is_none()) {
             if slot.rel.contains(['/', '\\']) || !is_archive(&slot.rel) {
                 continue;
             }

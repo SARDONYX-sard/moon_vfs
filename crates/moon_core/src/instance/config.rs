@@ -97,6 +97,10 @@ pub struct InstanceConfig {
     /// Overrides the game's data directory (relative to `game_dir`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub data_dir: Option<String>,
+    /// The folder of the game's mod loader (Reloaded-II's or Flagrum's), used instead of the
+    /// one found on this machine: its mods are imported from there and its loader DLLs used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loader_dir: Option<PathBuf>,
     /// Root of the instance's data; defaults to the instance directory in the home.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_dir: Option<PathBuf>,
@@ -160,6 +164,7 @@ impl InstanceConfig {
             executables: Vec::new(),
             selected_program: None,
             hidden_mod_actions: BTreeSet::new(),
+            loader_dir: None,
             compact_mod_menu: true,
             mod_menu_layouts: BTreeMap::new(),
         }

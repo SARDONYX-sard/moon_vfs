@@ -52,10 +52,27 @@ impl App {
         if let Some(session) = &self.session {
             let nexus = session.instance.game.nexus_domain.clone();
             let downloads = session.instance.downloads_dir();
+            let (reloaded, flagrum) = (session.instance.game.reloaded, session.instance.game.flagrum);
+            let gamebanana = reloaded || session.instance.game.gamebanana != 0;
+            let session_curseforge = session.instance.game.curseforge.clone();
             self.item(ui, t(k::menu::file::CHANGE_INSTANCE), Action::InstanceManager);
+            if reloaded {
+                self.item(ui, t(k::menu::file::IMPORT_RELOADED), Action::ImportFromLoader);
+            }
+            if gamebanana && ui.add(MenuItem::new(t(k::menu::file::GAMEBANANA))).clicked() {
+                ui.close();
+                self.open_gamebanana();
+            }
+            if !session_curseforge.is_empty() && ui.add(MenuItem::new(t(k::menu::file::CURSEFORGE))).clicked() {
+                ui.close();
+                self.open_curseforge();
+            }
+            if flagrum {
+                self.item(ui, t(k::menu::file::IMPORT_FLAGRUM), Action::ImportFromLoader);
+            }
             if ui.add(MenuItem::new(t(k::menu::file::INSTALL_MOD))).clicked() {
                 ui.close();
-                let dialog = rfd::FileDialog::new().add_filter(t(k::common::ARCHIVES), &["zip", "7z", "rar"]);
+                let dialog = rfd::FileDialog::new().add_filter(t(k::common::ARCHIVES), &["zip", "7z", "rar", "fmod"]);
                 let dialog = if downloads.is_dir() { dialog.set_directory(downloads) } else { dialog };
                 if let Some(file) = dialog.pick_file() {
                     self.actions.push(Action::ModTool(ModTool::Install(file)));

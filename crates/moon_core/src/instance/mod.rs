@@ -29,6 +29,9 @@ use crate::{
 
 /// Placeholder for the user's documents directory in a game's data directory.
 const DOCUMENTS: &str = "%DOCUMENTS%";
+/// A Reloaded-II game's mods folder below the instance when Reloaded-II is not set up.
+const FLAGRUM_BUILD: &str = "flagrum_build";
+const RELOADED_MODS: &str = "reloaded_mods";
 
 /// The user's documents directory (Bethesda games keep INIs and saves in `My Games` there).
 pub fn documents_dir() -> Option<PathBuf> {
@@ -206,6 +209,13 @@ impl Instance {
     /// reach the data with `%GAME_PATH%/../../..` (Kingdom Hearts III), and usvfs takes a
     /// `..` in a link target as a folder of that name, so nothing would be overlaid.
     pub fn target_dir(&self) -> PathBuf {
+        // Reloaded-II reads mods from its own folder (`ReloadedII.json`), unless the instance
+        // names another; without Reloaded-II set up, a folder of the instance.
+        if self.game.reloaded && self.config.data_dir.is_none() {
+            return self
+                .reloaded_loader()
+                .map_or_else(|| self.dir.join(RELOADED_MODS), |loader| clean(&loader.mods_dir));
+        }
         let data = self.config.data_dir.as_deref().unwrap_or(&self.game.data_dir);
         if let Some(rest) = data.strip_prefix(DOCUMENTS)
             && let Some(docs) = dirs::document_dir()
@@ -213,6 +223,36 @@ impl Instance {
             return clean(&docs.join(rest.trim_start_matches('/')));
         }
         if data.is_empty() { clean(&self.config.game_dir) } else { clean(&self.config.game_dir.join(data)) }
+    }
+
+    /// Reloaded-II's configuration for this instance: from the instance's loader folder when
+    /// set, else the one set up on this machine.
+    pub fn reloaded_loader(&self) -> Option<std::sync::Arc<moon_reloaded::LoaderConfig>> {
+        match &self.config.loader_dir {
+            Some(dir) => moon_reloaded::LoaderConfig::from_dir(dir).map(std::sync::Arc::new),
+            None => moon_reloaded::LoaderConfig::load().or_else(|| {
+                // Reloaded-II never set up here: the loader shipped with moon_vfs, configured
+                // on first use.
+                let bundle = moon_reloaded::bundle::Bundle::next_to_exe()?;
+                bundle.ensure_user_config().ok()?;
+                moon_reloaded::LoaderConfig::load()
+            }),
+        }
+    }
+
+    /// Flagrum's folder for this instance: the instance's loader folder when set (a Flagrum
+    /// data folder, with its `earc` folder), else Flagrum's own on this machine.
+    pub fn flagrum_dir(&self) -> Option<moon_flagrum::FlagrumDir> {
+        match &self.config.loader_dir {
+            Some(dir) => moon_flagrum::FlagrumDir::at(dir),
+            None => moon_flagrum::FlagrumDir::locate(),
+        }
+    }
+
+    /// Where a Flagrum game's mods are built for runs (see `session::flagrum`); the VFS
+    /// shows it over the game's `datas` folder.
+    pub fn flagrum_build_dir(&self) -> PathBuf {
+        self.dir.join(FLAGRUM_BUILD)
     }
 
     /// The program's folder of a Parless game, where Parless and its MLO are (the folder above

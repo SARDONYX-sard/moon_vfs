@@ -9,12 +9,14 @@ mod backup;
 pub(crate) use self::backup::backup_ns;
 mod conflicts;
 mod export;
+mod flagrum;
 mod hidden;
 mod manage;
 mod order_sync;
 mod overwrite;
 mod parless;
 mod plugins;
+mod reloaded;
 pub mod root;
 
 pub use self::{
@@ -22,6 +24,7 @@ pub use self::{
     backup::{BackupKind, backup_label, utc_label},
     conflicts::FileConflicts,
     export::copy_dir,
+    flagrum::FlagrumRun,
     manage::validate_name,
 };
 
@@ -200,13 +203,29 @@ impl Session {
         self.layers.clear();
         self.layer_index.clear();
         let mut files: Vec<&ModFiles> = Vec::with_capacity(self.layers.capacity() + 1);
+        // Reloaded-II games: each mod in a folder of its name (see `MountPlan::nested`). Flagrum
+        // mods too: their files are built, not shown, and every one has a `project.fproj`; the
+        // game's plain mods stay where they are.
+        let (reloaded, flagrum) = (self.instance.game.reloaded, self.instance.game.flagrum);
+        let nested = reloaded || flagrum;
+        let mut dirs: Vec<Option<&str>> = Vec::with_capacity(if nested { files.capacity() } else { 0 });
         for entry in self.profile.mods.active_layers() {
             self.layer_index.insert(entry.id, self.layers.len() as u32);
             self.layers.push(entry.id);
-            files.push(self.scans.get(&entry.id).map_or(&empty, |s| s));
+            let scan = self.scans.get(&entry.id).map_or(&empty, |s| s);
+            files.push(scan);
+            if reloaded
+                || (flagrum
+                    && (scan.get(moon_flagrum::PROJECT_FILE).is_some()
+                        || flagrum::is_flagrum_mod(&self.instance.mods_dir().join(&*entry.name))))
+            {
+                dirs.push(Some(&entry.name));
+            } else if nested {
+                dirs.push(None);
+            }
         }
         files.push(&self.overwrite);
-        self.overlay = Overlay::resolve(files);
+        self.overlay = Overlay::resolve_in(files, &dirs);
         self.reconcile_plugins();
     }
 
@@ -252,11 +271,18 @@ impl Session {
             Some(name) => mods_dir.join(name),
             None => self.instance.overwrite_dir(),
         };
+        let mut layers: Vec<PathBuf> = self.profile.mods.active_layers().map(|e| mods_dir.join(&*e.name)).collect();
+        if self.instance.game.flagrum {
+            // The Flagrum mods are shown as their build (see `flagrum`), above the plain mods.
+            layers.retain(|dir| !flagrum::is_flagrum_mod(dir));
+            layers.push(self.instance.flagrum_build_dir());
+        }
         MountPlan {
             target: self.instance.target_dir(),
-            layers: self.profile.mods.active_layers().map(|e| mods_dir.join(&*e.name)).collect(),
+            layers,
             overwrite: Some(overwrite),
             extra: self.profile_links(),
+            nested: self.instance.game.reloaded,
         }
     }
 

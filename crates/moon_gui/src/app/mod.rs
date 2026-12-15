@@ -10,6 +10,7 @@ mod collapsed;
 mod display;
 mod downloads;
 pub(crate) mod follows;
+pub(crate) mod gamebanana;
 mod instances;
 mod loot;
 pub(crate) mod lua;
@@ -21,6 +22,7 @@ pub(crate) mod nxm_ipc;
 mod plugin_games;
 pub(crate) mod reveal;
 pub(crate) mod shortcut;
+pub(crate) mod translate;
 mod updates;
 
 use std::time::{Duration, Instant};
@@ -111,6 +113,8 @@ pub(crate) struct App {
     pub install_chain: usize,
     /// The open tool plugin window, by tool id.
     pub tool: Option<&'static str>,
+    /// The GameBanana window of a Reloaded-II game, when open.
+    pub gamebanana: Option<Box<gamebanana::Banana>>,
     pub new_game: Option<NewGame>,
     /// The instance manager window, when open.
     pub instance_manager: Option<crate::ui::instance_manager::InstanceManager>,
@@ -194,6 +198,7 @@ impl App {
             install_near: None,
             install_chain: 0,
             tool: None,
+            gamebanana: None,
             running: None,
             new_game: None,
             instance_manager: None,

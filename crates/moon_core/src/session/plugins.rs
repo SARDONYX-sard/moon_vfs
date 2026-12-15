@@ -143,11 +143,14 @@ impl Session {
     }
 
     /// The load order files the game reads, with their contents: `plugins.txt` (and
-    /// `loadorder.txt`) in `%LOCALAPPDATA%/<game>`, or Morrowind's `Morrowind.ini`. Written
-    /// before a launch.
+    /// `loadorder.txt`) in `%LOCALAPPDATA%/<game>`, Morrowind's `Morrowind.ini`, Parless's MLO
+    /// or a Reloaded-II program's `AppConfig.json`. Written before a launch.
     pub fn load_order_files(&self) -> Vec<(PathBuf, Vec<u8>)> {
         if let Some(dir) = self.instance.parless_dir() {
             return self.parless_files(&dir);
+        }
+        if self.instance.game.reloaded {
+            return self.reloaded_files();
         }
         let Some(rules) = &self.instance.game.plugins else { return Vec::new() };
         let plugins = self.plugin_state.list.plugins();

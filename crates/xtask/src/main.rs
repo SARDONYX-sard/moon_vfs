@@ -6,12 +6,14 @@
 //!   commits get.
 //! - `release <version>`: set the workspace version, commit, tag `v<version>` and push both;
 //!   CI tests the commit, the Release workflow builds and publishes the tag.
+//! - `dev-files [dir]`: put `usvfs/` and `reloaded/` in `<dir>` (default `target/debug`).
 //! - `lua-types`: write the LuaLS definitions of the plugin API into `examples/plugins`.
 //! - `test-plugin [dir]`: run one Lua plugin's tests, or all example plugins' tests.
 
 mod dist;
 mod install_bin;
 mod release;
+mod reloaded;
 mod usvfs;
 
 use std::{
@@ -36,6 +38,9 @@ Tasks:
                              The usvfs files come from the pinned vfs release, or from <dir>.
   release <version>          Set the workspace version (e.g. 0.1.0), commit, tag v<version>
                              and push them; CI tests, the Release workflow builds and publishes.
+  dev-files [dir]            Put the files a run needs next to the program in <dir> (default
+                             target/debug): usvfs/, and reloaded/ (moon_vfs's Reloaded-II
+                             bootstrapper, the pinned loader release, the hooks library).
   lua-types                  Write the plugin API's LuaLS definitions into examples/plugins.
   test-plugin [dir]          Run a Lua plugin's tests/*.lua. Omit dir to test all examples.";
 
@@ -45,6 +50,8 @@ fn main() -> ExitCode {
         ["dist", rest @ ..] => dist::Options::parse(rest).and_then(|o| dist::run(&o)),
         ["install-bin", rest @ ..] => install_bin::run(rest),
         ["release", version] => release::run(version),
+        ["dev-files", dir] => dev_files(Path::new(dir)),
+        ["dev-files"] => dev_files(&target_dir().join("debug")),
         ["test-plugin"] => report_plugin_tests(&moon_lua::testing::run_all(&root().join("examples/plugins"))),
         ["test-plugin", dir] => report_plugin_tests(&moon_lua::testing::run(Path::new(dir))),
         ["lua-types"] => {
@@ -64,6 +71,12 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// The files next to the program a run needs, for development builds.
+fn dev_files(dir: &Path) -> Result<()> {
+    usvfs::install_missing(dir, || usvfs::files(None, &target_dir().join("xtask")))?;
+    reloaded::install_missing(dir, "dev")
 }
 
 fn report_plugin_tests(summary: &moon_lua::testing::Summary) -> Result<()> {

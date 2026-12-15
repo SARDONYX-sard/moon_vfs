@@ -6,7 +6,7 @@ use std::{fs, io::Write as _, path::Path};
 use sha2::{Digest as _, Sha256};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
-use crate::{Result, root, target_dir, usvfs, workspace_version};
+use crate::{Result, reloaded, root, target_dir, usvfs, workspace_version};
 
 pub(crate) const EXE: &str = if cfg!(windows) { "moon_vfs.exe" } else { "moon_vfs" };
 
@@ -78,6 +78,8 @@ pub(crate) fn run(options: &Options<'_>) -> Result<()> {
     // The usvfs hooks are Windows-only; elsewhere links or copies deploy the mods.
     if cfg!(windows) {
         files.extend(usvfs::files(options.usvfs_dir, &target.join("xtask"))?);
+        // Reloaded-II games run with the shipped loader; Reloaded-II need not be installed.
+        files.extend(reloaded::files(options.profile(), &target.join("xtask"), options.release)?);
     }
     files.push(("LICENSE".into(), read(&root().join("LICENSE"))?));
     files.push(("README.md".into(), read(&root().join("README.md"))?));
@@ -94,7 +96,7 @@ pub(crate) fn run(options: &Options<'_>) -> Result<()> {
     Ok(())
 }
 
-fn read(path: &Path) -> Result<Vec<u8>> {
+pub(crate) fn read(path: &Path) -> Result<Vec<u8>> {
     std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 

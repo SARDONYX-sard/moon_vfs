@@ -1,0 +1,21 @@
+[package]
+name                   = "moon_reloaded"
+description            = "Reloaded-II mod loader support: its configs, mod discovery and load order, for mods kept in the VFS"
+version                = "0.0.0"
+authors.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+
+[dependencies]
+dirs.workspace       = true
+rustc-hash.workspace = true
+serde.workspace      = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

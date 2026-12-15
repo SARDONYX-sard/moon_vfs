@@ -105,6 +105,25 @@ pub struct GameDef {
     /// `YakuzaParless.mlo` Parless reads is written for each run (see `parless`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub parless: bool,
+    /// The game's mods are loaded by Reloaded-II (Persona 3 Reload, Persona 5 Royal, Final
+    /// Fantasy XVI): the VFS shows each mod in a folder of its own in Reloaded-II's mods
+    /// folder, and the program's `AppConfig.json` and the loader's injection are done for
+    /// each run (see `session::reloaded`); `data_dir` is not used.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reloaded: bool,
+    /// The game's id on GameBanana, where its mods are listed (0: not known); for a Reloaded-II
+    /// game, used when Reloaded-II's own config of the program does not name one.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub gamebanana: u32,
+    /// The game's slug on CurseForge (`www.curseforge.com/<slug>`), where its mods are listed;
+    /// empty: none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub curseforge: String,
+    /// The game's mods are Flagrum mods (Final Fantasy XV): each mod's folder holds a Flagrum
+    /// project, built for each run into the archives Flagrum would write into `data_dir`;
+    /// the VFS shows that build there (see `session::flagrum`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flagrum: bool,
     /// Libraries to load into the game's programs once hooked; see [`ForceLoad`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub force_load: Vec<ForceLoad>,
@@ -209,6 +228,10 @@ impl From<&moon_game_db::Game> for GameDef {
             save_ext: g.save_ext.into(),
             save_glob: String::new(),
             parless: false,
+            reloaded: false,
+            gamebanana: 0,
+            curseforge: String::new(),
+            flagrum: false,
             force_load: Vec::new(),
         }
     }

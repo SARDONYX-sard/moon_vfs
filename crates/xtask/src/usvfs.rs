@@ -4,7 +4,7 @@
 
 use std::{
     io::{Read as _, Write as _},
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 use sha2::{Digest as _, Sha256};
@@ -77,26 +77,34 @@ pub(crate) fn files(dir: Option<&Path>, cache: &Path) -> Result<Vec<(String, Vec
 
 /// The release zip, from the cache when its checksum still matches.
 fn release_zip(cache: &Path) -> Result<Vec<u8>> {
-    let path: PathBuf = cache.join(format!("vfs-{VERSION}.zip"));
-    if let Ok(bytes) = std::fs::read(&path)
-        && sha256(&bytes) == SHA256
+    cached_download(&url(), SHA256, &cache.join(format!("vfs-{VERSION}.zip")))
+}
+
+/// The file at `url`, kept at `path`: read from there when its checksum is still `sha`, else
+/// downloaded and checked against `sha`.
+pub(crate) fn cached_download(url: &str, sha: &str, path: &Path) -> Result<Vec<u8>> {
+    if let Ok(bytes) = std::fs::read(path)
+        && sha256(&bytes) == sha
     {
         return Ok(bytes);
     }
-    let url = url();
     println!("> download {url}");
-    let bytes = ureq::get(&url)
+    let bytes = ureq::get(url)
         .call()
         .map_err(|e| format!("{url}: {e}"))?
         .body_mut()
+        .with_config()
+        .limit(256 * 1024 * 1024)
         .read_to_vec()
         .map_err(|e| format!("{url}: {e}"))?;
     let sum = sha256(&bytes);
-    if sum != SHA256 {
-        return Err(format!("{url}: checksum {sum}, expected {SHA256}"));
+    if sum != sha {
+        return Err(format!("{url}: checksum {sum}, expected {sha}"));
     }
-    std::fs::create_dir_all(cache).map_err(|e| format!("{}: {e}", cache.display()))?;
-    std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    std::fs::write(path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(bytes)
 }
 

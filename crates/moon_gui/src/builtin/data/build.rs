@@ -35,12 +35,12 @@ impl Tree {
         };
         let mut dirs: FxHashMap<Box<str>, u32> = FxHashMap::default();
         for (key, slot) in overlay.iter() {
-            let in_game = game.is_some_and(|g| g.get(key).is_some());
+            let in_game = game.is_some_and(|g| g.get(&key).is_some());
             let mut hidden: Vec<u32> = slot.hidden.iter().copied().collect();
             if in_game {
                 hidden.push(GAME);
             }
-            tree.add(&mut dirs, open, key, &slot.rel, slot.winner, hidden.into(), in_game);
+            tree.add(&mut dirs, open, &key, &slot.path_arc(), slot.winner, hidden.into(), in_game);
         }
         for file in game.map(ModFiles::iter).into_iter().flatten() {
             if !tree.by_key.contains_key(&file.key) {
@@ -110,14 +110,14 @@ impl Tree {
         let same = overlay.len() + self.game_only == self.items.len()
             && overlay
                 .iter()
-                .all(|(key, _)| self.by_key.get(key).is_some_and(|&i| self.items[i as usize].winner != GAME));
+                .all(|(key, _)| self.by_key.get(&key).is_some_and(|&i| self.items[i as usize].winner != GAME));
         if !same {
             return false;
         }
         for (key, slot) in overlay.iter() {
-            let item = &mut self.items[self.by_key[key] as usize];
+            let item = &mut self.items[self.by_key[&key] as usize];
             item.winner = slot.winner;
-            item.rel = Arc::clone(&slot.rel);
+            item.rel = slot.path_arc();
             let game = item.in_game.then_some(GAME);
             if !item.hidden.iter().copied().eq(slot.hidden.iter().copied().chain(game)) {
                 item.hidden = slot.hidden.iter().copied().chain(game).collect();

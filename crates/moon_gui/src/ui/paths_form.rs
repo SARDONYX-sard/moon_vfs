@@ -22,6 +22,9 @@ pub(crate) struct PathsForm {
     pub(crate) mods: String,
     pub(crate) profiles: String,
     pub(crate) overwrite: String,
+    /// The game's mod loader (`Reloaded-II`, `Flagrum`) and its folder; `None` for games
+    /// without one.
+    pub(crate) loader: Option<(&'static str, String)>,
 }
 
 impl PathsForm {
@@ -33,7 +36,15 @@ impl PathsForm {
             mods: config.mods_dir.clone(),
             profiles: config.profiles_dir.clone(),
             overwrite: config.overwrite_dir.clone(),
+            loader: None,
         }
+    }
+
+    /// Shows the folder of the game's mod loader named `name` too.
+    pub(crate) fn with_loader(mut self, name: &'static str, config: &InstanceConfig) -> Self {
+        let dir = config.loader_dir.as_ref().map(|d| d.display().to_string()).unwrap_or_default();
+        self.loader = Some((name, dir));
+        self
     }
 
     /// Write the edited paths into `config`.
@@ -45,6 +56,10 @@ impl PathsForm {
         config.mods_dir = self.mods.trim().to_owned();
         config.profiles_dir = self.profiles.trim().to_owned();
         config.overwrite_dir = self.overwrite.trim().to_owned();
+        if let Some((_, dir)) = &self.loader {
+            let dir = dir.trim();
+            config.loader_dir = (!dir.is_empty()).then(|| PathBuf::from(dir));
+        }
     }
 
     /// `instance_dir`: the default base directory (shown when the base is empty).
@@ -66,6 +81,12 @@ impl PathsForm {
         ] {
             let resolved = config.expand(value, instance_dir);
             row(ui, &p, label, value, Some(&base), &format!("{BASE_DIR}/{}", label.to_lowercase()), Some(resolved));
+        }
+        if let Some((name, dir)) = &mut self.loader {
+            ui.add_space(4.0);
+            let label = tf(k::paths::LOADER_DIR, &[("loader", name)]);
+            row(ui, &p, &label, dir, None, t(k::paths::LOADER_DIR_HINT), None);
+            ui.label(RichText::new(t(k::paths::LOADER_DIR_NOTE)).small().color(p.text3));
         }
         ui.add_space(4.0);
         ui.label(

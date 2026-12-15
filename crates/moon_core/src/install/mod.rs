@@ -146,13 +146,49 @@ pub fn extract_with(archive: &Path, mods_dir: &Path, progress: moon_archive::Pro
     let tmp = mods_dir.join(format!("{TMP_PREFIX}{}-{nanos}", std::process::id()));
     let mut extracted =
         Extracted { tmp, archive: archive.to_path_buf(), mods_dir: mods_dir.to_path_buf(), fomod: None };
+    let flagrum = |e: std::io::Error| Error::Invalid(format!("{}: {e}", archive.display()));
     if archive.is_dir() {
         crate::copy_dir(archive, &extracted.tmp)?;
+    } else if moon_flagrum::fmod::is_package(archive) {
+        moon_flagrum::fmod::unpack(archive, &extracted.tmp).map_err(flagrum)?;
     } else {
         moon_archive::extract_with(archive, &extracted.tmp, progress).map_err(|e| Error::Invalid(e.to_string()))?;
+        // Flagrum packages shared in an archive: the mods they hold are the mod.
+        unpack_packages(&extracted.tmp).map_err(flagrum)?;
     }
     extracted.fomod = fomod::find(&extracted.tmp)?;
     Ok(extracted)
+}
+
+/// Unpacks the Flagrum packages (`.fmod`) found in `dir` (an extracted archive) in place of
+/// its files: one package's mods become `dir`'s content, several each a folder of its name.
+fn unpack_packages(dir: &Path) -> std::io::Result<()> {
+    let mut packages = Vec::new();
+    let mut stack = vec![(dir.to_path_buf(), 0)];
+    while let Some((at, depth)) = stack.pop() {
+        for entry in std::fs::read_dir(&at)?.flatten() {
+            let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                if depth < 3 {
+                    stack.push((path, depth + 1));
+                }
+            } else if moon_flagrum::fmod::is_package(&path) {
+                packages.push(path);
+            }
+        }
+    }
+    if packages.is_empty() {
+        return Ok(());
+    }
+    packages.sort();
+    let staged = dir.with_extension("fmod");
+    for package in &packages {
+        let stem = package.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+        let out = if packages.len() == 1 { staged.clone() } else { staged.join(stem) };
+        moon_flagrum::fmod::unpack(package, &out)?;
+    }
+    std::fs::remove_dir_all(dir)?;
+    std::fs::rename(&staged, dir)
 }
 
 /// Install `archive` as mod `guess.name` in one go, for archives without an installer.

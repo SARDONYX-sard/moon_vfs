@@ -74,6 +74,8 @@ pub(crate) struct GuiSettings {
     pub link_mode: LinkMode,
     /// Custom usvfs-compatible DLL. By default, look in `usvfs/` beside the executable.
     pub usvfs_dll: Option<PathBuf>,
+    /// The key of CurseForge's API, for its mod browser (free, from console.curseforge.com).
+    pub curseforge_key: String,
     /// The main window's last place; `None` until it was first closed.
     pub window: Option<WindowGeometry>,
     /// Text editors (the INI editor) use Vim keys instead of plain editing.
@@ -106,6 +108,7 @@ impl Default for GuiSettings {
             backend: BackendChoice::Auto,
             link_mode: LinkMode::default(),
             usvfs_dll: None,
+            curseforge_key: String::new(),
             window: None,
             editor_vim: false,
             vim_navigation: false,

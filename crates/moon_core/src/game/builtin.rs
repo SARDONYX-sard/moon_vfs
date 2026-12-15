@@ -4,6 +4,13 @@
 // https://github.com/SRMM-Studio/ShinRyuModManager):
 // - Utils/Game.cs (the supported games and their program names)
 // - Utils/GamePath.cs (the program's folder and its `mods` folder)
+//
+// The Reloaded-II games written with reference to Reloaded-II (GPL-3.0,
+// https://github.com/Reloaded-Project/Reloaded-II):
+// - source/Reloaded.Mod.Loader.IO/Config/ApplicationConfig.cs (programs named by their file)
+//
+// The Flagrum game written with reference to Flagrum (GPL-3.0, https://github.com/Kizari/Flagrum):
+// - src/Flagrum.Application/Services/ProfileService.cs (the game's `datas` folder)
 
 //! Built-in game definitions.
 //!
@@ -53,30 +60,36 @@ pub(super) fn games() -> Vec<GameDef> {
             nexus_domain: nexus(id).0.into(),
             nexus_id: nexus(id).1,
             parless: false,
+            reloaded: false,
+            gamebanana: 0,
+            curseforge: String::new(),
+            flagrum: false,
             force_load: Vec::new(),
         })
-        .chain(PARLESS_GAMES.iter().map(|&(id, name, app, exe)| parless_game(id, name, app, exe)))
+        .chain(PARLESS_GAMES.iter().map(|&(id, name, app, exe, gb)| parless_game(id, name, app, exe, gb)))
+        .chain(RELOADED_GAMES.iter().map(|&(id, name, app, exe, gb)| reloaded_game(id, name, app, exe, gb)))
+        .chain(std::iter::once(flagrum_game()))
         .collect()
 }
 
-/// `(id, name, steam app id, program)` of the Dragon Engine games Shin Ryu Mod Manager
+/// `(id, name, steam app id, program, GameBanana id)` of the Dragon Engine games Shin Ryu Mod Manager
 /// supports (its `Game` enum; the program is `runtime/media/<Game>.exe`). Their mods are
 /// loaded by Parless from `runtime/media/mods`; the older engine's also need PAR archives
 /// repacked, which is not done here, so they are left out.
 #[rustfmt::skip]
-const PARLESS_GAMES: &[(&str, &str, u32, &str)] = &[
-    ("yakuza6",            "Yakuza 6: The Song of Life",          1_388_590, "Yakuza6.exe"),
-    ("yakuzakiwami2",      "Yakuza Kiwami 2",                     927_380,   "YakuzaKiwami2.exe"),
-    ("yakuzakiwami2_r",    "Yakuza Kiwami 2 (2025)",              3_717_340, "YakuzaKiwami2_R.exe"),
-    ("yakuzalikeadragon",  "Yakuza: Like a Dragon",               1_235_140, "YakuzaLikeADragon.exe"),
-    ("judgment",           "Judgment",                            2_058_180, "Judgment.exe"),
-    ("lostjudgment",       "Lost Judgment",                       2_058_190, "LostJudgment.exe"),
-    ("likeadragongaiden",  "Like a Dragon Gaiden",                2_375_550, "LikeADragonGaiden.exe"),
-    ("likeadragon8",       "Like a Dragon: Infinite Wealth",      2_072_450, "LikeADragon8.exe"),
-    ("likeadragonpirates", "Like a Dragon: Pirate Yakuza in Hawaii", 3_061_810, "LikeADragonPirates.exe"),
+const PARLESS_GAMES: &[(&str, &str, u32, &str, u32)] = &[
+    ("yakuza6",            "Yakuza 6: The Song of Life",          1_388_590, "Yakuza6.exe",            22_004),
+    ("yakuzakiwami2",      "Yakuza Kiwami 2",                     927_380,   "YakuzaKiwami2.exe",      7_814),
+    ("yakuzakiwami2_r",    "Yakuza Kiwami 2 (2025)",              3_717_340, "YakuzaKiwami2_R.exe",    0),
+    ("yakuzalikeadragon",  "Yakuza: Like a Dragon",               1_235_140, "YakuzaLikeADragon.exe",  22_005),
+    ("judgment",           "Judgment",                            2_058_180, "Judgment.exe",           0),
+    ("lostjudgment",       "Lost Judgment",                       2_058_190, "LostJudgment.exe",       0),
+    ("likeadragongaiden",  "Like a Dragon Gaiden",                2_375_550, "LikeADragonGaiden.exe",  0),
+    ("likeadragon8",       "Like a Dragon: Infinite Wealth",      2_072_450, "LikeADragon8.exe",       22_006),
+    ("likeadragonpirates", "Like a Dragon: Pirate Yakuza in Hawaii", 3_061_810, "LikeADragonPirates.exe", 22_291),
 ];
 
-fn parless_game(id: &str, name: &str, app: u32, exe: &str) -> GameDef {
+fn parless_game(id: &str, name: &str, app: u32, exe: &str, gamebanana: u32) -> GameDef {
     GameDef {
         id: id.into(),
         name: name.into(),
@@ -88,6 +101,48 @@ fn parless_game(id: &str, name: &str, app: u32, exe: &str) -> GameDef {
             binary: format!("{}/{exe}", crate::parless::PROGRAM_DIR),
         }],
         parless: true,
+        gamebanana,
+        ..GameDef::default()
+    }
+}
+
+/// `(id, name, steam app id, program, GameBanana id)` of games modded through Reloaded-II.
+/// The program is the one Reloaded-II is set up for (its file name is the program's id
+/// there); GameBanana's id is 0 where it lists no Reloaded-II mods for the game.
+#[rustfmt::skip]
+const RELOADED_GAMES: &[(&str, &str, u32, &str, u32)] = &[
+    ("finalfantasyxvi", "Final Fantasy XVI",                2_515_020, "ffxvi.exe", 18_620),
+    ("persona3reload",  "Persona 3 Reload",                 2_161_700, "P3R.exe",   18_557),
+    ("persona5royal",   "Persona 5 Royal",                  1_687_950, "P5R.exe",   16_951),
+];
+
+/// Final Fantasy XV Windows Edition, modded through Flagrum: its mods are built into the
+/// archives Flagrum writes below `datas`.
+fn flagrum_game() -> GameDef {
+    let name = "Final Fantasy XV Windows Edition";
+    GameDef {
+        id: "finalfantasyxv".into(),
+        name: name.into(),
+        steam_ids: vec![637_650],
+        gamebanana: 6_359,
+        curseforge: "final-fantasy-xv".into(),
+        data_dir: "datas".into(),
+        mo2_names: vec![name.into()],
+        executables: vec![ExecutableDef { title: name.into(), binary: "ffxv_s.exe".into() }],
+        flagrum: true,
+        ..GameDef::default()
+    }
+}
+
+fn reloaded_game(id: &str, name: &str, app: u32, exe: &str, gamebanana: u32) -> GameDef {
+    GameDef {
+        id: id.into(),
+        name: name.into(),
+        steam_ids: vec![app],
+        mo2_names: vec![name.into()],
+        executables: vec![ExecutableDef { title: name.into(), binary: exe.into() }],
+        reloaded: true,
+        gamebanana,
         ..GameDef::default()
     }
 }

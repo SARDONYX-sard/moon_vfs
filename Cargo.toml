@@ -2,7 +2,7 @@
 resolver = "3"
 # `cargo run` starts the GUI; the CLI is `cargo run -p moon_cli`.
 default-members = ["crates/moon_gui"]
-members         = ["crates/egui_glass", "crates/moon_core", "crates/moon_deploy", "crates/moon_grid", "crates/moon_gui", "crates/moon_overlay", "crates/moon_steam", "crates/moon_store", "crates/moon_archive", "crates/exe_icon", "crates/moon_i18n", "crates/bethesda_save", "crates/moon_loot", "crates/moon_nexus", "crates/moon_fomod", "crates/moon_game_db", "crates/moon_lua", "crates/xtask"]
+members         = ["crates/egui_glass", "crates/moon_core", "crates/moon_deploy", "crates/moon_grid", "crates/moon_gui", "crates/moon_overlay", "crates/moon_steam", "crates/moon_store", "crates/moon_archive", "crates/exe_icon", "crates/moon_i18n", "crates/bethesda_save", "crates/moon_loot", "crates/moon_nexus", "crates/moon_fomod", "crates/moon_game_db", "crates/moon_lua", "crates/moon_reloaded", "crates/moon_reloaded_boot", "crates/moon_flagrum", "crates/xtask"]
 
 [workspace.package]
 version      = "0.3.1"
@@ -20,6 +20,7 @@ exe_icon      = { path = "crates/exe_icon" }
 moon_archive  = { path = "crates/moon_archive" }
 moon_core     = { path = "crates/moon_core" }
 moon_deploy   = { path = "crates/moon_deploy" }
+moon_flagrum  = { path = "crates/moon_flagrum" }
 moon_fomod    = { path = "crates/moon_fomod" }
 moon_game_db  = { path = "crates/moon_game_db" }
 moon_glob     = { path = "crates/moon_glob" }
@@ -29,6 +30,7 @@ moon_loot     = { path = "crates/moon_loot" }
 moon_lua      = { path = "crates/moon_lua" }
 moon_nexus    = { path = "crates/moon_nexus" }
 moon_overlay  = { path = "crates/moon_overlay" }
+moon_reloaded = { path = "crates/moon_reloaded" }
 moon_steam    = { path = "crates/moon_steam" }
 moon_store    = { path = "crates/moon_store" }
 
@@ -74,6 +76,7 @@ tempfile        = "3.27.0"
 thiserror       = "2.0.21"
 toml            = "1.2.3"
 trash           = "5.4.0"
+zstd            = { version = "0.14.5", default-features = false }
 unrar           = "0.5.8"
 ureq            = { version = "3.6.0", features = ["json"] }
 window-vibrancy = "0.8.1"

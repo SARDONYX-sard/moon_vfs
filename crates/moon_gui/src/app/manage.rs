@@ -382,7 +382,7 @@ impl App {
                 .dropped_files
                 .iter()
                 .map(|f| f.path())
-                .filter(|p| moon_archive::is_archive(p) || p.is_dir())
+                .filter(|p| moon_archive::is_archive(p) || moon_core::moon_flagrum::fmod::is_package(p) || p.is_dir())
                 .map(PathBuf::from)
                 .collect()
         });

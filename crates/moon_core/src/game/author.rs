@@ -91,7 +91,9 @@ impl GameRegistry {
     /// # Errors
     /// Fails on a store error.
     pub fn repair_data_dir(&mut self, home: &AppHome, id: &str, game_dir: &Path) -> Result<Option<GameDef>> {
-        let Some(def) = self.get(id).filter(|d| d.data_dir.is_empty() && is_unreal_binaries(game_dir)) else {
+        // A Reloaded-II game's mods go to Reloaded-II's mods folder, not to a data folder.
+        let Some(def) = self.get(id).filter(|d| !d.reloaded && d.data_dir.is_empty() && is_unreal_binaries(game_dir))
+        else {
             return Ok(None);
         };
         let from_mo2 = def

@@ -34,6 +34,8 @@ runs:
         if [ -n "$COMPONENTS" ]; then args+=(--component "$COMPONENTS"); fi
         rustup toolchain install stable "${args[@]}"
         rustup default stable
+        # The 32-bit Reloaded-II bootstrapper shipped with the Windows package.
+        if [ "$RUNNER_OS" = "Windows" ]; then rustup target add i686-pc-windows-msvc; fi
 
     - name: Rust cache
       uses: Swatinem/rust-cache@v2.9.3

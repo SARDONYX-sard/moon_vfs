@@ -34,3 +34,7 @@ pub use self::{
     mod_meta::ModMeta,
     session::{Archive, BackupKind, Session, backup_label, copy_dir, utc_label},
 };
+/// Flagrum support, for the layers that launch Final Fantasy XV.
+pub use moon_flagrum;
+/// Reloaded-II support, for the layers that launch its games.
+pub use moon_reloaded;

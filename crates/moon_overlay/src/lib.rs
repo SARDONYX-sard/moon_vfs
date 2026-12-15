@@ -25,6 +25,6 @@ pub mod scan;
 
 pub use self::{
     plan::{ExtraKind, ExtraLink, MountPlan, PlannedFile},
-    resolve::{ConflictState, LayerConflicts, Overlay, Relation},
+    resolve::{ConflictState, LayerConflicts, LayerDir, Overlay, Relation, Slot},
     scan::{FileEntry, HIDDEN_SUFFIX, ModFiles, scan_dir, scan_dirs},
 };

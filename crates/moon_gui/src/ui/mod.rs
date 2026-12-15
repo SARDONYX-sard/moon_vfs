@@ -8,6 +8,7 @@ pub(crate) mod exe_icons;
 pub(crate) mod executables;
 pub(crate) mod fomod;
 pub(crate) mod game_form;
+mod gamebanana;
 pub(crate) mod grid;
 pub(crate) mod icons;
 pub(crate) mod instance_manager;
@@ -80,6 +81,7 @@ impl App {
         self.lua_permission_window();
         self.theme_editor_window();
         self.tool_window();
+        self.gamebanana_window();
         self.log_window();
     }
 

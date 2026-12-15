@@ -162,13 +162,33 @@ impl Backend for UsvfsBackend {
         // usvfs lists the source to link it and fails on a missing one (error 3): a mod in the
         // list whose folder is gone gives nothing, as in MO2, and does not stop the launch.
         for layer in plan.layers.iter().filter(|l| l.is_dir()) {
-            self.link(layer, &plan.target, LINKFLAG_RECURSIVE)?;
+            match (plan.nested, layer.file_name()) {
+                // Reloaded-II: each mod in a folder of its own below the target.
+                (true, Some(name)) => self.link(layer, &plan.target.join(name), LINKFLAG_RECURSIVE)?,
+                _ => self.link(layer, &plan.target, LINKFLAG_RECURSIVE)?,
+            }
         }
         if let Some(overwrite) = &plan.overwrite {
             // Created on first launch, not with the instance: the user picks where data goes.
             std::fs::create_dir_all(overwrite)
                 .map_err(|source| crate::error::Error::Io { path: overwrite.clone(), source })?;
-            self.link(overwrite, &plan.target, LINKFLAG_RECURSIVE | LINKFLAG_CREATETARGET)?;
+            if plan.nested {
+                // Reloaded-II: what the VFS shows is only the profile's mod folders; the other
+                // folders of the mods folder are Reloaded-II's own mods, which write caches and
+                // staging folders there and must find them on the next run as they left them.
+                // So only the shown folders' writes go to the overwrite folder, by name (the
+                // same place as when it covers the whole target).
+                for name in plan.layers.iter().filter(|l| l.is_dir()).filter_map(|l| l.file_name()) {
+                    let source = overwrite.join(name);
+                    std::fs::create_dir_all(&source)
+                        .map_err(|e| crate::error::Error::Io { path: source.clone(), source: e })?;
+                    self.link(&source, &plan.target.join(name), LINKFLAG_RECURSIVE | LINKFLAG_CREATETARGET)?;
+                }
+                // What a previous run left at the top of the overwrite folder still shows.
+                self.link(overwrite, &plan.target, LINKFLAG_RECURSIVE)?;
+            } else {
+                self.link(overwrite, &plan.target, LINKFLAG_RECURSIVE | LINKFLAG_CREATETARGET)?;
+            }
         }
         for extra in &plan.extra {
             match extra.kind {

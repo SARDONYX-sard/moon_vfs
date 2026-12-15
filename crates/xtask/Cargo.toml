@@ -11,6 +11,7 @@ publish                = false
 
 [dependencies]
 moon_lua.workspace = true
+sevenz-rust2.workspace = true
 sha2.workspace     = true
 sysinfo.workspace  = true
 tempfile.workspace = true

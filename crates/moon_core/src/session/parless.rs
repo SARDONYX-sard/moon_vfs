@@ -16,7 +16,7 @@ impl Session {
     /// The files written for a run of a Parless game (in the program's folder `dir`, put back
     /// after it): the MLO listing every overlaid file, and Parless's INI set to read it.
     pub(super) fn parless_files(&self, dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-        let files = self.overlay().iter().map(|(_, slot)| &*slot.rel).filter(|rel| parless::is_game_file(rel));
+        let files = self.overlay().slots().map(|slot| &*slot.rel).filter(|rel| parless::is_game_file(rel));
         let ini = std::fs::read_to_string(dir.join(parless::INI_FILE)).ok();
         vec![
             (dir.join(parless::MLO_FILE), parless::mlo(files)),
@@ -42,7 +42,7 @@ impl Session {
             return Vec::new();
         }
         let mut dirs: Vec<String> =
-            self.overlay().iter().filter_map(|(_, slot)| parless::needs_repack(&slot.rel).map(str::to_owned)).collect();
+            self.overlay().slots().filter_map(|slot| parless::needs_repack(&slot.rel).map(str::to_owned)).collect();
         dirs.sort_unstable();
         dirs.dedup();
         dirs

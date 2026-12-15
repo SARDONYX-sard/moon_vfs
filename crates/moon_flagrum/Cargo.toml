@@ -1,0 +1,21 @@
+[package]
+name                   = "moon_flagrum"
+description            = "Flagrum (Final Fantasy XV mod manager) support: its mod projects, built into EARC patch archives for the VFS"
+version                = "0.0.0"
+authors.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+
+[dependencies]
+dirs.workspace       = true
+rustc-hash.workspace = true
+sha2.workspace       = true
+zstd.workspace       = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

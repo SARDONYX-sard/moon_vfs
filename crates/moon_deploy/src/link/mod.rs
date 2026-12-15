@@ -206,7 +206,7 @@ mod tests {
             write(&low, "textures/a/b.dds", "low");
             write(&high, "textures/a/b.dds", "high");
 
-            let plan = MountPlan { target: game.clone(), layers: vec![low, high], overwrite: None, extra: Vec::new() };
+            let plan = MountPlan { target: game.clone(), layers: vec![low, high], ..MountPlan::default() };
             let scans: Vec<_> = plan.all_layers().map(|p| scan_dir(p).unwrap()).collect();
             let overlay = Overlay::resolve(&scans);
 

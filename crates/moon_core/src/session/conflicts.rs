@@ -49,7 +49,7 @@ impl Session {
         let mut out = FileConflicts::default();
         let other = |l: u32| self.mod_of_layer(l);
         for file in files.iter() {
-            let Some(slot) = self.overlay().get(&file.key) else { continue };
+            let Some(slot) = self.overlay().get_in(layer, &file.key) else { continue };
             if slot.winner == layer {
                 if slot.hidden.is_empty() {
                     out.unique.push(file.rel.clone());
@@ -73,9 +73,9 @@ impl Session {
         // Every mod with one of the files, not only the winners and losers next to each
         // mod: a mod hidden by a third one still shares the file.
         let (mut low, mut high) = (u32::MAX, None);
-        for &id in ids.iter().filter(|&&id| self.layer_of(id).is_some()) {
+        for (id, at) in ids.iter().filter_map(|&id| Some((id, self.layer_of(id)?))) {
             for file in self.files(id).into_iter().flat_map(|f| f.iter()) {
-                let Some(slot) = self.overlay().get(&file.key) else { continue };
+                let Some(slot) = self.overlay().get_in(at, &file.key) else { continue };
                 for layer in slot.hidden.iter().copied().chain([slot.winner]) {
                     if self.mod_of_layer(layer).is_some_and(|m| !ids.contains(&m)) {
                         low = low.min(layer);

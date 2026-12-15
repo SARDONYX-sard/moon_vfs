@@ -30,6 +30,7 @@ pub(crate) fn run(args: &[&str]) -> Result<()> {
     let source = crate::dist::build_exe("release-no-lto", false)?;
     if cfg!(windows) {
         crate::usvfs::install_missing(&dir, || crate::usvfs::files(None, &crate::target_dir().join("xtask")))?;
+        crate::reloaded::install_missing(&dir, "release-no-lto")?;
     }
     install(&source, &dest, force).map_err(|e| format!("install {}: {e}", dest.display()))?;
     println!("installed {}", dest.display());

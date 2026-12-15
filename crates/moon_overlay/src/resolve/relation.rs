@@ -34,7 +34,7 @@ impl Overlay {
     pub fn relations(&self, picked: u32) -> Vec<Relation> {
         let mut by_layer: FxHashMap<u32, Relation> = FxHashMap::default();
         let new = |layer| Relation { layer, ..Relation::default() };
-        for (_, slot) in self.iter() {
+        for slot in self.slots() {
             if slot.winner == picked {
                 for &hidden in &slot.hidden {
                     by_layer.entry(hidden).or_insert_with(|| new(hidden)).overridden_by_picked += 1;

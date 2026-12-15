@@ -32,6 +32,10 @@ pub struct MountPlan {
     pub overwrite: Option<PathBuf>,
     /// Mappings outside the target: MO2's profile-local game INIs and saves.
     pub extra: Vec<ExtraLink>,
+    /// Each layer is shown in a folder of its own below `target`, named as the layer's folder
+    /// (Reloaded-II reads one mod per folder of its `Mods` folder). The overlay must be
+    /// resolved with [`Self::layer_dirs`]; the overwrite layer covers the whole target.
+    pub nested: bool,
 }
 
 /// One file or folder shown at another place (`source` appears at `target`).
@@ -58,6 +62,15 @@ impl MountPlan {
         self.layers.iter().chain(self.overwrite.as_ref())
     }
 
+    /// The folder of each layer for [`Overlay::resolve_in`]: the layer folder's name when
+    /// [`Self::nested`], else none (the overwrite layer never has one).
+    pub fn layer_dirs(&self) -> Vec<Option<&str>> {
+        if !self.nested {
+            return Vec::new();
+        }
+        self.layers.iter().map(|l| l.file_name().and_then(|n| n.to_str())).collect()
+    }
+
     /// The winning source of every virtual file, for deploying backends.
     ///
     /// `overlay` must have been resolved from [`Self::all_layers`] in that order. Sorted by
@@ -67,8 +80,13 @@ impl MountPlan {
         let mut files: Vec<PlannedFile> = overlay
             .iter()
             .filter_map(|(_, slot)| {
-                let root = roots.get(slot.winner as usize)?;
-                Some(PlannedFile { rel: slot.rel.to_string(), source: join(root, &slot.rel) })
+                let winner = slot.winner as usize;
+                let root = roots.get(winner)?;
+                let path = slot.path();
+                // A layer in a folder of its own has the file below its root; the overwrite
+                // directory has the folder too.
+                let in_root = if winner < self.layers.len() { &*slot.rel } else { &*path };
+                Some(PlannedFile { source: join(root, in_root), rel: path.into_owned() })
             })
             .collect();
         files.sort_unstable_by(|a, b| a.rel.cmp(&b.rel));
@@ -100,6 +118,7 @@ mod tests {
             layers: vec![mod_dir.path().to_path_buf()],
             overwrite: Some(overwrite.path().to_path_buf()),
             extra: Vec::new(),
+            nested: false,
         };
         let scans: Vec<_> = plan.all_layers().map(|p| scan_dir(p).unwrap()).collect();
         let files = plan.files(&Overlay::resolve(&scans));
@@ -107,5 +126,36 @@ mod tests {
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].rel, "x/Y.esp");
         assert_eq!(files[0].source, overwrite.path().join("x").join("Y.esp"));
+    }
+
+    #[test]
+    fn nested_layers_get_folders_of_their_own() {
+        let (mods, overwrite) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (a, b) = (mods.path().join("A"), mods.path().join("B"));
+        write(&a, "ModConfig.json");
+        write(&b, "ModConfig.json");
+        write(overwrite.path(), "A/new.json");
+
+        let plan = MountPlan {
+            layers: vec![a.clone(), b.clone()],
+            overwrite: Some(overwrite.path().into()),
+            nested: true,
+            ..MountPlan::default()
+        };
+        let scans = [scan_dir(&a).unwrap(), scan_dir(&b).unwrap(), scan_dir(overwrite.path()).unwrap()];
+        assert_eq!(plan.layer_dirs(), [Some("A"), Some("B")]);
+        let files = plan.files(&Overlay::resolve_in(&scans, &plan.layer_dirs()));
+
+        let got: Vec<(&str, &Path)> = files.iter().map(|f| (f.rel.as_str(), f.source.as_path())).collect();
+        let (a_json, b_json, new) =
+            (a.join("ModConfig.json"), b.join("ModConfig.json"), overwrite.path().join("A").join("new.json"));
+        assert_eq!(
+            got,
+            [
+                ("A/ModConfig.json", a_json.as_path()),
+                ("A/new.json", new.as_path()),
+                ("B/ModConfig.json", b_json.as_path())
+            ]
+        );
     }
 }

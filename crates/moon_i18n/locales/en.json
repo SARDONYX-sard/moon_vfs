@@ -20,10 +20,14 @@
       "change_instance": "Manage instances…",
       "import_mo2": "Import MO2 instance…",
       "export_mo2": "Export to MO2…",
+      "import_reloaded": "Import this game's mods from Reloaded-II",
+      "gamebanana": "Download mods from GameBanana…",
+      "import_flagrum": "Import this game's mods from Flagrum",
       "import_mo2_games": "Import MO2 game plugins…",
       "exit": "Exit",
       "install_mod": "Install mod…",
-      "visit_nexus": "Visit Nexus"
+      "visit_nexus": "Visit Nexus",
+      "curseforge": "Download mods from CurseForge…"
     },
     "view": {
       "absolute": "Absolute priorities",
@@ -129,6 +133,8 @@
     "usvfs_next_to_program": "Auto-detect (usvfs/usvfs_x64.dll)",
     "window": "WINDOW",
     "window_changes_apply_after_a_restart": "Transparency changes take effect after a restart.",
+    "workarounds": "Workarounds",
+    "curseforge_key": "CurseForge API key",
     "backend_hint": "Choose how mod files are exposed to the game.",
     "backend_auto_hint": "On Windows, use USVFS if its DLL exists; otherwise use link deployment.",
     "backend_usvfs_hint": "Expose mods through process hooks. Requires the USVFS DLL on Windows.",
@@ -539,6 +545,8 @@
     "exported_to": "Exported to {path}",
     "folder_for_mo2_ini": "Folder for ModOrganizer.ini",
     "hid_files": "Hid {n} file(s)",
+    "imported_reloaded": "Imported {n} mods from Reloaded-II (hard links: Reloaded-II keeps its own files)",
+    "imported_flagrum": "Imported {n} mods from Flagrum (hard links: Flagrum keeps its own files)",
     "imported_games": "Imported {n} games from MO2 plugins",
     "imported_profiles": "Imported profiles: {names}",
     "moved_files_to_bin": "Moved {n} file(s) to the recycle bin",
@@ -646,6 +654,9 @@
   },
   "paths": {
     "base_dir_hint": "Use {var} to refer to the base directory ({dir}).",
+    "loader_dir": "{loader} folder",
+    "loader_dir_hint": "Found automatically",
+    "loader_dir_note": "Its mods are imported from here and its loader files used. Empty: the one found on this machine.",
     "base_directory": "Base directory",
     "managed_game": "Managed game",
     "path_downloads": "Downloads",
@@ -779,5 +790,26 @@
     "saved": "Saved the definition of {name}",
     "saves": "Saves folder (empty: the Steam Cloud folder)",
     "unresolved": "Uses a folder unknown on this computer"
+  },
+  "gamebanana": {
+    "title": "GameBanana mods",
+    "title_curseforge": "CurseForge mods",
+    "search": "Search",
+    "search_hint": "Search by name (empty: newest)",
+    "pick": "Pick a mod on the left to see it here.",
+    "nothing": "No mods found.",
+    "more": "Load more",
+    "no_picture": "No picture",
+    "by": "by {author}",
+    "open_page": "Open page",
+    "files": "Files",
+    "download": "Download",
+    "description": "Description",
+    "downloading": "Downloading {name}…",
+    "translating": "Translating…",
+    "translate_failed": "Could not translate: {error}",
+    "retry": "Retry",
+    "show_original": "Show original",
+    "hide_original": "Hide original"
   }
 }
