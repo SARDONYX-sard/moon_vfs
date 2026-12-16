@@ -653,6 +653,9 @@
     "this_installer_s_requirements_are_not_met_it_may": "This installer's requirements are not met; it may not work."
   },
   "paths": {
+    "open_directory": "Open {dir}",
+    "directory_missing": "Folder not found ({dir})",
+    "created_on_use": " (created when first used)",
     "base_dir_hint": "Use {var} to refer to the base directory ({dir}).",
     "loader_dir": "{loader} folder",
     "loader_dir_hint": "Found automatically",

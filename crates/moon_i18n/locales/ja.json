@@ -652,6 +652,9 @@
     "this_installer_s_requirements_are_not_met_it_may": "このインストーラーの要件を満たしていない。動かない可能性あり。"
   },
   "paths": {
+    "open_directory": "{dir} を開く",
+    "directory_missing": "フォルダが見つかりません（{dir}）",
+    "created_on_use": "（初回使用時に作成）",
     "base_dir_hint": "{var} でベースディレクトリ ({dir}) を指す。",
     "loader_dir": "{loader} フォルダ",
     "loader_dir_hint": "自動検出",
