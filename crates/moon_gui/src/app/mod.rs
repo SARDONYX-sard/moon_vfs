@@ -119,6 +119,7 @@ pub(crate) struct App {
     /// The instance manager window, when open.
     pub instance_manager: Option<crate::ui::instance_manager::InstanceManager>,
     pub show_settings: bool,
+    pub reloaded_settings: Option<crate::ui::reloaded_settings::Editor>,
     /// The mod information window, when open.
     pub mod_info: Option<crate::ui::mod_info::ModInfo>,
     /// The executables window, when open.
@@ -204,6 +205,7 @@ impl App {
             instance_manager: None,
             show_settings: false,
             executables: None,
+            reloaded_settings: None,
             mod_info: None,
             settings_tab: 0,
             paths_form: None,

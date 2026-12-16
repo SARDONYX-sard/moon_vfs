@@ -67,6 +67,7 @@ impl Menu {
                 command(AllModsCompact),
                 command(Actions),
                 command(Divider),
+                command(ReloadedSettings),
                 command(Enable),
                 command(Disable),
                 command(SortSelected),
@@ -173,6 +174,7 @@ impl Menu {
                 RestoreHidden,
                 Divider,
                 OpenFolder,
+                ReloadedSettings,
                 Information,
                 CheckSelected,
                 Website,
@@ -339,6 +341,7 @@ commands! {
     Backup => "backup", k::mods::CREATE_BACKUP;
     RestoreHidden => "restore_hidden", k::mods::RESTORE_HIDDEN_FILES;
     OpenFolder => "open_folder", k::mods::OPEN_IN_EXPLORER;
+    ReloadedSettings => "reloaded_settings", k::mods::RELOADED_SETTINGS;
     Information => "information", k::mods::INFORMATION;
     CheckSelected => "check_selected", k::mods::CHECK_UPDATE_SELECTED;
     Website => "website", k::mods::VISIT_WEB_PAGE;

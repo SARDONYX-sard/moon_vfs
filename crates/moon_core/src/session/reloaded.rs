@@ -33,23 +33,31 @@ impl Session {
         Some(self.instance.config.game_dir.join(&exe.binary))
     }
 
+    // Reloaded-II (GPL-3.0) https://github.com/Reloaded-Project/Reloaded-II/tree/4523c1bffadd9fb563d0afa3cee1078b440e006f
+    // GetAllMods stops descending at the first manifest in each subtree.
+    // source/Reloaded.Mod.Loader.IO/Config/ModConfig.cs:291 (GetAllMods passes false)
+    // source/Reloaded.Mod.Loader.IO/ConfigReader.cs:25 (ReadConfigurations, recurseOnFound)
+    /// Manifests in a single row, including disabled mods and multi-mod packages.
+    pub fn reloaded_manifests(&self, id: crate::ModId) -> Vec<PathBuf> {
+        let Some(entry) = self.mods().get(id) else { return Vec::new() };
+        let Some(files) = self.files(id) else { return Vec::new() };
+        let dir = self.mod_dir(&entry.dir_name());
+        discover::mod_configs_in(files.iter().map(|f| &*f.key))
+            .into_iter()
+            .filter_map(|key| files.get(key))
+            .map(|f| moon_overlay::path::join(&dir, &f.rel))
+            .collect()
+    }
+
     /// Every `ModConfig.json` of the profile's mods that the loader would read, enabled or
     /// not, read in parallel.
     fn reloaded_configs(&self) -> Configs {
-        let mods_dir = &self.instance.mods_dir();
-        let mods = &self.profile.mods;
         let paths: Vec<(Option<u32>, PathBuf)> = self
             .scans
-            .iter()
-            .filter_map(|(&id, files)| Some((id, &*mods.get(id)?.name, files)))
-            .flat_map(|(id, name, files)| {
-                let (layer, dir) = (self.layer_of(id), mods_dir.join(name));
-                // Each mod is a folder of the loader's mods folder: its own keys, root included.
-                discover::mod_configs_in(files.iter().map(|f| &*f.key))
-                    .into_iter()
-                    .filter_map(|key| files.get(key))
-                    .map(|f| (layer, moon_overlay::path::join(&dir, &f.rel)))
-                    .collect::<Vec<_>>()
+            .keys()
+            .flat_map(|&id| {
+                let layer = self.layer_of(id);
+                self.reloaded_manifests(id).into_iter().map(move |path| (layer, path))
             })
             .collect();
         paths.into_par_iter().filter_map(|(layer, path)| Some((layer, std::fs::read(path).ok()?))).collect()

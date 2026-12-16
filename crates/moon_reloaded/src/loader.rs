@@ -45,6 +45,8 @@ struct Raw<'a> {
     #[serde(borrow)]
     mod_config_directory: Text<'a>,
     #[serde(borrow)]
+    mod_user_config_directory: Text<'a>,
+    #[serde(borrow)]
     bootstrapper32_path: Text<'a>,
     #[serde(borrow)]
     bootstrapper64_path: Text<'a>,
@@ -59,6 +61,8 @@ pub struct LoaderConfig {
     pub apps_dir: PathBuf,
     /// The folder the loader reads mods from: what the VFS shows the mods in.
     pub mods_dir: PathBuf,
+    /// Per-mod settings, normally User/Mods next to the launcher.
+    pub user_configs: PathBuf,
     /// The bootstrapper DLLs for 32 and 64-bit programs (see [`crate::bootstrap`]).
     pub bootstrapper: [PathBuf; 2],
 }
@@ -125,7 +129,12 @@ impl LoaderConfig {
                 _ => PathBuf::from(set.as_str()),
             }
         });
-        Some(Self { launcher, apps_dir, mods_dir, bootstrapper })
+        // Reloaded-II (GPL-3.0)
+        // https://github.com/Reloaded-Project/Reloaded-II/blob/4523c1bffadd9fb563d0afa3cee1078b440e006f/source/Reloaded.Mod.Loader.IO/Config/LoaderConfig.cs
+        // GetModUserConfigDirectory uses User/Mods in portable mode.
+        let user_configs = pick(&raw.mod_user_config_directory, "User/Mods")
+            .unwrap_or_else(|| mods_dir.with_file_name("User").join("Mods"));
+        Some(Self { launcher, apps_dir, mods_dir, user_configs, bootstrapper })
     }
 
     /// Reloaded-II installed in `dir` (the folder of `Reloaded-II.exe` and its `Loader`
@@ -151,6 +160,7 @@ impl LoaderConfig {
             launcher,
             apps_dir: dir.join(DEFAULT_APPS),
             mods_dir: dir.join(DEFAULT_MODS),
+            user_configs: dir.join("User/Mods"),
             bootstrapper: [loader("x86"), loader("x64")],
         })
     }
@@ -183,6 +193,7 @@ mod tests {
             "LauncherPath": launcher,
             "ApplicationConfigDirectory": apps,
             "ModConfigDirectory": mods,
+            "ModUserConfigDirectory": apps,
             "ShowConsole": true,
         }))
         .unwrap()
@@ -214,6 +225,7 @@ mod tests {
         std::fs::create_dir_all(&mods).unwrap();
         let launcher = tmp.path().join("R2/Reloaded-II.exe");
         let config = LoaderConfig::parse(&json(&launcher, &apps, &mods)).unwrap();
+        assert_eq!(config.user_configs, apps);
         assert_eq!((config.apps_dir, config.mods_dir), (apps, mods));
         assert_eq!(config.launcher, launcher);
     }
@@ -231,6 +243,7 @@ mod tests {
         std::fs::write(r2.join(PORTABLE_FILE), "").unwrap();
         let config = LoaderConfig::parse(&json(&launcher, tmp.path(), tmp.path())).unwrap();
         assert_eq!(config.mods_dir, r2.join("Mods"));
+        assert_eq!(config.user_configs, r2.join("User/Mods"));
         assert_eq!(config.launcher_dir(), Some(r2.as_path()));
         assert_eq!(config.bootstrapper[1], r2.join("Loader/x64/Bootstrapper/Reloaded.Mod.Loader.Bootstrapper.dll"));
     }

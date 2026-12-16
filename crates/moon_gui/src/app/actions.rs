@@ -63,6 +63,7 @@ pub(crate) enum Action {
     SaveGame(Box<moon_core::GameDef>),
     /// Open the information window of a mod.
     ModInfo(ModId),
+    ReloadedSettings(ModId),
     /// Open the executables window with a program selected.
     EditExecutables(usize),
     /// Open the settings window at a tab (`ui::settings_window::tab`).
@@ -157,6 +158,7 @@ impl App {
                 }
             }
             Action::OpenSettings(tab) => self.open_settings(tab),
+            Action::ReloadedSettings(id) => self.open_reloaded_settings(id),
             Action::ModInfo(id) => {
                 if let Some(session) = &self.session {
                     self.mod_info = Some(crate::ui::mod_info::ModInfo::new(session, id, self.rows.generation()));

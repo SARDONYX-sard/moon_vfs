@@ -28,6 +28,7 @@ mod overwrite_row;
 pub(crate) mod paths_form;
 pub(crate) mod place_ask;
 mod profiles_dialog;
+pub(crate) mod reloaded_settings;
 mod settings_data;
 pub(crate) mod settings_window;
 mod side;
@@ -73,6 +74,7 @@ impl App {
         self.settings_window();
         self.executables_window();
         self.mod_info_window();
+        self.reloaded_settings_window();
         self.dialog_window();
         self.fomod_window();
         self.place_ask_window();
@@ -105,6 +107,7 @@ impl App {
                 || self.show_settings
                 || self.instance_manager.is_some()
                 || self.new_game.is_some()
+                || self.reloaded_settings.is_some()
                 || self.mod_info.is_some()
                 || self.executables.is_some()
                 || self.theme_editor.is_some()

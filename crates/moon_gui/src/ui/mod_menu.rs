@@ -230,6 +230,15 @@ impl RowMenu<'_> {
                 .items(&session.instance.config, self.mod_actions)
                 .iter()
                 .any(|item| has_lua_action(item, self.mod_actions)),
+            // Reloaded-II (GPL-3.0) https://github.com/Reloaded-Project/Reloaded-II/tree/4523c1bffadd9fb563d0afa3cee1078b440e006f
+            // CanExecute probes the configurator. Here the menu checks only the manifest to avoid loading DLLs.
+            // source/Reloaded.Mod.Launcher.Lib/Commands/Mod/ConfigureModCommand.cs:45
+            ReloadedSettings => {
+                session.instance.game.reloaded
+                    && session.files(id).is_some_and(|files| {
+                        files.iter().any(|f| moon_core::moon_reloaded::mod_config::is_config_key(&f.key))
+                    })
+            }
             SortSelected => self.ids.len() > 1,
             RestoreHidden => {
                 self.ids.iter().any(|&id| session.files(id).is_some_and(|files| !files.hidden().is_empty()))
@@ -253,6 +262,7 @@ impl RowMenu<'_> {
             Remove | RemoveSeparator => remove_action(&self.ids, &self.entry.name),
             Backup => Action::ModTool(ModTool::Backup(id)),
             OpenFolder => Action::Manage(Manage::OpenPath(self.session.mod_dir(&self.entry.dir_name()))),
+            ReloadedSettings => Action::ReloadedSettings(id),
             Information => Action::ModInfo(id),
             _ => return None,
         })

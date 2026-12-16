@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Edit a Reloaded-II mod's user settings without changing its manifest.
+
+// Reloaded-II (GPL-3.0) https://github.com/Reloaded-Project/Reloaded-II/tree/4523c1bffadd9fb563d0afa3cee1078b440e006f
+
+use egui::{RichText, Ui};
+use egui_code_editor::{CodeEditor, CodeEditorState};
+use egui_glass::{Button, Palette};
+use moon_core::{
+    ModId, Session,
+    moon_reloaded::settings::{self, Property, SettingsFile},
+};
+use moon_i18n::{k, t};
+use serde_json::Value;
+
+use crate::app::{Action, App, Manage};
+
+#[derive(Debug)]
+pub(crate) struct Editor {
+    pages: Vec<SettingsFile>,
+    selected: usize,
+    before: Value,
+    json: Option<String>,
+    state: Box<CodeEditorState>,
+    error: Option<String>,
+}
+
+impl App {
+    pub(crate) fn open_reloaded_settings(&mut self, id: ModId) {
+        let Some(session) = self.session.as_ref().filter(|s| s.instance.game.reloaded) else { return };
+        match Editor::load(session, id) {
+            Ok(editor) => self.reloaded_settings = Some(editor),
+            Err(error) => self.error(error),
+        }
+    }
+
+    pub(super) fn reloaded_settings_window(&mut self) {
+        let Some(mut editor) = self.reloaded_settings.take() else { return };
+        if self.session.is_none() {
+            return;
+        }
+        let mut open = true;
+        egui_glass::GlassWindow::new("reloaded_settings", t(k::mods::RELOADED_SETTINGS)).modal(0.75).show(
+            &self.ctx.clone(),
+            &mut open,
+            |ui| editor.ui(ui, self),
+        );
+        if open {
+            self.reloaded_settings = Some(editor);
+        }
+    }
+}
+
+impl Editor {
+    // Execute_Internal opens the configurations for the selected mod.
+    // source/Reloaded.Mod.Launcher.Lib/Commands/Mod/ConfigureModCommand.cs:209
+    fn load(session: &Session, id: ModId) -> Result<Self, String> {
+        let loader = session.instance.reloaded_loader().ok_or_else(|| t(k::mods::RELOADED_MISSING).to_owned())?;
+        let mut pages = Vec::new();
+        for manifest in session.reloaded_manifests(id) {
+            pages.extend(settings::for_mod(&loader, &manifest).map_err(|e| format!("{}: {e}", manifest.display()))?);
+        }
+        let first = pages.first().ok_or_else(|| t(k::mods::RELOADED_EMPTY).to_owned())?;
+        Ok(Self { before: first.values.clone(), pages, selected: 0, json: None, state: Box::default(), error: None })
+    }
+
+    fn apply_json(&mut self) -> Result<(), String> {
+        if let Some(text) = &self.json {
+            self.pages[self.selected].edit_json(text).map_err(|e| e.to_string())?;
+            self.json = None;
+        }
+        Ok(())
+    }
+
+    fn ui(&mut self, ui: &mut Ui, app: &mut App) {
+        let p = Palette::get(ui.ctx());
+        let page = &self.pages[self.selected];
+        let dirty = page.values != self.before
+            || self
+                .json
+                .as_ref()
+                .is_some_and(|text| serde_json::to_string_pretty(&self.before).as_ref().ok() != Some(text));
+        let mut selected = self.selected;
+        ui.horizontal(|ui| {
+            if self.pages.len() > 1 {
+                ui.add_enabled_ui(!dirty, |ui| {
+                    egui::ComboBox::from_id_salt("settings_file").selected_text(&page.title).width(300.0).show_ui(
+                        ui,
+                        |ui| {
+                            for (i, file) in self.pages.iter().enumerate() {
+                                ui.selectable_value(&mut selected, i, &file.title);
+                            }
+                        },
+                    );
+                })
+                .response
+                .on_disabled_hover_text(t(k::mods::RELOADED_SWITCH));
+            } else {
+                ui.strong(&page.title);
+            }
+            if let Some(dir) = page.path().parent().filter(|d| d.is_dir())
+                && ui.add(Button::new(t(k::common::OPEN_FOLDER)).small()).clicked()
+            {
+                app.actions.push(Action::Manage(Manage::OpenPath(dir.to_path_buf())));
+            }
+        });
+        if selected != self.selected {
+            self.json = None;
+            self.selected = selected;
+            self.before = self.pages[selected].values.clone();
+            self.error = None;
+        }
+        ui.label(RichText::new(self.pages[selected].path().display().to_string()).small().color(p.text3));
+        ui.horizontal(|ui| {
+            if ui.add(Button::new(t(k::mods::RELOADED_FIELDS)).selected(self.json.is_none())).clicked() {
+                self.error = self.apply_json().err();
+            }
+            if ui.add(Button::new("JSON").selected(self.json.is_some())).clicked() && self.json.is_none() {
+                self.json = serde_json::to_string_pretty(&self.pages[selected].values).ok();
+                *self.state = CodeEditorState::default();
+            }
+            ui.separator();
+            if ui.add(Button::new(t(k::common::SAVE)).primary()).clicked() {
+                let result = self.apply_json().and_then(|()| self.pages[selected].save().map_err(|e| e.to_string()));
+                match result {
+                    Ok(()) => {
+                        self.before = self.pages[selected].values.clone();
+                        self.error = None;
+                        app.info(t(k::mods::RELOADED_SAVED));
+                    }
+                    Err(e) => self.error = Some(e),
+                }
+            }
+            if ui.add_enabled(dirty, Button::new(t(k::settings::REVERT))).clicked() {
+                self.pages[selected].values = self.before.clone();
+                self.json = None;
+                self.error = None;
+            }
+        });
+        if let Some(error) = &self.error {
+            ui.colored_label(p.danger, error);
+        }
+        ui.separator();
+        ui.push_id(selected, |ui| {
+            if let Some(text) = &mut self.json {
+                egui::ScrollArea::both().show(ui, |ui| {
+                    CodeEditor::new("config_json", text).show(ui, &mut self.state);
+                });
+            } else {
+                egui::ScrollArea::vertical().show(ui, |ui| fields(ui, &mut self.pages[selected]));
+            }
+        });
+    }
+}
+
+// Property.Parse supplies labels, categories, descriptions and order.
+// source/Reloaded.Mod.Launcher.Lib/Models/Model/Configuration/Native/Schema/Property.cs:91
+fn fields(ui: &mut Ui, page: &mut SettingsFile) {
+    if page.properties.is_empty() {
+        generic(ui, &mut page.values);
+        return;
+    }
+    let mut category = None;
+    for property in &page.properties {
+        if property.category != category {
+            category.clone_from(&property.category);
+            if let Some(name) = &category {
+                ui.heading(name);
+            }
+        }
+        if let Some(value) = page.values.get_mut(&property.name) {
+            ui.push_id(&property.name, |ui| {
+                let name = property.display_name.as_ref().unwrap_or(&property.name);
+                ui.horizontal(|ui| {
+                    ui.label(name);
+                    field(ui, value, Some(property));
+                });
+                if let Some(description) = &property.description {
+                    ui.weak(description);
+                }
+            });
+        }
+    }
+}
+
+fn generic(ui: &mut Ui, value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for (name, child) in map {
+                ui.push_id(name, |ui| {
+                    if child.is_object() || child.is_array() {
+                        ui.collapsing(name, |ui| generic(ui, child));
+                    } else {
+                        ui.horizontal(|ui| {
+                            ui.label(name);
+                            field(ui, child, None);
+                        });
+                    }
+                });
+            }
+        }
+        Value::Array(array) => {
+            for (index, child) in array.iter_mut().enumerate() {
+                ui.collapsing(index.to_string(), |ui| generic(ui, child));
+            }
+        }
+        _ => field(ui, value, None),
+    }
+}
+
+fn field(ui: &mut Ui, value: &mut Value, property: Option<&Property>) {
+    match value {
+        Value::Bool(on) => {
+            ui.checkbox(on, "");
+        }
+        Value::String(text) => {
+            // source/Reloaded.Mod.Template/templates/native/ConfigSchema.json:50 (Enums accept strings and labelled choices.)
+            if let Some(p) = property.filter(|p| !p.values.is_empty()) {
+                let label = p
+                    .values
+                    .iter()
+                    .map(|v| v.names())
+                    .find(|(name, _)| name == text)
+                    .map_or(text.as_str(), |(_, label)| label);
+                egui::ComboBox::from_id_salt("choice").selected_text(label).show_ui(ui, |ui| {
+                    for (name, label) in p.values.iter().map(|v| v.names()) {
+                        ui.selectable_value(text, name.to_owned(), label);
+                    }
+                });
+            } else {
+                ui.text_edit_singleline(text);
+                // source/Reloaded.Mod.Template/templates/native/ConfigSchema.json:64 (A file picker supplements the string field.)
+                if let Some(p) = property.filter(|p| p.file_picker.is_some() || p.folder_picker.is_some())
+                    && ui.add(Button::new(t(k::common::BROWSE)).small()).clicked()
+                {
+                    let dialog = rfd::FileDialog::new();
+                    let path = if p.folder_picker.is_some() { dialog.pick_folder() } else { dialog.pick_file() };
+                    if let Some(path) = path {
+                        *text = path.display().to_string();
+                    }
+                }
+            }
+        }
+        Value::Number(n) => {
+            if let Some(mut number) = n.as_f64() {
+                let integer = property.map_or_else(|| !n.is_f64(), Property::is_integer);
+                // source/Reloaded.Mod.Template/templates/native/ConfigSchema.json:24 (Slider bounds and step size.)
+                let response = if let Some(slider) = property.and_then(|p| p.slider.as_ref()) {
+                    let step = slider.small_change.unwrap_or(if integer { 1.0 } else { 0.01 });
+                    ui.add(egui::Slider::new(&mut number, slider.minimum..=slider.maximum).step_by(step))
+                } else {
+                    ui.add(egui::DragValue::new(&mut number).speed(if integer { 1.0 } else { 0.1 }))
+                };
+                if response.changed() {
+                    #[expect(clippy::cast_possible_truncation, reason = "Rounded integer setting")]
+                    let edited = if integer { Value::from(number.round() as i64) } else { Value::from(number) };
+                    *value = edited;
+                }
+            }
+        }
+        _ => {
+            ui.weak("JSON");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use moon_core::{AppHome, GameRegistry, Instance, InstanceConfig, ModKind, ModList};
+    use std::fs;
+
+    #[test]
+    fn editor_uses_the_selected_mod_id_and_reports_invalid_json() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = AppHome::open(tmp.path().join("home")).unwrap();
+        let mut config = InstanceConfig::new("persona5royal", tmp.path());
+        let loader = tmp.path().join("Reloaded");
+        fs::create_dir_all(loader.join("Loader")).unwrap();
+        config.loader_dir = Some(loader.clone());
+        let instance = Instance::create(&home, &GameRegistry::default(), "Settings", config).unwrap();
+        let dir = instance.mods_dir().join("Costume");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("ModConfig.json"), r#"{"ModId":"p5r.costume"}"#).unwrap();
+        let user = loader.join("User/Mods/p5r.costume");
+        fs::create_dir_all(&user).unwrap();
+        let path = user.join("Config.json");
+        fs::write(&path, r#"{"Enabled":false,"Names":["A"],"Volume":10}"#).unwrap();
+        let mut list = ModList::new();
+        list.push("Costume", false, ModKind::Regular);
+        instance.create_profile("Default", list).unwrap();
+        let mut session = Session::open(instance, "Default").unwrap();
+        session.rescan_all();
+        let id = session.mods().find("Costume").unwrap().id;
+        let ctx = egui::Context::default();
+        let menu = |session: &Session| {
+            let output = ctx.run_ui(Default::default(), |ui| {
+                crate::ui::mod_menu::row(ui, session, &moon_grid::Selection::default(), id, &[]);
+            });
+            let visible = output.shapes.iter().any(|shape| {
+                matches!(&shape.shape,
+                egui::Shape::Text(text) if text.galley.text() == t(k::mods::RELOADED_SETTINGS))
+            });
+            output.drop_without_applying_deltas();
+            visible
+        };
+        assert!(menu(&session));
+        session.instance.game.reloaded = false;
+        assert!(!menu(&session));
+        session.instance.game.reloaded = true;
+        let mut editor = Editor::load(&session, id).unwrap();
+        assert_eq!(editor.pages[0].path(), path);
+        egui::Context::default()
+            .run_ui(Default::default(), |ui| fields(ui, &mut editor.pages[0]))
+            .drop_without_applying_deltas();
+        editor.json = Some("{".into());
+        assert!(editor.apply_json().is_err());
+        assert_eq!(editor.pages[0].values["Enabled"], false);
+        editor.json = Some(r#"{"Enabled":true}"#.into());
+        editor.apply_json().unwrap();
+        editor.pages[0].save().unwrap();
+        assert_eq!(Editor::load(&session, id).unwrap().pages[0].values["Enabled"], true);
+    }
+}

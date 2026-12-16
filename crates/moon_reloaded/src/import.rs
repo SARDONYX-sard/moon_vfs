@@ -131,6 +131,7 @@ mod tests {
     fn enabled_mods_in_order_then_the_others_for_the_program() {
         let tmp = tempfile::tempdir().unwrap();
         let loader = LoaderConfig {
+            user_configs: Default::default(),
             launcher: PathBuf::new(),
             apps_dir: tmp.path().join("Apps"),
             mods_dir: tmp.path().join("Mods"),

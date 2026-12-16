@@ -69,6 +69,7 @@ fn setup(id: &str, mods: &[Mod<'_>]) -> Setup {
 
     let r2 = tmp.path().join("Reloaded-II");
     let loader = LoaderConfig {
+        user_configs: r2.join("User/Mods"),
         launcher: r2.join("Reloaded-II.exe"),
         apps_dir: r2.join("Apps"),
         mods_dir: r2.join("Mods"),
@@ -97,6 +98,27 @@ fn setup(id: &str, mods: &[Mod<'_>]) -> Setup {
     let mods = instance.mods_dir();
     let session = Session::open(instance, "Default").unwrap();
     Setup { _tmp: tmp, session, loader, game, mods }
+}
+
+#[test]
+fn settings_find_all_manifests_in_a_disabled_package() {
+    let mut setup = setup(
+        "persona5royal",
+        &[(
+            "Pack",
+            false,
+            &[
+                ("first/ModConfig.json", "first", &[]),
+                ("second/ModConfig.json", "second", &[]),
+                ("second/nested/ModConfig.json", "ignored", &[]),
+            ],
+        )],
+    );
+    setup.session.rescan_all();
+    let id = setup.session.mods().find("Pack").unwrap().id;
+    let mut paths = setup.session.reloaded_manifests(id);
+    paths.sort();
+    assert_eq!(paths, ["first", "second"].map(|dir| setup.mods.join("Pack").join(dir).join("ModConfig.json")));
 }
 
 /// The run's `AppConfig.json`: its path and content.

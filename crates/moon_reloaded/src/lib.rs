@@ -42,6 +42,7 @@ pub mod loader;
 pub mod mod_config;
 pub mod order;
 pub mod runtime;
+pub mod settings;
 mod text;
 
 pub use self::{

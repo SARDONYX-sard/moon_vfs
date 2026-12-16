@@ -117,6 +117,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let [x86, x64] = ["x86", "x64"].map(|a| tmp.path().join(a).join(DLL_FILE));
         let loader = LoaderConfig {
+            user_configs: Default::default(),
             launcher: PathBuf::new(),
             apps_dir: PathBuf::new(),
             mods_dir: PathBuf::new(),
