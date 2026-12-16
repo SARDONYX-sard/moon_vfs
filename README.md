@@ -22,7 +22,8 @@ A fast, portable mod manager with a virtual file system, in the spirit of
 
 - Keep mods in separate folders and merge them for the game.
 - Drag mods to set priority, filter the list and inspect file conflicts.
-- Detect Steam games or set up a game from any folder.
+- Auto-detect supported games registered with Steam, MO2 or Reloaded-II, or choose any game folder.
+- View the mode of each instance (MO2, Reloaded-II, Flagrum or Parless) in the instance manager.
 - Import and export Mod Organizer 2 instances.
 - Customize menus and themes, and extend the app with Lua plugins.
 

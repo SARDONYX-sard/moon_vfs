@@ -58,8 +58,8 @@ impl App {
                     if ui.add(Button::new(t(k::instances::ADD_GAME)).primary()).clicked() {
                         self.new_game = Some(NewGame::start());
                     }
-                    if ui.add(Button::new(t(k::common::DETECT_STEAM_GAMES))).clicked() {
-                        self.actions.push(Action::DetectSteam);
+                    if ui.add(Button::new(t(k::common::DETECT_SUPPORTED_GAMES))).clicked() {
+                        self.actions.push(Action::DetectSupportedGames);
                     }
                     if ui.add(Button::new(t(k::instances::IMPORT_MO2_GAME_PLUGINS))).clicked() {
                         self.actions.push(Action::ImportMo2Games);

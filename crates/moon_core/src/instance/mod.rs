@@ -15,8 +15,8 @@ mod relocate;
 use std::path::{Path, PathBuf};
 
 pub use self::{
-    auto::{SteamCandidate, steam_candidates},
-    config::{Executable, InstanceConfig, ModMenuItem, ProcessPriority},
+    auto::{GameCandidate, SteamCandidate, steam_candidates, supported_candidates},
+    config::{Executable, InstanceConfig, InstanceMode, ModMenuItem, ProcessPriority},
     game_paths::{PATH_VARIABLES, wildcard},
     profile::Profile,
     profile_settings::ProfileSettings,
@@ -80,7 +80,12 @@ impl Instance {
         let config: InstanceConfig =
             home.store().get(ns::INSTANCE, name)?.ok_or_else(|| Error::Invalid(format!("no instance `{name}`")))?;
         let game = games.get(&config.game).cloned().ok_or_else(|| Error::UnknownGame(config.game.clone()))?;
-        Ok(Self::with(home, name, config, game))
+        let legacy = config.mode.is_none();
+        let instance = Self::with(home, name, config, game);
+        if legacy {
+            instance.save()?;
+        }
+        Ok(instance)
     }
 
     /// The game program of instance `name`, read without opening the instance (its icon in
@@ -105,7 +110,8 @@ impl Instance {
         games.get(&config.game).map(|g| g.nexus_domain.clone()).filter(|d| !d.is_empty())
     }
 
-    fn with(home: &AppHome, name: &str, config: InstanceConfig, game: GameDef) -> Self {
+    fn with(home: &AppHome, name: &str, mut config: InstanceConfig, mut game: GameDef) -> Self {
+        config.mode.get_or_insert_with(|| InstanceMode::for_game(&game)).apply(&mut game);
         Self {
             name: name.to_owned(),
             dir: home.instance_dir(name),
@@ -114,6 +120,16 @@ impl Instance {
             store: home.store().clone(),
             profiles_ns: ns::profiles(name),
         }
+    }
+
+    pub fn mode(&self) -> InstanceMode {
+        self.config.mode.unwrap_or_else(|| InstanceMode::for_game(&self.game))
+    }
+
+    /// Refresh game metadata while retaining this instance's loader.
+    pub fn update_game(&mut self, mut game: GameDef) {
+        self.mode().apply(&mut game);
+        self.game = game;
     }
 
     /// Store the configuration.

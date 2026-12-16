@@ -160,7 +160,8 @@ impl App {
             ui.label(RichText::new(t(k::settings::OPEN_AN_INSTANCE_TO_SET_ITS_PATHS)).color(p.text3));
             return;
         };
-        let game = &session.instance.game;
+        // Edit the shared definition without copying the instance's loader override.
+        let game = self.games.get(&session.instance.game.id).unwrap_or(&session.instance.game);
         ui.label(RichText::new(tf(k::game_form::EDITING, &[("name", &game.name)])).color(p.text2));
         ui.add_space(4.0);
         let shipped = self.games.shipped(&game.id);

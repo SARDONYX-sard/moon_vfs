@@ -27,8 +27,8 @@ pub(crate) enum Action {
     /// Run an executable of the instance by its index.
     Run(usize),
     SelectProgram(usize),
-    /// List the Steam games without an instance in the instance manager.
-    DetectSteam,
+    /// List the supported games without an instance in the instance manager.
+    DetectSupportedGames,
     /// Open the instance manager.
     InstanceManager,
     /// Create, rename or remove an instance.
@@ -216,7 +216,7 @@ impl App {
             }
             Action::Run(index) => self.run(index),
             Action::SelectProgram(index) => self.select_program(index),
-            Action::DetectSteam => self.detect_steam(),
+            Action::DetectSupportedGames => self.detect_supported_games(),
             Action::InstanceManager => self.open_instance_manager(),
             Action::Instances(op) => self.instance_op(op),
             Action::ImportMo2 => self.import_mo2(),
@@ -442,7 +442,7 @@ impl App {
         if let Some(session) = &mut self.session
             && session.instance.game.id == def.id
         {
-            session.instance.game = def;
+            session.instance.update_game(def);
         }
         self.game_form = None;
         self.info(tf(k::game_form::SAVED, &[("name", &name)]));
@@ -534,7 +534,7 @@ impl App {
                 // mod would apply; repaired before the scan (see `repair_data_dir`).
                 match self.games.repair_data_dir(&self.home, &instance.game.id, &instance.config.game_dir) {
                     Ok(Some(def)) => {
-                        instance.game = def;
+                        instance.update_game(def);
                         let to = instance.target_dir();
                         self.info(format!("{}: mods now go to {}", instance.game.name, to.display()));
                     }

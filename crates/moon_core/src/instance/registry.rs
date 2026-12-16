@@ -111,6 +111,35 @@ mod tests {
     use crate::{AppHome, GameDef, GameRegistry, Instance, InstanceConfig, ModList, ModMenuItem};
 
     #[test]
+    fn instance_mode_is_migrated_and_survives_definition_changes_and_rename() {
+        use crate::{InstanceMode, home::ns};
+        let tmp = tempfile::tempdir().unwrap();
+        let home = AppHome::open(tmp.path().join(".moon_vfs")).unwrap();
+        let mut games = GameRegistry::default();
+        let mut config = InstanceConfig::new("persona5royal", tmp.path());
+        home.store().put(ns::INSTANCE, "Legacy", &config).unwrap();
+        let legacy = Instance::open(&home, &games, "Legacy").unwrap();
+        assert_eq!(legacy.mode(), InstanceMode::ReloadedII);
+        config.mode = Some(InstanceMode::Mo2);
+        let plain = Instance::create(&home, &games, "Plain", config).unwrap();
+        assert!(!plain.game.reloaded);
+        home.rename_instance("Legacy", "Renamed").unwrap();
+        let mut def = legacy.game;
+        def.reloaded = false;
+        games.insert(def);
+        assert!(Instance::open(&home, &games, "Renamed").unwrap().game.reloaded);
+        assert_eq!(Instance::open(&home, &games, "Plain").unwrap().mode(), InstanceMode::Mo2);
+        for (id, mode) in [
+            ("finalfantasyxv", InstanceMode::Flagrum),
+            ("judgment", InstanceMode::Parless),
+            ("skyrimse", InstanceMode::Mo2),
+        ] {
+            Instance::create(&home, &games, id, InstanceConfig::new(id, tmp.path())).unwrap();
+            assert_eq!(Instance::open(&home, &games, id).unwrap().config.mode, Some(mode));
+        }
+    }
+
+    #[test]
     fn mod_menu_layouts_are_saved_per_instance() {
         let tmp = tempfile::tempdir().unwrap();
         let home = AppHome::open(tmp.path().join(".moon_vfs")).unwrap();

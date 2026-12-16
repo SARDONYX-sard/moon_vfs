@@ -1,13 +1,13 @@
 //! MO2's instance manager: every instance with its folders, rename, delete, switch, and the
-//! ways to make a new one (a game, an MO2 instance, Steam games found on the disk).
+//! ways to make a new one (a game, an MO2 instance, supported games found on the disk).
 //!
-//! Steam detection only lists candidates; an instance is made when the user picks one.
+//! Game detection only lists candidates; an instance is made when the user picks one.
 
 use std::path::{Path, PathBuf};
 
 use egui::{Grid, RichText, ScrollArea, Ui};
 use egui_glass::{Button, MenuItem, Palette, widgets};
-use moon_core::{Instance, instance::SteamCandidate};
+use moon_core::{Instance, InstanceMode, instance::GameCandidate};
 use moon_i18n::{k, t, tf};
 
 use crate::{
@@ -30,6 +30,7 @@ struct Details {
     location: PathBuf,
     base: PathBuf,
     game: String,
+    mode: InstanceMode,
     game_dir: PathBuf,
 }
 
@@ -37,13 +38,14 @@ struct Details {
 pub(crate) struct InstanceManager {
     selected: Option<String>,
     details: Option<Details>,
+    modes: rustc_hash::FxHashMap<String, &'static str>,
     filter: String,
     /// The name field, edited before Rename.
     rename: String,
     base_path: String,
     game_path: String,
-    /// Steam games without an instance, after "Detect Steam games".
-    pub(crate) candidates: Option<Vec<SteamCandidate>>,
+    /// Supported games without an instance, after "Auto-detect supported games".
+    pub(crate) candidates: Option<Vec<GameCandidate>>,
     confirm_delete: bool,
     /// The mods folder the delete may also throw away (read when Delete… is pressed); `None`
     /// when it is shared or missing.
@@ -60,6 +62,7 @@ impl InstanceManager {
 
     /// Select an instance (after a rename or a create).
     pub(crate) fn select(&mut self, name: Option<String>) {
+        self.modes.clear();
         self.selected = name;
         self.details = None;
         self.confirm_delete = false;
@@ -92,8 +95,8 @@ impl App {
         ui.horizontal(|ui| {
             let new = ui.add(Button::new(t(k::instances::NEW_INSTANCE)).primary());
             egui::Popup::menu(&new).show(egui_glass::frost::menu_contents(|ui| self.new_instance_menu(ui)));
-            if ui.add(Button::new(t(k::common::DETECT_STEAM_GAMES))).clicked() {
-                self.actions.push(Action::DetectSteam);
+            if ui.add(Button::new(t(k::common::DETECT_SUPPORTED_GAMES))).clicked() {
+                self.actions.push(Action::DetectSupportedGames);
             }
         });
         if let Some(candidates) = &m.candidates {
@@ -118,7 +121,11 @@ impl App {
                         }
                         let icon = self.instance_icon(ui.ctx(), &name);
                         let active = m.selected.as_ref() == Some(&name);
-                        let row = widgets::nav_item_icon(ui, active, icon, &name, "", None);
+                        let mode = m.modes.entry(name.clone()).or_insert_with(|| {
+                            Instance::open(&self.home, &self.games, &name)
+                                .map_or("", |instance| instance.mode().label())
+                        });
+                        let row = widgets::nav_item_icon(ui, active, icon, &name, mode, None);
                         let current = self.session.as_ref().is_some_and(|s| s.instance.name() == name);
                         // A second click on the picked one (or a double click) switches to it.
                         if (row.clicked() && active || row.double_clicked()) && !current {
@@ -156,18 +163,18 @@ impl App {
         }
     }
 
-    /// Steam games without an instance: each made into one on a click, none unasked.
-    fn candidates_card(&mut self, ui: &mut Ui, candidates: &[SteamCandidate], p: &Palette) {
+    /// Supported games without an instance: each made into one on a click, none unasked.
+    fn candidates_card(&mut self, ui: &mut Ui, candidates: &[GameCandidate], p: &Palette) {
         ui.add_space(6.0);
         widgets::card(ui, |ui| {
-            egui::CollapsingHeader::new(t(k::instances::STEAM_CANDIDATES))
-                .id_salt("steam_candidates_header")
+            egui::CollapsingHeader::new(t(k::instances::GAME_CANDIDATES))
+                .id_salt("game_candidates_header")
                 .default_open(true)
                 .show(ui, |ui| {
                     if candidates.is_empty() {
-                        ui.label(RichText::new(t(k::status::NO_NEW_STEAM_GAME)).color(p.text3));
+                        ui.label(RichText::new(t(k::status::NO_NEW_SUPPORTED_GAME)).color(p.text3));
                     }
-                    ScrollArea::vertical().id_salt("steam_candidates").max_height(150.0).show(ui, |ui| {
+                    ScrollArea::vertical().id_salt("game_candidates").max_height(150.0).show(ui, |ui| {
                         for c in candidates {
                             ui.horizontal(|ui| {
                                 let texture =
@@ -176,6 +183,9 @@ impl App {
                                     ui.add(image);
                                 }
                                 ui.label(&c.game.name);
+                                ui.label(
+                                    RichText::new(InstanceMode::for_game(&c.game).label()).small().color(p.accent),
+                                );
                                 ui.label(RichText::new(c.path.display().to_string()).small().color(p.text3));
                                 if ui.add(Button::new(t(k::instances::CREATE)).small()).clicked() {
                                     self.actions.push(Action::Instances(InstanceOp::Create(Box::new(c.clone()))));
@@ -193,6 +203,7 @@ impl App {
             name: name.to_owned(),
             location: instance.dir().to_path_buf(),
             base: instance.config.base_dir.clone().unwrap_or_else(|| instance.dir().to_path_buf()),
+            mode: instance.mode(),
             game: instance.game.name.clone(),
             game_dir: instance.config.game_dir.clone(),
         })
@@ -218,6 +229,9 @@ impl App {
             }
             ui.label(t(k::instances::GAME));
             ui.label(&d.game);
+            ui.end_row();
+            ui.label(t(k::instances::MODE));
+            ui.label(d.mode.label());
             ui.end_row();
             if let Some(path) = edit_path_row(
                 ui,

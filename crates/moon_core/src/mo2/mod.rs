@@ -76,6 +76,7 @@ pub fn read_raw(mo2_dir: &Path) -> Result<(String, InstanceConfig)> {
     let game_dir = general("gamePath").ok_or_else(|| Error::Invalid(format!("{}: no gamePath", ini_path.display())))?;
 
     let mut config = InstanceConfig::new("", game_dir);
+    config.mode = Some(crate::InstanceMode::Mo2);
     // MO2's default base directory is the instance directory itself.
     config.base_dir = Some(settings("base_directory").map_or_else(|| mo2_dir.to_path_buf(), PathBuf::from));
     let dir = |key: &str, slot: &mut String| {

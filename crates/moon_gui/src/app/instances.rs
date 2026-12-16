@@ -1,15 +1,15 @@
-//! The instance manager's commands: Steam candidates, create, rename, remove.
+//! The instance manager's commands: game candidates, create, rename, remove.
 
-use moon_core::instance::SteamCandidate;
-use moon_i18n::{k, t, tf};
+use moon_core::instance::GameCandidate;
+use moon_i18n::{k, tf};
 
 use super::App;
 use crate::ui::instance_manager::InstanceManager;
 
 #[derive(Debug, Clone)]
 pub(crate) enum InstanceOp {
-    /// Make an instance of a Steam game the manager listed.
-    Create(Box<SteamCandidate>),
+    /// Make an instance of a supported game the manager listed.
+    Create(Box<GameCandidate>),
     Rename(String, String),
     SetPath(String, bool, std::path::PathBuf),
     /// Forget an instance; its folders stay, except the mods folder given (moved to the
@@ -26,13 +26,9 @@ impl App {
         }
     }
 
-    /// List the Steam games without an instance in the manager; nothing is created.
-    pub(super) fn detect_steam(&mut self) {
-        let Some(steam) = moon_steam::Steam::locate() else {
-            self.error(t(k::status::STEAM_NOT_FOUND));
-            return;
-        };
-        match moon_core::instance::steam_candidates(&self.home, &self.games, &steam) {
+    /// List the supported games without an instance in the manager; nothing is created.
+    pub(super) fn detect_supported_games(&mut self) {
+        match moon_core::instance::supported_candidates(&self.home, &self.games) {
             Ok(found) => {
                 self.open_instance_manager();
                 if let Some(manager) = &mut self.instance_manager {

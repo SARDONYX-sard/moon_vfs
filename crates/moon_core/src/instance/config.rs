@@ -89,10 +89,53 @@ impl ProcessPriority {
     pub const ALL: [Self; 5] = [Self::Idle, Self::BelowNormal, Self::Normal, Self::AboveNormal, Self::High];
 }
 
+/// Mod layout and loader selected for a particular instance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstanceMode {
+    Mo2,
+    #[serde(rename = "reloaded_ii")]
+    ReloadedII,
+    Flagrum,
+    Parless,
+}
+
+impl InstanceMode {
+    pub const fn for_game(game: &crate::GameDef) -> Self {
+        if game.reloaded {
+            Self::ReloadedII
+        } else if game.flagrum {
+            Self::Flagrum
+        } else if game.parless {
+            Self::Parless
+        } else {
+            Self::Mo2
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Mo2 => "MO2",
+            Self::ReloadedII => "Reloaded-II",
+            Self::Flagrum => "Flagrum",
+            Self::Parless => "Parless",
+        }
+    }
+
+    pub(super) fn apply(self, game: &mut crate::GameDef) {
+        game.reloaded = self == Self::ReloadedII;
+        game.flagrum = self == Self::Flagrum;
+        game.parless = self == Self::Parless;
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstanceConfig {
     /// Game id (see `GameRegistry`).
     pub game: String,
+    /// Unset until creation or the first open of a legacy instance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<InstanceMode>,
     pub game_dir: PathBuf,
     /// Overrides the game's data directory (relative to `game_dir`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -153,6 +196,7 @@ impl InstanceConfig {
     pub fn new(game: impl Into<String>, game_dir: impl Into<PathBuf>) -> Self {
         Self {
             game: game.into(),
+            mode: None,
             game_dir: game_dir.into(),
             data_dir: None,
             base_dir: None,

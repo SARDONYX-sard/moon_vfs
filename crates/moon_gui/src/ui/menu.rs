@@ -157,7 +157,7 @@ impl App {
             self.new_game = Some(NewGame::start());
             ui.close();
         }
-        self.item(ui, t(k::menu::tools::DETECT_STEAM), Action::DetectSteam);
+        self.item(ui, t(k::common::DETECT_SUPPORTED_GAMES), Action::DetectSupportedGames);
         ui.separator();
         self.item(ui, t(k::menu::tools::SETTINGS), Action::OpenSettings(self.settings_tab));
     }

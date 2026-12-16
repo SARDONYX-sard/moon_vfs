@@ -49,6 +49,23 @@ struct Head<'a> {
     app_location: Text<'a>,
 }
 
+/// Registered programs still present on disk, resolving relative paths like the loader.
+pub fn installed_programs(apps_dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(apps_dir) else { return Vec::new() };
+    entries
+        .filter_map(|entry| {
+            let path = entry.ok()?.path().join(FILE_NAME);
+            let bytes = std::fs::read(&path).ok()?;
+            let head = serde_json::from_slice::<Head<'_>>(strip_bom(&bytes)).ok()?;
+            if head.app_location.is_empty() {
+                return None;
+            }
+            let program = location(&path, &head.app_location);
+            program.is_file().then_some(program)
+        })
+        .collect()
+}
+
 /// The `AppConfig.json` in `apps_dir` the loader would use in `program`: the one whose
 /// `AppLocation` is `program`, else the one with its id. `None`: Reloaded-II does not know the
 /// program yet.

@@ -29,7 +29,7 @@ pub use self::{
     error::{Error, Result},
     game::{GameDef, GameRegistry},
     home::AppHome,
-    instance::{Instance, InstanceConfig, ModMenuItem, Profile},
+    instance::{Instance, InstanceConfig, InstanceMode, ModMenuItem, Profile},
     mod_list::{ModEntry, ModId, ModKind, ModList, Side},
     mod_meta::ModMeta,
     session::{Archive, BackupKind, Session, backup_label, copy_dir, utc_label},
