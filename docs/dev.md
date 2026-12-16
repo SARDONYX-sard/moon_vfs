@@ -51,10 +51,12 @@ Run the checks above and start with a clean working tree. **`cargo xtask release
 
 | Area | Main crates |
 | --- | --- |
-| GUI, widgets, mod list and translations | `moon_gui`, `egui_glass`, `moon_grid`, `moon_i18n` |
+| GUI, mod list and translations | `moon_gui`, `moon_grid`, `moon_i18n` |
 | Instances, profiles, MO2 import and SQLite storage | `moon_core`, `moon_store` |
 | File conflicts and deployment | `moon_overlay`, `moon_deploy` |
 | Lua plugin runtime and bindings | `moon_lua` |
 | Build and release tasks | `xtask` |
+
+The GUI uses `egui_glass` and `egui_code_editor` from [egui_widgets](https://github.com/SARDONYX-sard/egui_widgets). Keep their Git revisions in the root `Cargo.toml` in sync so both use the same copy of `egui_glass`.
 
 See [crates](../crates) for all packages and [MO2 parity](mo2-parity.md) for feature coverage.

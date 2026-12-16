@@ -44,7 +44,7 @@ A fast, portable mod manager with a virtual file system, in the spirit of
 
 ## License
 
-GPL-3.0-or-later. `egui_glass` and `moon_store` are MIT OR Apache-2.0.
+GPL-3.0-or-later. `moon_store` is MIT OR Apache-2.0.
 
 Files written with reference to other projects carry an SPDX header naming them:
 
