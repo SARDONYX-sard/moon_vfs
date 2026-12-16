@@ -219,19 +219,12 @@ impl Grid<'_> {
                 actions.extend(out.action);
                 line = line.or(out.drop_line);
             }
-            // Rows out of view are reached by holding a drag (rows or files) near an edge. The
-            // scroll is asked for from inside the scroll area: a delta asked for after it
-            // ends would be consumed by another scroll area, or lost.
-            let rows_area = ui.clip_rect();
-            let pointer = if drag.is_some() {
-                ui.ctx().pointer_latest_pos()
-            } else if files_dragged {
-                file_drop::pointer(ui).filter(|p| rows_area.expand2(vec2(0.0, EDGE)).contains(*p))
-            } else {
-                None
-            };
-            if let Some(pos) = pointer {
-                edge_scroll(ui, rows_area, pos);
+            if drag.is_some() {
+                if let Some(pos) = ui.ctx().pointer_latest_pos() {
+                    super::drag_scroll::edge_scroll(ui, pos);
+                }
+            } else if files_dragged && let Some(pos) = file_drop::pointer(ui) {
+                super::drag_scroll::near_list(ui, pos);
             }
         });
         if line.is_none()
@@ -292,25 +285,6 @@ fn column_layout(registry: &Registry, view: &ViewState, available: f32) -> Vec<(
         name.1 = (available - fixed).max(160.0);
     }
     cols
-}
-
-/// How close to the rows' top or bottom edge a drag scrolls them.
-const EDGE: f32 = 36.0;
-
-/// Scroll the rows while `pos` is near an edge of `area`, faster the closer it is (up to
-/// twice the speed past the edge).
-fn edge_scroll(ui: &Ui, area: Rect, pos: egui::Pos2) {
-    let speed = if pos.y < area.top() + EDGE {
-        (area.top() + EDGE - pos.y).min(2.0 * EDGE) / EDGE * 14.0
-    } else if pos.y > area.bottom() - EDGE {
-        -(pos.y - (area.bottom() - EDGE)).min(2.0 * EDGE) / EDGE * 14.0
-    } else {
-        0.0
-    };
-    if speed != 0.0 {
-        ui.scroll_with_delta_animation(vec2(0.0, speed), egui::style::ScrollAnimation::none());
-        ui.ctx().request_repaint();
-    }
 }
 
 /// The insertion line, the drag ghost, and the drop itself on release.

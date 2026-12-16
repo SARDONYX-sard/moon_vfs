@@ -215,6 +215,7 @@ impl Editor {
             let size = egui::vec2(ui.available_width(), ui.available_height().max(24.0));
             let tail = ui.allocate_response(size, Sense::hover());
             drop_target(ui, tail.rect, &[items.len()], None, &mut dropped);
+            super::drag_scroll::for_payload::<Drag>(ui);
         });
 
         let mut changed = false;

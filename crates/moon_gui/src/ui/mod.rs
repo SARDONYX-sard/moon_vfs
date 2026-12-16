@@ -4,6 +4,7 @@
 
 pub(crate) mod backups;
 pub(crate) mod dialogs;
+pub(crate) mod drag_scroll;
 pub(crate) mod exe_icons;
 pub(crate) mod executables;
 pub(crate) mod fomod;

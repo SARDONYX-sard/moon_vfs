@@ -20,7 +20,15 @@ pub(super) const INDEX: usize = 4;
 impl PluginsPanel {
     /// One row of plugin `i`; `can_drag` is false while sorted by anything but priority
     /// (a drop position in a sorted view would not be a load order position).
-    pub(super) fn row(&mut self, ui: &mut Ui, ctx: &mut PanelCtx<'_>, i: usize, head: &Header, can_drag: bool) {
+    pub(super) fn row(
+        &mut self,
+        ui: &mut Ui,
+        ctx: &mut PanelCtx<'_>,
+        i: usize,
+        head: &Header,
+        can_drag: bool,
+        allow_hover: bool,
+    ) {
         let p = Palette::get(ui.ctx());
         let plugin = &ctx.session.plugins().plugins()[i];
         let key = plugin.name.to_lowercase();
@@ -29,16 +37,14 @@ impl PluginsPanel {
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), sense);
         if selected {
             ui.painter().rect_filled(rect, 4.0, p.sel);
-        } else if response.hovered() {
+        } else if allow_hover && response.hovered() {
             ui.painter().rect_filled(rect, 4.0, p.fill2);
         }
-        let mid = rect.center().y;
         let mut cells = Cells::new();
         // Checkbox, then the name in the rest of the first column.
         if let Some(name_cell) = head.cell(NAME, rect) {
-            let check = Rect::from_center_size(pos2(name_cell.left() + 9.0, mid), vec2(18.0, 18.0));
             let mut enabled = plugin.enabled;
-            if ui.put(check, egui::Checkbox::without_text(&mut enabled)).changed() && !plugin.primary {
+            if checkbox(ui, name_cell, &mut enabled) && !plugin.primary {
                 self.push(ctx, Request::SetPluginsEnabled(vec![plugin.name.clone()], enabled));
             }
             let missing = &self.derived.missing[i];
@@ -62,14 +68,18 @@ impl PluginsPanel {
         cells.small(ui, head.cell(PRIORITY, rect), &i.to_string(), p.text2, true);
         let mono = egui::FontId::monospace(11.5);
         cells.text(ui, head.cell(INDEX, rect), &self.derived.index[i], mono, p.text, true);
-        let missing = &self.derived.missing[i];
         // Not the cells' own tooltip (their cut texts): this one shows every cell in full.
-        let response = response.on_hover_ui(egui_glass::frost::tooltip_contents(|ui| {
-            if !missing.is_empty() {
-                ui.label(RichText::new(tf(k::plugins::MISSING_MASTERS, &[("masters", missing)])).color(p.danger));
-            }
-            super::tooltip::show(ui, plugin, &self.derived.origin[i], missing);
-        }));
+        let response = if allow_hover {
+            let missing = &self.derived.missing[i];
+            response.on_hover_ui(egui_glass::frost::tooltip_contents(|ui| {
+                if !missing.is_empty() {
+                    ui.label(RichText::new(tf(k::plugins::MISSING_MASTERS, &[("masters", missing)])).color(p.danger));
+                }
+                super::tooltip::show(ui, plugin, &self.derived.origin[i], missing);
+            }))
+        } else {
+            response
+        };
 
         if response.clicked() {
             let ctrl = ui.input(|i| i.modifiers.command);
@@ -92,16 +102,16 @@ impl PluginsPanel {
             self.selected.insert(key);
         }
         response.dnd_set_drag_payload(i);
-        // Dropped here: the selection goes before this row. `move_to` counts positions in
-        // the list without the moved plugins, so the selected rows above this one are subtracted.
-        if response.dnd_release_payload::<usize>().is_some() {
+    }
+
+    pub(super) fn drop_rows(&mut self, ui: &Ui, ctx: &mut PanelCtx<'_>, rows: &[usize]) {
+        if let Some(at) = dropped_at(ui, rows) {
             let list = ctx.session.plugins().plugins();
-            let above = list[..i].iter().filter(|p| self.selected.contains(&p.name.to_lowercase())).count();
+            // move_to removes movable selections before counting insertion positions.
+            let above =
+                list[..at].iter().filter(|p| !p.primary && self.selected.contains(&p.name.to_lowercase())).count();
             let names = self.selected_names(ctx.session);
-            self.push(ctx, Request::MovePlugins(names, i - above));
-        }
-        if response.dnd_hover_payload::<usize>().is_some() {
-            ui.painter().hline(rect.x_range(), rect.top(), egui::Stroke::new(2.0, p.accent));
+            self.push(ctx, Request::MovePlugins(names, at - above));
         }
     }
 
@@ -143,5 +153,97 @@ impl PluginsPanel {
         } else {
             push(self, ui, t(k::plugins::OPEN_GAME_DATA), Request::OpenPath(session.instance.target_dir()));
         }
+    }
+}
+
+fn checkbox(ui: &mut Ui, cell: Rect, enabled: &mut bool) -> bool {
+    let check = Rect::from_center_size(pos2(cell.left() + 9.0, cell.center().y), vec2(18.0, 18.0));
+    // The row already advanced the cursor by ROW. A themed checkbox can be taller.
+    ui.place(check, egui::Checkbox::without_text(enabled)).changed()
+}
+
+fn dropped_at(ui: &Ui, rows: &[usize]) -> Option<usize> {
+    let rect = ui.max_rect().with_max_y(ui.clip_rect().bottom());
+    if !egui::DragAndDrop::has_payload_of_type::<usize>(ui.ctx()) || !ui.rect_contains_pointer(rect) {
+        return None;
+    }
+    let pos = ui.ctx().pointer_latest_pos()?;
+    let (at, y) = drop_target(rows, pos.y - rect.top())?;
+    if ui.input(|i| i.pointer.any_released()) {
+        egui::DragAndDrop::take_payload::<usize>(ui.ctx())?;
+        return Some(at);
+    }
+    let color = Palette::get(ui.ctx()).accent;
+    ui.painter().hline(rect.x_range(), (rect.top() + y).min(rect.bottom() - 1.0), egui::Stroke::new(2.0, color));
+    None
+}
+
+/// Load-order boundary and insertion line relative to the first rendered row.
+fn drop_target(rows: &[usize], y: f32) -> Option<(usize, f32)> {
+    let row = ((y / ROW) as usize).min(rows.len().checked_sub(1)?);
+    let after = usize::from(y >= (row as f32 + 0.5) * ROW);
+    Some((rows[row] + after, (row + after) as f32 * ROW))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drop_in_last_two_slots_after_scrolling() {
+        use egui::{Event, PointerButton, RawInput};
+        let ctx = egui::Context::default();
+        let rows: Vec<_> = (0..100).collect();
+        let frame = |events| {
+            let mut dropped = None;
+            ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
+                ui.spacing_mut().interact_size.y = 24.0;
+                ui.spacing_mut().item_spacing.y = 0.0;
+                egui::ScrollArea::vertical().max_height(20.0 * ROW).vertical_scroll_offset(80.0 * ROW).show_rows(
+                    ui,
+                    ROW,
+                    100,
+                    |ui, range| {
+                        assert_eq!(range.end, 100);
+                        for i in range.clone() {
+                            let (rect, response) =
+                                ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click_and_drag());
+                            response.dnd_set_drag_payload(i);
+                            checkbox(ui, rect, &mut false);
+                            if i == 99 {
+                                assert_eq!(rect.bottom(), ui.clip_rect().bottom());
+                            }
+                        }
+                        dropped = dropped_at(ui, &rows[range]);
+                    },
+                );
+            })
+            .drop_without_applying_deltas();
+            dropped
+        };
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(vec![]);
+        for (y, expected) in [(19.25, 99), (19.75, 100)] {
+            let from = pos2(100.0, ROW * 2.5);
+            let to = pos2(100.0, ROW * y);
+            frame(vec![Event::PointerMoved(from), button(from, true)]);
+            frame(vec![Event::PointerMoved(to)]);
+            assert_eq!(frame(vec![button(to, false)]), Some(expected));
+        }
+    }
+
+    #[test]
+    fn drop_before_or_after_last_row_and_in_empty_space() {
+        let rows = [7, 10];
+        assert_eq!(drop_target(&rows, ROW * 0.75), Some((8, ROW)));
+        assert_eq!(drop_target(&rows, ROW * 1.25), Some((10, ROW)));
+        assert_eq!(drop_target(&rows, ROW * 1.75), Some((11, ROW * 2.0)));
+        assert_eq!(drop_target(&rows, ROW * 4.0), Some((11, ROW * 2.0)));
+        assert_eq!(drop_target(&[], 0.0), None);
     }
 }

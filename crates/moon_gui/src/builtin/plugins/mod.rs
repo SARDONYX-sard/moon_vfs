@@ -90,8 +90,6 @@ impl PluginsPanel {
 
     fn toolbar(&mut self, ui: &mut Ui, ctx: &mut PanelCtx<'_>) {
         ui.horizontal(|ui| {
-            let names = self.selected_names(ctx.session);
-            let any = !names.is_empty();
             let first =
                 ctx.session.plugins().plugins().iter().position(|p| self.selected.contains(&p.name.to_lowercase()));
             // MO2's "Sort": LOOT's order, for the games LOOT knows.
@@ -105,13 +103,8 @@ impl PluginsPanel {
                     ctx.requests.push(Request::SortPlugins);
                 }
             }
-            if ui.add_enabled(any, Button::new(t(k::plugins::ENABLE)).small()).clicked() {
-                self.push(ctx, Request::SetPluginsEnabled(names.clone(), true));
-            }
-            if ui.add_enabled(any, Button::new(t(k::plugins::DISABLE)).small().ghost()).clicked() {
-                self.push(ctx, Request::SetPluginsEnabled(names.clone(), false));
-            }
             if let Some(first) = first {
+                let names = self.selected_names(ctx.session);
                 if ui
                     .add(crate::ui::icons::small(crate::ui::icons::Icon::Up))
                     .on_hover_text(t(k::plugins::MOVE_UP))
@@ -228,8 +221,21 @@ impl Panel for PluginsPanel {
         let can_drag = sort == SortBy::new(row::PRIORITY, false);
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
-            for &i in &shown[range] {
-                self.row(ui, ctx, i, &head, can_drag);
+            let allow_hover = ui.ctx().dragged_id().is_none()
+                && !egui::DragAndDrop::has_any_payload(ui.ctx())
+                && ui.ctx().pointer_hover_pos().is_some_and(|pos| {
+                    head.cols
+                        .iter()
+                        .enumerate()
+                        .any(|(i, col)| i != row::NAME && col.is_some_and(|x| x.contains(pos.x)))
+                });
+            let rows = &shown[range];
+            for &i in rows {
+                self.row(ui, ctx, i, &head, can_drag, allow_hover);
+            }
+            if can_drag {
+                self.drop_rows(ui, ctx, rows);
+                crate::ui::drag_scroll::for_payload::<usize>(ui);
             }
         });
     }
