@@ -42,7 +42,7 @@ egui_extras = { version = "0.38.0", default-features = false, features = ["file"
 crossbeam-channel = "0.5.17"
 dirs              = "7.0.0"
 # The INI editor's text area; pinned: the crate has no releases.
-egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "2d1faaf0a81b3ac1b3f2f584d7245f814da70965", features = ["vim"] }
+egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "f3f192532f8a0be12c787ae82e1f404d84c02a1b", features = ["vim"] }
 image            = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "jpeg", "png"] }
 jiff             = "1.1.1"
 keyring          = "4.2.0"

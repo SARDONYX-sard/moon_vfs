@@ -1225,7 +1225,7 @@ dependencies = [
 [[package]]
 name = "egui_code_editor"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=2d1faaf0a81b3ac1b3f2f584d7245f814da70965#2d1faaf0a81b3ac1b3f2f584d7245f814da70965"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f3f192532f8a0be12c787ae82e1f404d84c02a1b#f3f192532f8a0be12c787ae82e1f404d84c02a1b"
 dependencies = [
  "egui",
  "egui_widgets",
@@ -1263,6 +1263,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "egui_glass"
+version = "0.1.0"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f3f192532f8a0be12c787ae82e1f404d84c02a1b#f3f192532f8a0be12c787ae82e1f404d84c02a1b"
+dependencies = [
+ "eframe",
+ "egui",
+ "serde",
+ "toml",
+ "window-vibrancy",
+]
+
+[[package]]
 name = "egui_glow"
 version = "0.38.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1279,9 +1291,10 @@ dependencies = [
 [[package]]
 name = "egui_widgets"
 version = "0.1.0"
-source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=2d1faaf0a81b3ac1b3f2f584d7245f814da70965#2d1faaf0a81b3ac1b3f2f584d7245f814da70965"
+source = "git+https://github.com/SARDONYX-sard/egui_widgets?rev=f3f192532f8a0be12c787ae82e1f404d84c02a1b#f3f192532f8a0be12c787ae82e1f404d84c02a1b"
 dependencies = [
  "egui",
+ "egui_glass 0.1.0",
 ]
 
 [[package]]
@@ -2722,7 +2735,7 @@ dependencies = [
  "egui",
  "egui_code_editor",
  "egui_extras",
- "egui_glass",
+ "egui_glass 0.0.0",
  "exe_icon",
  "image",
  "jiff",
