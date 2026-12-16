@@ -90,6 +90,8 @@ pub(crate) enum Request {
     EnableMods(Vec<ModId>),
     /// Enable or disable plugins (`.esp`/`.esm`/`.esl`) by name.
     SetPluginsEnabled(Vec<String>, bool),
+    /// Pin plugins at their current priorities or release the pins for this profile.
+    SetPluginsLocked(Vec<String>, bool),
     /// Move plugins (by name) to an index of the load order.
     MovePlugins(Vec<String>, usize),
     /// Sort the load order with LOOT (MO2's "Sort" button).

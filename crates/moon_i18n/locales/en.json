@@ -157,6 +157,10 @@
     "disable_all": "Disable all",
     "enable_all": "Enable all",
     "missing_masters": "Missing masters: {masters}",
+    "lock_priority": "Lock priority",
+    "unlock_priority": "Unlock priority",
+    "primary_locked": "Required by the game (always enabled, fixed order)",
+    "priority_locked": "Priority locked for this profile",
     "move_down": "Move down",
     "move_up": "Move up",
     "no_plugins": "No plugins",
@@ -679,6 +683,7 @@
     "path_mods": "Mods",
     "path_overwrite": "Overwrite",
     "path_profiles": "Profiles",
+    "profiles_hint": "Used only for MO2 import and export, profile-specific INIs and local saves. The internal database stores mod and plugin order and enabled states.",
     "portable": "portable"
   },
   "backups": {

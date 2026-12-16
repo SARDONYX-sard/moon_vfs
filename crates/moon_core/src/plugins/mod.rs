@@ -78,11 +78,56 @@ pub struct Stored(pub Vec<(String, bool)>);
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PluginList {
     plugins: Vec<Plugin>,
+    /// Absolute priorities by folded name, including temporarily absent plugins.
+    locks: FxHashMap<String, usize>,
 }
 
 impl PluginList {
     pub fn plugins(&self) -> &[Plugin] {
         &self.plugins
+    }
+
+    /// A user lock fixes priority only. Primaries are fixed by the game itself.
+    pub fn is_locked(&self, plugin: &Plugin) -> bool {
+        plugin.primary || (!self.locks.is_empty() && self.locks.contains_key(&plugin.name.to_lowercase()))
+    }
+
+    pub(crate) fn set_locks(&mut self, locks: &[(String, u32)]) {
+        self.locks = locks.iter().map(|(name, index)| (name.to_lowercase(), *index as usize)).collect();
+        self.apply_locks();
+    }
+
+    fn apply_locks(&mut self) {
+        if self.locks.is_empty() {
+            return;
+        }
+        // Game rules take precedence. Reserve positions within each group, filling
+        // the other slots in the order requested by the user or sorter.
+        let first = self.plugins.partition_point(|p| p.primary);
+        let regular = self.plugins.partition_point(|p| p.primary || p.is_master());
+        let regular = self.plugins.split_off(regular);
+        let masters = self.plugins.split_off(first);
+        for group in [masters, regular] {
+            let end = self.plugins.len() + group.len();
+            let mut fixed = Vec::new();
+            let mut free = Vec::new();
+            for p in group {
+                if let Some(&at) = self.locks.get(&p.name.to_lowercase()) {
+                    fixed.push((at, p));
+                } else {
+                    free.push(p);
+                }
+            }
+            fixed.sort_by(|(a, p), (b, q)| a.cmp(b).then_with(|| p.name.cmp(&q.name)));
+            let mut free = free.into_iter();
+            let latest_slots = end - fixed.len()..end;
+            for (latest, (at, plugin)) in latest_slots.zip(fixed) {
+                // Leave room for later locks if the list shrank or positions collide.
+                self.plugins.extend(free.by_ref().take(at.min(latest).saturating_sub(self.plugins.len())));
+                self.plugins.push(plugin);
+            }
+            self.plugins.extend(free);
+        }
     }
 
     pub fn stored(&self) -> Stored {
@@ -114,6 +159,7 @@ impl PluginList {
         // Masters before regular plugins; a stable sort keeps the user's order within each.
         plugins.sort_by_key(|p| (!p.primary, !p.is_master()));
         self.plugins = plugins;
+        self.apply_locks();
     }
 
     /// Enable or disable plugins by name (primaries stay enabled).
@@ -129,12 +175,14 @@ impl PluginList {
     /// Move plugins (by name) to `index` in the list; masters stay above regular plugins.
     pub fn move_to(&mut self, names: &[String], index: usize) {
         let names: FxHashSet<String> = names.iter().map(|n| n.to_lowercase()).collect();
-        let (moved, mut rest): (Vec<Plugin>, Vec<Plugin>) =
-            self.plugins.drain(..).partition(|p| !p.primary && names.contains(&p.name.to_lowercase()));
+        let (moved, mut rest): (Vec<Plugin>, Vec<Plugin>) = std::mem::take(&mut self.plugins)
+            .into_iter()
+            .partition(|p| !self.is_locked(p) && names.contains(&p.name.to_lowercase()));
         let at = index.min(rest.len());
         rest.splice(at..at, moved);
         rest.sort_by_key(|p| (!p.primary, !p.is_master()));
         self.plugins = rest;
+        self.apply_locks();
     }
 
     /// Put the plugins in `order` (names, any case), as a sorter (LOOT) computed it. Plugins
@@ -142,8 +190,10 @@ impl PluginList {
     /// masters above regular plugins whatever the order says.
     pub fn set_order(&mut self, order: &[String]) {
         let rank: FxHashMap<String, usize> = order.iter().enumerate().map(|(i, n)| (n.to_lowercase(), i)).collect();
-        self.plugins.sort_by_key(|p| rank.get(&p.name.to_lowercase()).copied().unwrap_or(usize::MAX));
-        self.plugins.sort_by_key(|p| (!p.primary, !p.is_master()));
+        let first = self.plugins.partition_point(|p| p.primary);
+        self.plugins[first..]
+            .sort_by_key(|p| (!p.is_master(), rank.get(&p.name.to_lowercase()).copied().unwrap_or(usize::MAX)));
+        self.apply_locks();
     }
 
     /// The load order index shown in the list: `0A` for regular slots, `FE:01F` for light
@@ -218,6 +268,60 @@ mod tests {
     }
 
     #[test]
+    fn locks_survive_moves_sorting_and_changes_in_available_plugins() {
+        let mut list = PluginList::default();
+        let primary = ["Game.esm".into(), "Update.esm".into()];
+        let files = || {
+            vec![
+                found("Game.esm", true),
+                found("Update.esm", true),
+                found("Mod.esm", true),
+                found("A.esp", false),
+                found("B.esp", false),
+                found("C.esp", false),
+                found("D.esp", false),
+            ]
+        };
+        list.reconcile(&Stored::default(), files(), &primary);
+        list.set_locks(&[("b.ESP".into(), 4), ("D.esp".into(), 6)]);
+        let names = |l: &PluginList| l.plugins().iter().map(|p| p.name.clone()).collect::<Vec<_>>();
+        let sorted = ["Game.esm", "Update.esm", "Mod.esm", "C.esp", "B.esp", "A.esp", "D.esp"];
+        list.move_to(&["C.esp".into(), "D.esp".into(), "Game.esm".into()], 0);
+        assert_eq!(names(&list), sorted);
+        list.move_to(&["B.esp".into()], usize::MAX);
+        assert_eq!(names(&list), sorted);
+        list.set_order(&["Update.esm".into(), "D.esp".into(), "C.esp".into(), "A.esp".into()]);
+        assert_eq!(names(&list), sorted);
+        let stored = list.stored();
+        list.reconcile(&stored, files().into_iter().filter(|f| f.name != "C.esp").collect(), &primary);
+        assert_eq!(names(&list), ["Game.esm", "Update.esm", "Mod.esm", "A.esp", "B.esp", "D.esp"]);
+        list.reconcile(&stored, files(), &primary);
+        assert_eq!(names(&list), sorted);
+        list.set_locks(&[]);
+        list.move_to(&["D.esp".into()], 0);
+        assert_eq!(names(&list)[3], "D.esp");
+    }
+
+    #[test]
+    fn imported_locks_cannot_displace_primaries_or_cross_master_boundary() {
+        let mut list = PluginList::default();
+        list.set_locks(&[("A.esp".into(), 0), ("Mod.esm".into(), 99), ("B.esp".into(), 0)]);
+        list.reconcile(
+            &Stored::default(),
+            vec![
+                found("Game.esm", true),
+                found("Mod.esm", true),
+                found("A.esp", false),
+                found("B.esp", false),
+                found("C.esp", false),
+            ],
+            &["Game.esm".into()],
+        );
+        let names: Vec<_> = list.plugins().iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Game.esm", "Mod.esm", "A.esp", "B.esp", "C.esp"]);
+    }
+
+    #[test]
     fn light_plugins_get_fe_slots_and_missing_masters_are_found() {
         let mut list = PluginList::default();
         let mut light = found("l.esp", false);
@@ -252,8 +356,10 @@ mod tests {
             primary: false,
             path: PathBuf::new(),
         };
-        let mut list =
-            PluginList { plugins: vec![plugin("a.esm", true), plugin("b.esp", false), plugin("c.esp", false)] };
+        let mut list = PluginList {
+            plugins: vec![plugin("a.esm", true), plugin("b.esp", false), plugin("c.esp", false)],
+            ..Default::default()
+        };
         list.set_order(&["C.esp".to_owned(), "b.esp".to_owned(), "a.esm".to_owned()]);
         let names: Vec<&str> = list.plugins().iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["a.esm", "c.esp", "b.esp"]);

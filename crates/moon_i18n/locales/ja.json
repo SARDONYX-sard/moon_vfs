@@ -156,6 +156,10 @@
     "disable_all": "すべて無効",
     "enable_all": "すべて有効",
     "missing_masters": "マスター不足: {masters}",
+    "lock_priority": "優先度をロック",
+    "unlock_priority": "優先度のロックを解除",
+    "primary_locked": "ゲーム必須（常に有効・順序固定）",
+    "priority_locked": "このプロファイルで優先度をロック中",
     "move_down": "下へ移動",
     "move_up": "上へ移動",
     "no_plugins": "プラグインなし",
@@ -678,6 +682,7 @@
     "path_mods": "Mods",
     "path_overwrite": "Overwrite",
     "path_profiles": "プロファイル",
+    "profiles_hint": "MO2 のインポート・エクスポートと、プロファイル専用の INI・セーブにのみ使用します。MOD やプラグインの順序と有効状態は内部データベースに保存します。",
     "portable": "ポータブル"
   },
   "backups": {

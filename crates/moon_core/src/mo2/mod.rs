@@ -193,6 +193,12 @@ pub fn export(instance: &Instance, dest: &Path) -> Result<PathBuf> {
             for (file, text) in session.plugin_txt_files() {
                 write_atomic(&profile.dir.join(file), &text)?;
             }
+            let locks = instance.profile_settings(&name)?.locked_plugins;
+            let path = profile.dir.join("lockedorder.txt");
+            if !locks.is_empty() || path.exists() {
+                let text: String = locks.iter().map(|(name, index)| format!("{name}|{index}\r\n")).collect();
+                write_atomic(&path, &text)?;
+            }
         }
     }
     std::fs::create_dir_all(dest).at(dest)?;

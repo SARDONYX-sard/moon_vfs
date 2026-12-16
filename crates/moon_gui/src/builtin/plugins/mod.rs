@@ -72,12 +72,12 @@ pub(super) fn order_hash(session: &Session) -> u64 {
 }
 
 impl PluginsPanel {
-    fn selected_names(&self, session: &Session) -> Vec<String> {
+    fn movable_names(&self, session: &Session) -> Vec<String> {
         session
             .plugins()
             .plugins()
             .iter()
-            .filter(|p| self.selected.contains(&p.name.to_lowercase()))
+            .filter(|p| self.selected.contains(&p.name.to_lowercase()) && !session.plugins().is_locked(p))
             .map(|p| p.name.clone())
             .collect()
     }
@@ -90,8 +90,10 @@ impl PluginsPanel {
 
     fn toolbar(&mut self, ui: &mut Ui, ctx: &mut PanelCtx<'_>) {
         ui.horizontal(|ui| {
+            let plugins = ctx.session.plugins();
+            let list = plugins.plugins();
             let first =
-                ctx.session.plugins().plugins().iter().position(|p| self.selected.contains(&p.name.to_lowercase()));
+                list.iter().position(|p| self.selected.contains(&p.name.to_lowercase()) && !plugins.is_locked(p));
             // MO2's "Sort": LOOT's order, for the games LOOT knows.
             let loot = moon_loot::LootGame::for_id(&ctx.session.instance.game.id).is_some();
             if ctx.sorting_plugins {
@@ -104,23 +106,25 @@ impl PluginsPanel {
                 }
             }
             if let Some(first) = first {
-                let names = self.selected_names(ctx.session);
+                let names = self.movable_names(ctx.session);
                 if ui
                     .add(crate::ui::icons::small(crate::ui::icons::Icon::Up))
                     .on_hover_text(t(k::plugins::MOVE_UP))
                     .clicked()
                 {
-                    self.push(ctx, Request::MovePlugins(names.clone(), first.saturating_sub(1)));
+                    let previous = list[..first].iter().rposition(|p| !plugins.is_locked(p)).unwrap_or(first);
+                    self.push(ctx, Request::MovePlugins(names.clone(), previous));
                 }
                 if ui
                     .add(crate::ui::icons::small(crate::ui::icons::Icon::Down))
                     .on_hover_text(t(k::plugins::MOVE_DOWN))
                     .clicked()
                 {
-                    self.push(ctx, Request::MovePlugins(names, first + 1));
+                    let next =
+                        list[first + 1..].iter().position(|p| !plugins.is_locked(p)).map_or(first, |n| first + n + 1);
+                    self.push(ctx, Request::MovePlugins(names, next));
                 }
             }
-            let list = ctx.session.plugins().plugins();
             let active = list.iter().filter(|p| p.enabled).count();
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(RichText::new(format!("Active {active} / {}", list.len())).small());

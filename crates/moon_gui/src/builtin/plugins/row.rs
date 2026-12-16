@@ -31,6 +31,8 @@ impl PluginsPanel {
     ) {
         let p = Palette::get(ui.ctx());
         let plugin = &ctx.session.plugins().plugins()[i];
+        let locked = ctx.session.plugins().is_locked(plugin);
+        let can_drag = can_drag && !locked;
         let key = plugin.name.to_lowercase();
         let selected = self.selected.contains(&key);
         let sense = if can_drag { Sense::click_and_drag() } else { Sense::click() };
@@ -44,8 +46,18 @@ impl PluginsPanel {
         // Checkbox, then the name in the rest of the first column.
         if let Some(name_cell) = head.cell(NAME, rect) {
             let mut enabled = plugin.enabled;
-            if checkbox(ui, name_cell, &mut enabled) && !plugin.primary {
+            if !plugin.primary && checkbox(ui, name_cell, &mut enabled) {
                 self.push(ctx, Request::SetPluginsEnabled(vec![plugin.name.clone()], enabled));
+            }
+            let mut left = name_cell.left() + 24.0;
+            if locked {
+                let x = if plugin.primary { name_cell.left() + 9.0 } else { left + 7.0 };
+                let icon = Rect::from_center_size(pos2(x, name_cell.center().y), vec2(14.0, 14.0));
+                let tint = if plugin.primary { p.text3 } else { p.accent };
+                crate::ui::icons::Icon::Lock.image().tint(tint).paint_at(ui, icon);
+                if !plugin.primary {
+                    left += 18.0;
+                }
             }
             let missing = &self.derived.missing[i];
             let color = match () {
@@ -53,7 +65,7 @@ impl PluginsPanel {
                 () if !plugin.enabled => p.text3,
                 () => p.text,
             };
-            cells.body(ui, Some(name_cell.with_min_x(name_cell.left() + 24.0)), &plugin.name, color);
+            cells.body(ui, Some(name_cell.with_min_x(left.min(name_cell.right()))), &plugin.name, color);
         }
         cells.small(ui, head.cell(ORIGIN, rect), &self.derived.origin[i], p.text2, false);
         let ext = plugin.name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
@@ -72,6 +84,9 @@ impl PluginsPanel {
         let response = if allow_hover {
             let missing = &self.derived.missing[i];
             response.on_hover_ui(egui_glass::frost::tooltip_contents(|ui| {
+                if locked {
+                    ui.label(t(if plugin.primary { k::plugins::PRIMARY_LOCKED } else { k::plugins::PRIORITY_LOCKED }));
+                }
                 if !missing.is_empty() {
                     ui.label(RichText::new(tf(k::plugins::MISSING_MASTERS, &[("masters", missing)])).color(p.danger));
                 }
@@ -108,9 +123,11 @@ impl PluginsPanel {
         if let Some(at) = dropped_at(ui, rows) {
             let list = ctx.session.plugins().plugins();
             // move_to removes movable selections before counting insertion positions.
-            let above =
-                list[..at].iter().filter(|p| !p.primary && self.selected.contains(&p.name.to_lowercase())).count();
-            let names = self.selected_names(ctx.session);
+            let above = list[..at]
+                .iter()
+                .filter(|p| !ctx.session.plugins().is_locked(p) && self.selected.contains(&p.name.to_lowercase()))
+                .count();
+            let names = self.movable_names(ctx.session);
             self.push(ctx, Request::MovePlugins(names, at - above));
         }
     }
@@ -123,27 +140,47 @@ impl PluginsPanel {
         }
         // A copy of the shared reference: the closure below borrows `ctx` mutably.
         let session = ctx.session;
-        let names = self.selected_names(session);
-        let all: Vec<String> = session.plugins().plugins().iter().map(|p| p.name.clone()).collect();
+        let list = session.plugins();
+        let (locked, movable): (Vec<_>, Vec<_>) = list
+            .plugins()
+            .iter()
+            .filter(|p| !p.primary && self.selected.contains(&p.name.to_lowercase()))
+            .partition(|p| list.is_locked(p));
+        let names: Vec<_> = locked.iter().chain(&movable).map(|p| p.name.clone()).collect();
+        let all: Vec<String> = list.plugins().iter().filter(|p| !p.primary).map(|p| p.name.clone()).collect();
         let mut push = |this: &mut Self, ui: &mut Ui, label: &str, request: Request| {
             if ui.add(egui_glass::MenuItem::new(label)).clicked() {
                 this.push(ctx, request);
                 ui.close();
             }
         };
-        push(self, ui, t(k::common::ENABLE_SELECTED), Request::SetPluginsEnabled(names.clone(), true));
-        push(self, ui, t(k::common::DISABLE_SELECTED), Request::SetPluginsEnabled(names.clone(), false));
+        if names.is_empty() {
+            ui.weak(t(k::plugins::PRIMARY_LOCKED));
+        } else {
+            push(self, ui, t(k::common::ENABLE_SELECTED), Request::SetPluginsEnabled(names.clone(), true));
+            push(self, ui, t(k::common::DISABLE_SELECTED), Request::SetPluginsEnabled(names.clone(), false));
+        }
         ui.separator();
         push(self, ui, t(k::plugins::ENABLE_ALL), Request::SetPluginsEnabled(all.clone(), true));
         push(self, ui, t(k::plugins::DISABLE_ALL), Request::SetPluginsEnabled(all, false));
-        ui.separator();
-        ui.menu_button(
-            t(k::common::SEND_TO),
-            egui_glass::frost::menu_contents(|ui| {
-                push(self, ui, t(k::common::TOP), Request::MovePlugins(names.clone(), 0));
-                push(self, ui, t(k::common::BOTTOM), Request::MovePlugins(names.clone(), usize::MAX));
-            }),
-        );
+        if !names.is_empty() {
+            ui.separator();
+        }
+        if !locked.is_empty() {
+            let unlock = locked.iter().map(|p| p.name.clone()).collect();
+            push(self, ui, t(k::plugins::UNLOCK_PRIORITY), Request::SetPluginsLocked(unlock, false));
+        }
+        if !movable.is_empty() {
+            let names: Vec<_> = movable.iter().map(|p| p.name.clone()).collect();
+            push(self, ui, t(k::plugins::LOCK_PRIORITY), Request::SetPluginsLocked(names.clone(), true));
+            ui.menu_button(
+                t(k::common::SEND_TO),
+                egui_glass::frost::menu_contents(|ui| {
+                    push(self, ui, t(k::common::TOP), Request::MovePlugins(names.clone(), 0));
+                    push(self, ui, t(k::common::BOTTOM), Request::MovePlugins(names.clone(), usize::MAX));
+                }),
+            );
+        }
         ui.separator();
         if let Some(origin) = origin
             && let Some(entry) = session.mods().get(origin)

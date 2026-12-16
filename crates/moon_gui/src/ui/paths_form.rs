@@ -95,12 +95,13 @@ impl PathsForm {
             });
         }
         ui.add_space(4.0);
-        for (label, value) in [
-            (t(k::paths::PATH_DOWNLOADS), &mut self.downloads),
-            (t(k::paths::PATH_MODS), &mut self.mods),
-            (t(k::paths::PATH_PROFILES), &mut self.profiles),
-            (t(k::paths::PATH_OVERWRITE), &mut self.overwrite),
+        for (key, value) in [
+            (k::paths::PATH_DOWNLOADS, &mut self.downloads),
+            (k::paths::PATH_MODS, &mut self.mods),
+            (k::paths::PATH_PROFILES, &mut self.profiles),
+            (k::paths::PATH_OVERWRITE, &mut self.overwrite),
         ] {
+            let label = t(key);
             let resolved = config.expand(value.trim(), instance_dir);
             ui.horizontal(|ui| {
                 folder_button(ui, label, &resolved, &mut open);
@@ -108,6 +109,13 @@ impl PathsForm {
                 path_field(ui, label, value, Some(&base), &hint, FIELD_W);
             });
             resolved_hint(ui, &p, &resolved);
+            if key == k::paths::PATH_PROFILES {
+                ui.horizontal(|ui| {
+                    ui.add_space(LABEL_W + ui.spacing().item_spacing.x);
+                    ui.set_max_width(FIELD_W + 80.0);
+                    ui.add(egui::Label::new(RichText::new(t(k::paths::PROFILES_HINT)).small().color(p.text3)).wrap());
+                });
+            }
         }
         ui.add_space(4.0);
         ui.label(

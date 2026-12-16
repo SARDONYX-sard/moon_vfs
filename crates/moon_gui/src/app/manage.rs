@@ -344,6 +344,13 @@ impl App {
             Request::MovePlugins(names, index) => {
                 self.edit_plugins(|list| list.move_to(&names, index));
             }
+            Request::SetPluginsLocked(names, locked) => {
+                if let Some(session) = &mut self.session
+                    && let Err(e) = session.set_plugins_locked(&names, locked)
+                {
+                    self.error(format!("Plugins: {e}"));
+                }
+            }
             Request::SortPlugins => self.loot_sort(),
             Request::BackupPlugins => self.manage(Manage::Backup(BackupKind::Plugins)),
             Request::RestorePlugins => self.open_backups(BackupKind::Plugins),

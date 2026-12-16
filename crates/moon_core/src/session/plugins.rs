@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use moon_overlay::ModFiles;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
     ModId, Session,
@@ -72,6 +72,7 @@ impl Session {
     pub(super) fn load_plugin_state(&mut self) -> Result<()> {
         let Some(rules) = &self.instance.game.plugins else { return Ok(()) };
         let state = &mut self.plugin_state;
+        state.list.set_locks(&self.instance.profile_settings(&self.profile.name)?.locked_plugins);
         state.order =
             self.instance.store().get(&namespace(self.instance.name()), &self.profile.name)?.unwrap_or_default();
         state.base = dir_plugins(&self.instance.target_dir());
@@ -121,6 +122,27 @@ impl Session {
             .collect();
         state.list.reconcile(&state.order, found, &state.primary);
         state.order = merge_order(&state.list.stored(), &state.order);
+    }
+
+    /// Lock selected plugins at their current priorities or release their profile locks.
+    ///
+    /// # Errors
+    /// Fails if the profile settings cannot be read or saved.
+    pub fn set_plugins_locked(&mut self, names: &[String], locked: bool) -> Result<()> {
+        let mut settings = self.instance.profile_settings(&self.profile.name)?;
+        let names: FxHashSet<_> = names.iter().map(|n| n.to_lowercase()).collect();
+        let locks = &mut settings.locked_plugins;
+        if locked {
+            for (index, plugin) in self.plugins().plugins().iter().enumerate() {
+                if !self.plugins().is_locked(plugin) && names.contains(&plugin.name.to_lowercase()) {
+                    locks.push((plugin.name.clone(), index as u32));
+                }
+            }
+        } else {
+            locks.retain(|(name, _)| !names.contains(&name.to_lowercase()));
+        }
+        self.instance.save_profile_settings(&self.profile.name, &settings)?;
+        self.edit_plugins(|list| list.set_locks(&settings.locked_plugins))
     }
 
     /// Change the plugin list, then remember and save the new order.
@@ -242,6 +264,45 @@ mod tests {
         assert_eq!(names(&s)[1], ("M.esp".to_owned(), true));
         assert!(s.plugin_txt_files()[0].1.contains("*M.esp"));
         assert!(s.file_time_order().is_empty());
+    }
+
+    #[test]
+    fn priority_locks_are_profile_specific_and_round_trip_through_mo2() {
+        use crate::{AppHome, GameRegistry, Instance, InstanceConfig};
+        let tmp = tempfile::tempdir().unwrap();
+        let home = AppHome::open(tmp.path().join("h")).unwrap();
+        let data = tmp.path().join("game/Data");
+        std::fs::create_dir_all(&data).unwrap();
+        for file in ["Skyrim.esm", "A.esp", "B.esp", "C.esp"] {
+            std::fs::write(data.join(file), "").unwrap();
+        }
+        let instance = Instance::create(
+            &home,
+            &GameRegistry::default(),
+            "I",
+            InstanceConfig::new("skyrimse", tmp.path().join("game")),
+        )
+        .unwrap();
+        instance.create_profile("Other", Default::default()).unwrap();
+        let mut s = Session::open(instance.clone(), "Default").unwrap();
+        s.set_plugins_locked(&["Skyrim.esm".into(), "b.ESP".into()], true).unwrap();
+        s.edit_plugins(|list| list.set_enabled(&["B.esp".into()], true)).unwrap();
+        let mut s = Session::open(instance.clone(), "Default").unwrap();
+        assert!(s.plugins().is_locked(&s.plugins().plugins()[2]));
+        assert!(s.plugins().plugins()[2].enabled);
+        let other = Session::open(instance.clone(), "Other").unwrap();
+        assert!(!other.plugins().is_locked(&other.plugins().plugins()[2]));
+        crate::mo2::export(&instance, &tmp.path().join("mo2")).unwrap();
+        let path = instance.profiles_dir().join("Default/lockedorder.txt");
+        assert_eq!(std::fs::read_to_string(&path).unwrap().trim(), "B.esp|2");
+        s.set_plugins_locked(&["b.esp".into()], false).unwrap();
+        assert!(!s.plugins().is_locked(&s.plugins().plugins()[2]));
+        instance.import_mo2_profiles().unwrap();
+        let mut s = Session::open(instance.clone(), "Default").unwrap();
+        assert!(s.plugins().is_locked(&s.plugins().plugins()[2]));
+        s.set_plugins_locked(&["B.esp".into()], false).unwrap();
+        crate::mo2::export(&instance, &tmp.path().join("mo2")).unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "");
     }
 
     #[test]

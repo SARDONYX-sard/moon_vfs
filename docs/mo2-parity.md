@@ -92,7 +92,8 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 - [x] Tooltip: origin, author, description, masters (loaded or missing), ESL / ESM
 - [x] Context menu: enable / disable selected and all, send to top / bottom, open origin
       in Explorer, select origin mod
-- [ ] Context menu: priority…, open origin info, lock / unlock load order
+- [x] Lock or unlock plugin priorities per profile, including MO2 `lockedorder.txt` import and export
+- [ ] Context menu: priority…, open origin info
 - [ ] Columns: flags (has INI, has BSA, …), mod index, priority
 
 ### Archives tab
