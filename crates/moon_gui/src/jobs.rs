@@ -213,6 +213,7 @@ pub(crate) struct Jobs {
     rx: Receiver<Done>,
     ctx: egui::Context,
     running: usize,
+    importing: Arc<std::sync::Mutex<Option<moon_core::session::ImportProgress>>>,
     /// Bytes extracted and to extract by the running installs, together.
     extracting: Arc<[AtomicU64; 2]>,
 }
@@ -220,7 +221,7 @@ pub(crate) struct Jobs {
 impl Jobs {
     pub(crate) fn new(ctx: egui::Context) -> Self {
         let (tx, rx) = crossbeam_channel::unbounded();
-        Self { tx, rx, ctx, running: 0, extracting: Arc::default() }
+        Self { tx, rx, ctx, running: 0, importing: Arc::default(), extracting: Arc::default() }
     }
 
     /// Send results from a thread the jobs did not start (the Lua plugin thread).
@@ -239,6 +240,9 @@ impl Jobs {
     /// Results that arrived since the last frame.
     pub(crate) fn poll(&mut self) -> Vec<Done> {
         let done: Vec<Done> = self.rx.try_iter().collect();
+        if done.iter().any(|d| matches!(d, Done::LoaderImported(..))) {
+            *self.importing.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        }
         let counted = done.iter().filter(|d| !d.is_quiet()).count();
         self.running -= counted.min(self.running);
         if self.running == 0 {

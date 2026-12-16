@@ -155,9 +155,19 @@ fn flagrums_mods_are_taken_with_their_states() {
     setup.session.rescan_all();
     assert_eq!(setup.session.mods().len(), 3);
     assert!(!setup.session.instance.mods_dir().join("Mod 3").exists());
-    assert_eq!(setup.session.import_flagrum().unwrap(), 2);
+    use crate::session::ImportProgress::{Linking, Rescanning};
+    let mut events = Vec::new();
+    assert_eq!(setup.session.import_flagrum_with_progress(|event| events.push(event)).unwrap(), 2);
+    assert_eq!(
+        events,
+        [
+            Linking { done: 0, total: 2, name: "Mod 3".into() },
+            Linking { done: 1, total: 2, name: "Mod 1".into() },
+            Rescanning { done: 2, total: 2 },
+        ]
+    );
     let names: Vec<(&str, bool)> = setup.session.profile.mods.entries().iter().map(|e| (&*e.name, e.enabled)).collect();
     assert_eq!(&names[3..], [("Mod 3", true), ("Mod 1", false)]);
     assert!(setup.session.instance.mods_dir().join("Mod 3").join(moon_flagrum::PROJECT_FILE).is_file());
-    assert_eq!(setup.session.import_flagrum_from(&flagrum).unwrap(), 0, "taken once");
+    assert_eq!(setup.session.import_flagrum().unwrap(), 0, "taken once");
 }

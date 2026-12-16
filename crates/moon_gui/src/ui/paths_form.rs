@@ -121,8 +121,19 @@ impl PathsForm {
             let import = ui
                 .horizontal(|ui| {
                     folder_button(ui, &label, Path::new(dir.trim()), &mut open);
-                    let width = (ui.available_width() - 205.0).clamp(90.0, FIELD_W);
+                    let width = (ui.available_width() - 285.0).clamp(90.0, FIELD_W);
                     let browsing = path_field(ui, &label, dir, None, t(k::paths::LOADER_DIR_HINT), width);
+                    if browsing {
+                        self.open_error = None;
+                    }
+                    if ui.add_enabled(!browsing, Button::new(t(k::paths::LOADER_DETECT)).small()).clicked() {
+                        if let Some(found) = detect_loader(name) {
+                            *dir = found.display().to_string();
+                            self.open_error = None;
+                        } else {
+                            self.open_error = Some(tf(k::paths::LOADER_MISSING, &[("loader", name)]));
+                        }
+                    }
                     ui.push_id("loader_import", |ui| {
                         ui.add_enabled(!browsing, Button::new(t(k::paths::LOADER_IMPORT)).small().primary()).clicked()
                     })
@@ -139,6 +150,20 @@ impl PathsForm {
             return import;
         }
         false
+    }
+}
+
+fn detect_loader(name: &str) -> Option<PathBuf> {
+    use moon_core::moon_reloaded::LoaderConfig;
+    match name {
+        "Reloaded-II" => {
+            let loader = LoaderConfig::load()?;
+            let dir = loader.launcher_dir()?;
+            LoaderConfig::from_dir(dir)?;
+            Some(dir.to_owned())
+        }
+        "Flagrum" => Some(moon_core::moon_flagrum::FlagrumDir::locate()?.root),
+        _ => None,
     }
 }
 
@@ -233,22 +258,31 @@ mod tests {
                     .unwrap()
             };
             let browse = center(t(k::common::BROWSE));
+            let detect = center(t(k::paths::LOADER_DETECT));
             let pos = center(t(k::paths::LOADER_IMPORT));
+            assert!(browse.x < detect.x && detect.x < pos.x && (detect.y - browse.y).abs() < 2.0);
             assert!(pos.x > browse.x && (pos.y - browse.y).abs() < 2.0);
             output.drop_without_applying_deltas();
-            for pressed in [true, false] {
-                let events = vec![
-                    Event::PointerMoved(pos),
-                    Event::PointerButton {
-                        pos,
-                        button: PointerButton::Primary,
-                        pressed,
-                        modifiers: Default::default(),
-                    },
-                ];
-                let (output, import) = frame(&mut form, events);
-                assert_eq!(import, !pressed);
-                output.drop_without_applying_deltas();
+            let mut click = |pos, should_import| {
+                for pressed in [true, false] {
+                    let events = vec![
+                        Event::PointerMoved(pos),
+                        Event::PointerButton {
+                            pos,
+                            button: PointerButton::Primary,
+                            pressed,
+                            modifiers: Default::default(),
+                        },
+                    ];
+                    let (output, import) = frame(&mut form, events);
+                    assert_eq!(import, should_import && !pressed);
+                    output.drop_without_applying_deltas();
+                }
+            };
+            click(detect, false);
+            click(pos, true);
+            if form.open_error.is_some() {
+                assert_eq!(form.loader.unwrap().1, "selected");
             }
         }
     }

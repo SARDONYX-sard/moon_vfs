@@ -32,7 +32,7 @@ fn saving_and_reopening_a_loader_path_does_not_import_mods() {
     assert!(!setup.mods.join("p5r.exe").exists());
     assert!(setup.session.mods().is_empty());
     assert_eq!(setup.session.import_reloaded().unwrap(), 1);
-    assert_eq!(setup.session.import_reloaded().unwrap(), 0);
+    assert_eq!(setup.session.import_reloaded_with_progress(|_| panic!("already imported")).unwrap(), 0);
 }
 
 struct Setup {

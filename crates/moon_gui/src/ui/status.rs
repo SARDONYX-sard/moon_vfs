@@ -9,6 +9,7 @@ use egui_glass::{
     Palette,
     widgets::{self, ToastLevel},
 };
+use moon_core::session::ImportProgress;
 use moon_i18n::{k, t, tf};
 
 use crate::app::App;
@@ -30,6 +31,10 @@ impl App {
                     egui::vec2(ui.available_width(), 26.0),
                     Layout::left_to_right(Align::Center),
                     |ui| {
+                        if let Some(progress) = self.jobs.import_progress() {
+                            show_import_progress(ui, &progress);
+                            return;
+                        }
                         let busy_message = self.status.as_ref().is_some_and(|s| s.level == ToastLevel::Busy);
                         if self.jobs.is_busy() && !busy_message {
                             widgets::dot(ui, p.accent, true);
@@ -173,4 +178,29 @@ fn api_counter(ui: &mut egui::Ui, p: &Palette, limit: moon_nexus::RateLimit) {
     .on_hover_ui(egui_glass::frost::tooltip_contents(|ui| {
         ui.label(t(k::status::NEXUS_MODS_REQUESTS_LEFT_TODAY_D_AND_THIS_HOUR_H));
     }));
+}
+
+fn show_import_progress(ui: &mut egui::Ui, progress: &ImportProgress) {
+    ui.add(egui::Spinner::new().size(13.0));
+    let (done, total, name) = match progress {
+        ImportProgress::Planning => {
+            ui.label(t(k::status::IMPORT_PLANNING));
+            return;
+        }
+        ImportProgress::Linking { done, total, name } => (*done, *total, name.as_str()),
+        ImportProgress::Rescanning { done, total } => (*done, *total, t(k::status::IMPORT_RESCAN)),
+    };
+    #[expect(clippy::cast_precision_loss, reason = "A fraction of the mod count for a progress bar")]
+    let fraction = done as f32 / total as f32;
+    ui.add(egui::ProgressBar::new(fraction).desired_width(100.0).desired_height(8.0));
+    let text = tf(
+        k::status::IMPORT_PROGRESS,
+        &[
+            ("done", &done.to_string()),
+            ("total", &total.to_string()),
+            ("left", &(total - done).to_string()),
+            ("name", name),
+        ],
+    );
+    ui.add(egui::Label::new(RichText::new(text).size(12.0)).truncate());
 }

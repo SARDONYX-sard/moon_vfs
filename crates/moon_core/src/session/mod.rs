@@ -11,6 +11,8 @@ mod conflicts;
 mod export;
 mod flagrum;
 mod hidden;
+mod loader_import;
+pub use loader_import::ImportProgress;
 mod manage;
 mod order_sync;
 mod overwrite;

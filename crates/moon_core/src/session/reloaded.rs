@@ -191,6 +191,17 @@ impl Session {
     /// Not a Reloaded-II game, Reloaded-II not set up, or a file could not be placed (the
     /// mods placed until then are kept).
     pub fn import_reloaded(&mut self) -> crate::Result<usize> {
+        self.import_reloaded_with_progress(|_| {})
+    }
+
+    /// Like [`Self::import_reloaded`], reporting each new mod and the final rescan.
+    ///
+    /// # Errors
+    /// See [`Self::import_reloaded`].
+    pub fn import_reloaded_with_progress(
+        &mut self,
+        progress: impl FnMut(super::ImportProgress),
+    ) -> crate::Result<usize> {
         let fail = |what: String| crate::Error::Invalid(what);
         if !self.instance.game.reloaded {
             return Err(fail(format!("{} is not modded through Reloaded-II", self.instance.game.name)));
@@ -202,25 +213,7 @@ impl Session {
         })?;
         let program = self.reloaded_program().ok_or_else(|| fail("the game has no program".to_owned()))?;
         let plan = moon_reloaded::import::plan(&loader, &program);
-        let mods_dir = self.instance.mods_dir();
-        let mut added = 0;
-        let mut result = Ok(());
-        for m in &plan {
-            if self.profile.mods.find(&m.folder).is_some() {
-                continue;
-            }
-            if let Err(e) = moon_reloaded::import::link_tree(&m.dir, &mods_dir.join(&m.folder)) {
-                result = Err(fail(format!("{}: {e}", m.dir.display())));
-                break;
-            }
-            self.profile.mods.push(&m.folder, m.enabled, crate::ModKind::Regular);
-            added += 1;
-        }
-        if added > 0 {
-            self.save()?;
-            self.rescan_all();
-        }
-        result.map(|()| added)
+        self.import_loader_plan(plan.into_iter().map(|m| (m.folder, m.dir, m.enabled)), progress)
     }
 
     /// Whether the bootstrapper is deployed as an ASI plugin for `program`, in the game

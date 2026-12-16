@@ -18,7 +18,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use moon_flagrum::{FlagrumDir, ModDir, Project, import};
+use moon_flagrum::{ModDir, Project, import};
 use moon_overlay::{ModFiles, Overlay, scan_dir};
 use rayon::prelude::*;
 
@@ -109,6 +109,17 @@ impl Session {
     /// Not a Flagrum game, Flagrum not found, or a file could not be placed (the mods placed
     /// until then are kept).
     pub fn import_flagrum(&mut self) -> crate::Result<usize> {
+        self.import_flagrum_with_progress(|_| {})
+    }
+
+    /// Like [`Self::import_flagrum`], reporting each new mod and the final rescan.
+    ///
+    /// # Errors
+    /// See [`Self::import_flagrum`].
+    pub fn import_flagrum_with_progress(
+        &mut self,
+        progress: impl FnMut(super::ImportProgress),
+    ) -> crate::Result<usize> {
         let fail = |what: String| crate::Error::Invalid(what);
         if !self.instance.game.flagrum {
             return Err(fail(format!("{} is not modded through Flagrum", self.instance.game.name)));
@@ -116,31 +127,8 @@ impl Session {
         let flagrum = self.instance.flagrum_dir().ok_or_else(|| {
             fail("Flagrum's folder was not found: set it as the mod loader folder in the instance's paths".to_owned())
         })?;
-        self.import_flagrum_from(&flagrum)
-    }
-
-    fn import_flagrum_from(&mut self, flagrum: &FlagrumDir) -> crate::Result<usize> {
-        let fail = |what: String| crate::Error::Invalid(what);
-        let plan = import::plan(flagrum).map_err(|e| fail(e.to_string()))?;
-        let mods_dir = self.instance.mods_dir();
-        let mut added = 0;
-        let mut result = Ok(());
-        for m in &plan {
-            if self.profile.mods.find(&m.name).is_some() {
-                continue;
-            }
-            if let Err(e) = moon_reloaded::import::link_tree(&m.dir, &mods_dir.join(&m.name)) {
-                result = Err(fail(format!("{}: {e}", m.dir.display())));
-                break;
-            }
-            self.profile.mods.push(&m.name, m.enabled, crate::ModKind::Regular);
-            added += 1;
-        }
-        if added > 0 {
-            self.save()?;
-            self.rescan_all();
-        }
-        result.map(|()| added)
+        let plan = import::plan(&flagrum).map_err(|e| fail(e.to_string()))?;
+        self.import_loader_plan(plan.into_iter().map(|m| (m.name, m.dir, m.enabled)), progress)
     }
 }
 
