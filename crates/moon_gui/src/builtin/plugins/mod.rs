@@ -62,7 +62,7 @@ pub(super) struct PluginsPanel {
 }
 
 /// A fingerprint of the load order: names, enabled states and origins in order.
-fn order_hash(session: &Session) -> u64 {
+pub(super) fn order_hash(session: &Session) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = rustc_hash::FxHasher::default();
     for p in session.plugins().plugins() {

@@ -240,7 +240,9 @@
     "number": "Save #",
     "refresh": "Refresh",
     "script_extender": "Script extender data",
+    "status": "Status",
     "title": "Saves",
+    "warning": "Warning",
     "unknown_dir": "The save folder of this game is not known (documents folder missing?).",
     "yes": "Yes"
   },

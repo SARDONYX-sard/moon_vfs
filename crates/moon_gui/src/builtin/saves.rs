@@ -3,7 +3,11 @@
 //! hover.
 //!
 //! The list is read when the tab opens, the instance changes or Refresh is pressed; only
-//! the header's first bytes are read per file, and a screenshot only for the hovered row.
+//! the header's first bytes are read synchronously. Plugin checks run on a worker.
+
+mod diagnostics;
+
+use diagnostics::{Checks, Status};
 
 use std::{
     path::{Path, PathBuf},
@@ -12,6 +16,7 @@ use std::{
 
 use egui::{RichText, ScrollArea, Sense, TextureHandle, Ui, vec2};
 use egui_glass::{Button, MenuItem, Palette, widgets::SortBy};
+use jiff::{Timestamp, tz::TimeZone};
 use moon_i18n::{Key, k, t};
 
 use super::list::{self, Cells, Col, Header, Width};
@@ -24,6 +29,14 @@ const LOCATION: usize = 1;
 const LEVEL: usize = 2;
 const DATE: usize = 3;
 const FILE: usize = 4;
+const STATUS: usize = 5;
+
+fn local_date(seconds: u64, zone: TimeZone) -> String {
+    let Some(at) = i64::try_from(seconds).ok().and_then(|s| Timestamp::from_second(s).ok()) else {
+        return "—".to_owned();
+    };
+    at.to_zoned_datetime(zone).strftime("%Y-%m-%d %H:%M:%S").to_string()
+}
 
 #[derive(Debug)]
 struct Save {
@@ -42,8 +55,10 @@ pub(super) struct SavesPanel {
     dir: Option<PathBuf>,
     save_ext: String,
     save_glob: String,
+    plugin_support: bool,
     depth: usize,
     saves: Vec<Save>,
+    checks: Option<Checks>,
     filter: String,
     /// The screenshot and plugins of the last hovered save.
     detail: Option<(PathBuf, Detail)>,
@@ -145,12 +160,23 @@ impl SavesPanel {
             }
             None => cells.body(ui, head.cell(CHARACTER, rect), &save.name, p.text),
         }
-        cells.small(ui, head.cell(DATE, rect), &moon_core::utc_label(save.modified), p.text3, false);
+        let modified = local_date(save.modified, TimeZone::system());
+        cells.small(ui, head.cell(DATE, rect), &modified, p.text3, false);
         cells.small(ui, head.cell(FILE, rect), &save.name, p.text3, false);
+        if let Some(checks) = &self.checks
+            && let Some(cell) = head.cell(STATUS, rect)
+        {
+            let (text, color) = match checks.status(at) {
+                Status::Missing => (t(k::saves::WARNING), p.danger),
+                Status::Ok => (t(k::common::OK), p.ok),
+                Status::Pending => ("…", p.text3),
+                Status::Unknown => ("—", p.text3),
+            };
+            cells.small(ui, Some(cell), text, color, false);
+        }
         let path = save.path.clone();
         // Cloned only for the hovered row: the tooltip reads the panel while showing it.
         let header = if response.hovered() { save.header.clone() } else { None };
-        let modified = save.modified;
         let response = match header {
             Some(header) => {
                 let detail = self.detail(ui, &path);
@@ -209,6 +235,7 @@ impl Panel for SavesPanel {
         let mut refresh = self.dir.as_ref() != Some(&dir)
             || self.save_ext != game.save_ext
             || self.save_glob != game.save_glob
+            || self.plugin_support != game.plugins.is_some()
             || self.depth != depth(game);
         ui.horizontal(|ui| {
             let icon = crate::ui::icons::Icon::Refresh.image();
@@ -228,6 +255,8 @@ impl Panel for SavesPanel {
                 return;
             };
             self.saves = saves;
+            self.plugin_support = game.plugins.is_some();
+            self.checks = Checks::start(ui.ctx(), game, &self.saves);
             self.detail = None;
             self.save_ext.clone_from(&game.save_ext);
             self.save_glob.clone_from(&game.save_glob);
@@ -240,6 +269,9 @@ impl Panel for SavesPanel {
                 RichText::new(moon_i18n::tf(k::saves::NONE, &[("dir", &dir.display().to_string())])).color(p.text3),
             );
             return;
+        }
+        if let Some(checks) = &mut self.checks {
+            checks.update(ctx.session);
         }
         let needle = self.filter.trim().to_lowercase();
         let mut shown: Vec<usize> = (0..self.saves.len())
@@ -258,14 +290,16 @@ impl Panel for SavesPanel {
             Col::new("level", t(k::saves::LEVEL), Width::Fixed(32.0)),
             Col::new("date", t(k::saves::DATE), Width::Fixed(128.0)),
             Col::new("file", t(k::saves::FILE), Width::Share(0.2)),
+            Col::new("status", t(k::saves::STATUS), Width::Fixed(64.0)),
         ];
+        let columns = if self.checks.is_some() { &columns[..] } else { &columns[..STATUS] };
         let view = ctx.lists.entry("saves".to_owned()).or_default();
         if view.columns.0.is_empty() {
             // The file name is long and rarely needed: hidden until asked for.
             let ids: Vec<&str> = columns.iter().map(|c| c.id).collect();
             view.columns.set_hidden(&ids, "file", true);
         }
-        let head = list::header(ui, &columns, view, SortBy::new(DATE, true));
+        let head = list::header(ui, columns, view, SortBy::new(DATE, true));
         let sort = head.sort;
         let saves = &self.saves;
         let player = |i: usize| {
@@ -278,6 +312,11 @@ impl Panel for SavesPanel {
                 saves[i].header.as_ref().map(|h| h.location.to_lowercase()).unwrap_or_default()
             }),
             FILE => shown.sort_by_cached_key(|&i| saves[i].name.to_lowercase()),
+            STATUS => {
+                if let Some(checks) = &self.checks {
+                    shown.sort_by_key(|&i| checks.status(i));
+                }
+            }
             _ => shown.sort_by_key(|&i| saves[i].modified),
         }
         if sort.descending {
@@ -297,7 +336,7 @@ impl Panel for SavesPanel {
 fn tooltip(
     ui: &mut Ui,
     header: &bethesda_save::SaveHeader,
-    modified: u64,
+    modified: String,
     detail: &Detail,
     session: &moon_core::Session,
     p: &Palette,
@@ -312,7 +351,7 @@ fn tooltip(
         row(k::saves::CHARACTER, header.player.clone());
         row(k::saves::LEVEL, header.level.to_string());
         row(k::saves::LOCATION, header.location.clone());
-        row(k::saves::DATE, moon_core::utc_label(modified));
+        row(k::saves::DATE, modified);
         row(k::saves::SCRIPT_EXTENDER, t(if detail.script_extender { k::saves::YES } else { k::saves::NO }).to_owned());
     });
     if let Some(plugins) = &detail.plugins {
@@ -342,6 +381,11 @@ fn tooltip(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_date_crosses_midnight() {
+        assert_eq!(local_date(16 * 3600, TimeZone::fixed(jiff::tz::offset(9))), "1970-01-02 01:00:00");
+    }
 
     #[test]
     fn a_named_folder_is_read_alone() {
