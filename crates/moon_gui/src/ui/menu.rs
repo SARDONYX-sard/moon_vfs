@@ -57,7 +57,11 @@ impl App {
             let session_curseforge = session.instance.game.curseforge.clone();
             self.item(ui, t(k::menu::file::CHANGE_INSTANCE), Action::InstanceManager);
             if reloaded {
-                self.item(ui, t(k::menu::file::IMPORT_RELOADED), Action::ImportFromLoader);
+                self.item(
+                    ui,
+                    t(k::menu::file::IMPORT_RELOADED),
+                    Action::OpenSettings(crate::ui::settings_window::tab::PATHS),
+                );
             }
             if gamebanana && ui.add(MenuItem::new(t(k::menu::file::GAMEBANANA))).clicked() {
                 ui.close();
@@ -68,7 +72,11 @@ impl App {
                 self.open_curseforge();
             }
             if flagrum {
-                self.item(ui, t(k::menu::file::IMPORT_FLAGRUM), Action::ImportFromLoader);
+                self.item(
+                    ui,
+                    t(k::menu::file::IMPORT_FLAGRUM),
+                    Action::OpenSettings(crate::ui::settings_window::tab::PATHS),
+                );
             }
             if ui.add(MenuItem::new(t(k::menu::file::INSTALL_MOD))).clicked() {
                 ui.close();

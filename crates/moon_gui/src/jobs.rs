@@ -30,7 +30,7 @@ use crate::settings::GuiSettings;
 /// A finished job.
 #[derive(Debug)]
 pub(crate) enum Done {
-    Opened(Result<Box<Session>, String>),
+    Opened(Result<Box<Session>, String>, bool),
     /// The open instance's mods were scanned again (Refresh), and why the mod list could not
     /// be brought in line with the mods directory, if it could not.
     Rescanned(Box<Session>, Option<String>),
@@ -306,7 +306,7 @@ impl Jobs {
     }
 
     /// Open a profile: scanning every mod is the slow part (parallel inside).
-    pub(crate) fn open(&mut self, instance: Instance, profile: String) {
+    pub(crate) fn open(&mut self, instance: Instance, profile: String, import: bool) {
         self.spawn("open", move || {
             let mut instance = instance;
             // Definitions stored before the id was read from the Steam library get it now.
@@ -316,7 +316,7 @@ impl Jobs {
                 instance.game.steam_ids = vec![app.app_id];
             }
             moon_core::install::clean_stale(&instance.mods_dir());
-            Done::Opened(Session::open(instance, &profile).map(Box::new).map_err(|e| e.to_string()))
+            Done::Opened(Session::open(instance, &profile).map(Box::new).map_err(|e| e.to_string()), import)
         });
     }
 

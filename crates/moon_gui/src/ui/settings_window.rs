@@ -56,7 +56,7 @@ impl App {
         }
         let before = self.settings.clone();
         let mut open = true;
-        let mut apply_paths = false;
+        let mut paths_action = None;
         let mut export = false;
         let mut edit_theme = false;
         // A handle of its own: the tabs borrow `self` mutably.
@@ -84,7 +84,7 @@ impl App {
                         self.data_section(ui);
                     }
                     tab::THEME => edit_theme = look(ui, &mut self.settings, &self.theme_names),
-                    tab::PATHS => apply_paths = self.paths_tab(ui),
+                    tab::PATHS => paths_action = self.paths_tab(ui),
                     tab::GAME => self.game_tab(ui),
                     tab::NEXUS => self.nexus_tab(ui),
                     tab::WORKAROUNDS => launch(ui, &mut self.settings),
@@ -103,10 +103,11 @@ impl App {
         if self.settings != before {
             self.actions.push(Action::SaveSettings);
         }
-        if apply_paths && let (Some(form), Some(session)) = (&self.paths_form, &self.session) {
-            let mut config = session.instance.config.clone();
-            form.apply(&mut config);
-            self.actions.push(Action::SaveInstance(Box::new(config)));
+        if let Some(action) = paths_action {
+            if matches!(action, Action::SaveAndImport(_) | Action::ImportFromLoader) {
+                open = false;
+            }
+            self.actions.push(action);
             self.paths_first_run = false;
         }
         if !open {
@@ -135,12 +136,12 @@ impl App {
         self.actions.push(Action::Manage(crate::app::Manage::Reveal(path)));
     }
 
-    /// MO2's Paths tab, for the open instance. Returns whether Apply was pressed.
-    fn paths_tab(&mut self, ui: &mut Ui) -> bool {
+    /// MO2's Paths tab, for the open instance. Returns the requested save or import.
+    fn paths_tab(&mut self, ui: &mut Ui) -> Option<Action> {
         let p = Palette::get(ui.ctx());
         let Some(session) = &self.session else {
             ui.label(RichText::new(t(k::settings::OPEN_AN_INSTANCE_TO_SET_ITS_PATHS)).color(p.text3));
-            return false;
+            return None;
         };
         if self.paths_first_run {
             ui.label(
@@ -161,13 +162,14 @@ impl App {
                 _ => form,
             }
         });
-        form.ui(ui, session.instance.dir());
+        let import = form.ui(ui, session.instance.dir());
         ui.add_space(8.0);
-        let changed = {
-            let mut config = session.instance.config.clone();
-            form.apply(&mut config);
-            config != session.instance.config
-        };
+        let mut config = session.instance.config.clone();
+        form.apply(&mut config);
+        let changed = config != session.instance.config;
+        if import {
+            return Some(if changed { Action::SaveAndImport(Box::new(config)) } else { Action::ImportFromLoader });
+        }
         let (apply, revert) = ui
             .horizontal(|ui| {
                 let apply = ui.add_enabled(changed, egui_glass::Button::new(t(k::settings::APPLY)).primary()).clicked();
@@ -179,7 +181,7 @@ impl App {
         if revert {
             self.paths_form = None;
         }
-        apply
+        apply.then(|| Action::SaveInstance(Box::new(config)))
     }
 }
 

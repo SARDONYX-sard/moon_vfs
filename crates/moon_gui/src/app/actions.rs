@@ -58,6 +58,7 @@ pub(crate) enum Action {
     Open(crate::ui::dialogs::Dialog),
     /// Store the open instance's edited configuration (instance settings window).
     SaveInstance(Box<moon_core::InstanceConfig>),
+    SaveAndImport(Box<moon_core::InstanceConfig>),
     /// Store an edited game definition (the settings' Game tab) as the user's own.
     SaveGame(Box<moon_core::GameDef>),
     /// Open the information window of a mod.
@@ -88,6 +89,8 @@ impl App {
                     | Action::Install(..)
                     | Action::ModTool(_)
                     | Action::SaveInstance(_)
+                    | Action::SaveAndImport(_)
+                    | Action::ImportFromLoader
             )
         {
             return;
@@ -109,7 +112,8 @@ impl App {
                     Err(e) => self.error(e.to_string()),
                 }
             }
-            Action::SaveInstance(config) => self.save_instance(*config),
+            Action::SaveInstance(config) => self.save_instance(*config, false),
+            Action::SaveAndImport(config) => self.save_instance(*config, true),
             Action::SaveGame(def) => self.save_game(*def),
             Action::Backups(kind) => self.open_backups(kind),
             Action::Shortcut(index, place) => {
@@ -143,7 +147,7 @@ impl App {
                     let mut config = session.instance.config.clone();
                     if let Some(exe) = config.executables.get_mut(index) {
                         exe.toolbar = pin;
-                        self.save_instance(config);
+                        self.save_instance(config, false);
                     }
                 }
             }
@@ -169,7 +173,7 @@ impl App {
                     instance.config.selected_profile.clone_from(&profile);
                     let _ = instance.save();
                     self.scanning(instance.name());
-                    self.jobs.open(instance, profile);
+                    self.jobs.open(instance, profile, false);
                 }
             }
             Action::Rescan => {
@@ -292,7 +296,7 @@ impl App {
             self.running = None;
         }
         match done {
-            Done::Opened(Ok(session)) => {
+            Done::Opened(Ok(session), import) => {
                 self.opening = None;
                 // Found on the job (the Steam library may be on a slow drive): kept for next time.
                 if let Err(e) = self.games.remember_steam_ids(&self.home, &session.instance.game) {
@@ -313,7 +317,7 @@ impl App {
                 self.exe_icons.clear();
                 // A new instance whose data folders were never chosen: ask for them, as MO2
                 // does when an instance is created, instead of using a default silently.
-                if !session.instance.mods_dir().exists() && session.mods().is_empty() {
+                if !import && !session.instance.mods_dir().exists() && session.mods().is_empty() {
                     self.paths_first_run = true;
                     self.actions.push(Action::OpenSettings(crate::ui::settings_window::tab::PATHS));
                 }
@@ -324,6 +328,9 @@ impl App {
                 self.lua_opened();
                 self.downloads.opening = None;
                 self.nxm_after_login();
+                if import {
+                    self.apply(Action::ImportFromLoader);
+                }
                 // Started from a shortcut: run its program now that the instance is open.
                 if let Some(title) = self.pending_run.take() {
                     let exes = self.session.as_ref().map(|s| &s.instance.config.executables);
@@ -337,16 +344,16 @@ impl App {
                 }
             }
             Done::LoaderImported(session, result) => {
-                let (n, error) = match result {
-                    Ok(n) => (n, None),
-                    Err(e) => (0, Some(e)),
+                let n = match result {
+                    Ok(n) => n,
+                    Err(e) => return self.on_done(Done::Rescanned(session, Some(e))),
                 };
                 let key = if session.instance.game.flagrum {
                     k::status::IMPORTED_FLAGRUM
                 } else {
                     k::status::IMPORTED_RELOADED
                 };
-                self.on_done(Done::Rescanned(session, error));
+                self.on_done(Done::Rescanned(session, None));
                 self.info(tf(key, &[("n", &n.to_string())]));
             }
             Done::Rescanned(session, error) => {
@@ -367,7 +374,7 @@ impl App {
                     self.error(e);
                 }
             }
-            Done::Opened(Err(e)) => {
+            Done::Opened(Err(e), _) => {
                 self.opening = None;
                 self.error(e);
                 // Links waiting for this instance report why they cannot go anywhere.
@@ -459,7 +466,7 @@ impl App {
     }
 
     /// Store the instance configuration; reopen the instance when its paths changed.
-    fn save_instance(&mut self, config: moon_core::InstanceConfig) {
+    fn save_instance(&mut self, config: moon_core::InstanceConfig, import: bool) {
         let Some(session) = &mut self.session else { return };
         let mut same_paths = session.instance.config.clone();
         same_paths.executables.clone_from(&config.executables);
@@ -491,7 +498,9 @@ impl App {
         }
         self.exe_icons.clear();
         if reopen {
-            self.open_instance(&name);
+            self.open_instance_with_import(&name, import);
+        } else if import {
+            self.apply(Action::ImportFromLoader);
         } else {
             self.info(format!("Saved {name}"));
         }
@@ -505,6 +514,10 @@ impl App {
     }
 
     pub(super) fn open_instance(&mut self, name: &str) {
+        self.open_instance_with_import(name, false);
+    }
+
+    fn open_instance_with_import(&mut self, name: &str, import: bool) {
         match Instance::open(&self.home, &self.games, name) {
             Ok(mut instance) => {
                 // A Steam game moved to another library: follow it, or nothing can be mounted.
@@ -530,7 +543,7 @@ impl App {
                 }
                 let profile = instance.config.selected_profile.clone();
                 self.scanning(name);
-                self.jobs.open(instance, profile);
+                self.jobs.open(instance, profile, import);
             }
             Err(e) if self.wait_for_plugin_games(name, &e) => {}
             Err(e) => {

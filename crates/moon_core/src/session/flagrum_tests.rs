@@ -149,7 +149,13 @@ fn flagrums_mods_are_taken_with_their_states() {
     write(&path, zstd::stream::encode_all(&states.0[..], 0).unwrap());
 
     // "Mod 1" is a new name here: the instance's mods are "Low", "Plain" and "High".
-    assert_eq!(setup.session.import_flagrum_from(&flagrum).unwrap(), 2);
+    setup.session.instance.config.loader_dir = Some(flagrum.root.clone());
+    setup.session.instance.save().unwrap();
+    setup.session = Session::open(setup.session.instance.clone(), "Default").unwrap();
+    setup.session.rescan_all();
+    assert_eq!(setup.session.mods().len(), 3);
+    assert!(!setup.session.instance.mods_dir().join("Mod 3").exists());
+    assert_eq!(setup.session.import_flagrum().unwrap(), 2);
     let names: Vec<(&str, bool)> = setup.session.profile.mods.entries().iter().map(|e| (&*e.name, e.enabled)).collect();
     assert_eq!(&names[3..], [("Mod 3", true), ("Mod 1", false)]);
     assert!(setup.session.instance.mods_dir().join("Mod 3").join(moon_flagrum::PROJECT_FILE).is_file());

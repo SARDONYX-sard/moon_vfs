@@ -15,6 +15,26 @@ use crate::{GameRegistry, Instance, InstanceConfig, ModKind, ModList, Session};
 /// dependencies)`.
 type Mod<'a> = (&'a str, bool, &'a [(&'a str, &'a str, &'a [&'a str])]);
 
+#[test]
+fn saving_and_reopening_a_loader_path_does_not_import_mods() {
+    let mut setup = setup("persona5royal", &[]);
+    let instance = &mut setup.session.instance;
+    instance.config.loader_dir = Some(setup.loader.mods_dir.parent().unwrap().to_owned());
+    for id in ["p5r.exe", "other.exe"] {
+        write(
+            &setup.loader.mods_dir.join(id).join("ModConfig.json"),
+            json!({"ModId": id, "SupportedAppId": [id]}).to_string(),
+        );
+    }
+    instance.save().unwrap();
+    setup.session = Session::open(instance.clone(), "Default").unwrap();
+    setup.session.rescan_all();
+    assert!(!setup.mods.join("p5r.exe").exists());
+    assert!(setup.session.mods().is_empty());
+    assert_eq!(setup.session.import_reloaded().unwrap(), 1);
+    assert_eq!(setup.session.import_reloaded().unwrap(), 0);
+}
+
 struct Setup {
     _tmp: tempfile::TempDir,
     session: Session,
