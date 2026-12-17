@@ -412,6 +412,8 @@
     "col_mod_name": "Mod name",
     "col_flags": "Flags",
     "show_hidden": "View hidden files and folders ({n})",
+    "col_installed": "Installed",
+    "directory_created": "Folder creation time",
     "col_latest_version": "Latest Version",
     "col_version": "Version",
     "collapse_all": "Collapse all",

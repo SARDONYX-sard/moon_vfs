@@ -54,7 +54,8 @@ for proposed work and changes to MO2's interactions.
 - [x] Columns: enabled, name, conflicts, files, priority, version
 - [x] Optional sortable columns: latest version, Nexus ID and notes (right-click a header)
 - [x] Flags column with a clickable hidden files icon, sortable by hidden item count
-- [ ] Columns: content, category, source game, installation date
+- [x] Optional installation date column using the mod directory creation time, as in MO2
+- [ ] Columns: content, category, source game
 - [ ] Separator colors on the scroll bar; conflict markers on the scroll bar
 
 ### Mod list context menu

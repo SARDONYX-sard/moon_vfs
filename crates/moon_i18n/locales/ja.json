@@ -410,6 +410,8 @@
     "col_mod_name": "Mod 名",
     "col_flags": "フラグ",
     "show_hidden": "非表示のファイル・フォルダー {n} 件を確認",
+    "col_installed": "インストール日時",
+    "directory_created": "フォルダー作成日時",
     "col_latest_version": "最新バージョン",
     "col_version": "バージョン",
     "collapse_all": "すべて折りたたむ",

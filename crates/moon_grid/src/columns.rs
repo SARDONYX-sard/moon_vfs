@@ -21,7 +21,7 @@ pub struct ColumnState {
 pub struct ColumnLayout(pub Vec<ColumnState>);
 
 fn hidden_by_default(id: &str) -> bool {
-    matches!(id, "latest_version" | "nexus_id" | "notes")
+    matches!(id, "latest_version" | "nexus_id" | "notes" | "installed_at")
 }
 
 impl ColumnLayout {
@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn metadata_is_opt_in_even_for_existing_layouts() {
-        let ids = ["name", "version", "latest_version", "nexus_id", "notes"];
+        let ids = ["name", "version", "latest_version", "nexus_id", "notes", "installed_at"];
         let mut layout = ColumnLayout::default();
         assert_eq!(layout.order(&ids), [0, 1]);
         layout.set_width(&ids, "version", 100.0);

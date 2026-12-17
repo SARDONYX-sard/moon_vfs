@@ -47,6 +47,8 @@ pub struct FileEntry {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ModFiles {
     files: Box<[FileEntry]>,
+    /// Directory creation time, used as the install date by MO2.
+    pub created: Option<std::time::SystemTime>,
     /// Hidden files and folders (`*.mohidden`), relative paths as on disk with the suffix:
     /// not part of the overlay, listed so they can be shown and unhidden.
     hidden: Box<[Arc<str>]>,
@@ -59,7 +61,7 @@ impl ModFiles {
     pub fn from_entries(mut files: Vec<FileEntry>) -> Self {
         files.sort_unstable_by(|a, b| a.key.cmp(&b.key));
         files.dedup_by(|b, a| a.key == b.key);
-        Self { files: files.into_boxed_slice(), hidden: Box::default() }
+        Self { files: files.into_boxed_slice(), ..Self::default() }
     }
 
     /// The hidden files and folders, sorted.
@@ -128,6 +130,7 @@ pub fn scan_dir(root: &Path) -> io::Result<ModFiles> {
     hidden.sort_unstable();
     let mut files = ModFiles::from_entries(entries);
     files.hidden = hidden.into_boxed_slice();
+    files.created = fs::metadata(root).and_then(|m| m.created()).ok();
     Ok(files)
 }
 

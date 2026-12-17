@@ -31,7 +31,7 @@ const DATE: usize = 3;
 const FILE: usize = 4;
 const STATUS: usize = 5;
 
-fn local_date(seconds: u64, zone: TimeZone) -> String {
+pub(super) fn local_date(seconds: u64, zone: TimeZone) -> String {
     let Some(at) = i64::try_from(seconds).ok().and_then(|s| Timestamp::from_second(s).ok()) else {
         return "—".to_owned();
     };

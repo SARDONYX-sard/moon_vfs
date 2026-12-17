@@ -342,6 +342,48 @@ impl Column for LatestVersion {
 }
 
 #[derive(Debug)]
+pub(super) struct Installed;
+
+impl Installed {
+    fn seconds(row: &RowCtx<'_>) -> Option<u64> {
+        if row.entry.kind != ModKind::Regular {
+            return None;
+        }
+        Some(row.session.files(row.entry.id)?.created?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs())
+    }
+}
+
+impl Column for Installed {
+    fn id(&self) -> &'static str {
+        "installed_at"
+    }
+
+    fn title(&self) -> &str {
+        t(k::mods::COL_INSTALLED)
+    }
+
+    fn width(&self) -> f32 {
+        146.0
+    }
+
+    fn cell(&self, ui: &mut Ui, row: &RowCtx<'_>) -> Option<RowAction> {
+        let date = super::saves::local_date(Self::seconds(row)?, jiff::tz::TimeZone::system());
+        let label = egui::RichText::new(&date).small().color(Palette::get(ui.ctx()).text2);
+        let response = ui.add(egui::Label::new(label).selectable(false).truncate().show_tooltip_when_elided(false));
+        response.on_hover_text(format!("{date} ({})", t(k::mods::DIRECTORY_CREATED)));
+        None
+    }
+
+    fn sortable(&self) -> bool {
+        true
+    }
+
+    fn sort_value(&self, row: &RowCtx<'_>) -> Option<SortValue> {
+        Some(SortValue::Int(i64::try_from(Self::seconds(row)?).ok()?))
+    }
+}
+
+#[derive(Debug)]
 pub(super) enum Metadata {
     NexusId,
     Notes,

@@ -37,6 +37,7 @@ impl Plugin for Builtin {
             Box::new(columns::LatestVersion),
             Box::new(columns::Metadata::NexusId),
             Box::new(columns::Metadata::Notes),
+            Box::new(columns::Installed),
         ]
     }
 
