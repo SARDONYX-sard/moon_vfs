@@ -426,6 +426,16 @@ impl App {
                 code.unwrap_or(-1)
             )),
             Done::Exited { title, result: Err(e), .. } => self.error(format!("{title}: {e}")),
+            Done::SavesTransferred(result) => {
+                self.ctx.data_mut(|d| d.insert_temp(crate::builtin::saves::transfer::refresh_id(), true));
+                match result {
+                    Ok((count, skipped)) => self.info(tf(
+                        k::saves::TRANSFER_DONE,
+                        &[("n", &count.to_string()), ("skipped", &skipped.to_string())],
+                    )),
+                    Err(e) => self.error(e),
+                }
+            }
             Done::Sorted(result) => self.loot_done(result),
             Done::Nexus(login) => self.nexus_done(login),
             Done::Downloaded { id, result } => self.downloaded(id, result),

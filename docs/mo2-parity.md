@@ -184,7 +184,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Create, copy, rename, remove, select
 - [x] Profile-specific save games, profile-specific game INI files
 - [~] Automatic archive invalidation: import and store the option, game-side application pending
-- [ ] Transfer saves
+- [x] Copy or move character saves and co-saves between shared and profile folders, with optional replacement
 
 ### Mod information
 

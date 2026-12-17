@@ -227,6 +227,18 @@
     "unhide": "隠しを解除"
   },
   "saves": {
+    "transfer": "セーブ転送…",
+    "shared_saves": "共通セーブ",
+    "transfer_from": "転送元",
+    "transfer_to": "転送先",
+    "copy_saves": "コピー",
+    "move_saves": "移動",
+    "replace_saves": "同名のセーブと関連ファイルを上書きする",
+    "transfer_confirm": "{character} のセーブ全 {n} 件を「{from}」から「{to}」へ{action}しますか？",
+    "transfer_done": "セーブ {n} 件を転送しました。同名の {skipped} 件をスキップしました。",
+    "different_folders": "転送元と転送先は別のフォルダーを選んでください。",
+    "overlap": "セーブフォルダーが重複しています。",
+    "local_hint": "プロファイル固有のセーブが有効な場合に、そのプロファイルのセーブが使われます。",
     "character": "キャラクター",
     "count": "{n} 件",
     "date": "日時",

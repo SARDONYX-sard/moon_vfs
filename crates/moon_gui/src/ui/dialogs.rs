@@ -12,16 +12,29 @@ use crate::app::{Action, App, Manage, SendTo};
 #[derive(Debug, Clone)]
 pub(crate) enum Dialog {
     /// Ask for a name, then run `then` with it.
-    Prompt { title: &'static str, text: String, then: Then },
+    Prompt {
+        title: &'static str,
+        text: String,
+        then: Then,
+    },
     /// Ask before doing something that cannot be undone from inside the app.
-    Confirm { title: &'static str, message: String, then: Manage },
+    Confirm {
+        title: &'static str,
+        message: String,
+        then: Manage,
+    },
     Profiles {
         selected: Option<String>,
         /// The selected profile's options, as loaded or edited: (profile, options).
         options: Option<(String, moon_core::instance::ProfileSettings)>,
     },
+    Transfer(Box<crate::builtin::saves::transfer::Dialog>),
     /// Pick a backup of the mod list or load order to restore or delete.
-    Backups { kind: moon_core::BackupKind, keys: Vec<String>, selected: Option<usize> },
+    Backups {
+        kind: moon_core::BackupKind,
+        keys: Vec<String>,
+        selected: Option<usize>,
+    },
     /// Install an archive: the name (guessed from the file name) can be edited.
     /// `mods_dir`: to tell, as the name is typed, whether a mod of that name exists.
     Install {
@@ -31,7 +44,10 @@ pub(crate) enum Dialog {
         on: moon_core::install::OnExisting,
     },
     /// Pick a separator's colour; the row shows it while it is picked.
-    Color { id: ModId, color: egui::Color32 },
+    Color {
+        id: ModId,
+        color: egui::Color32,
+    },
 }
 
 /// What a name prompt does with the name.
@@ -86,6 +102,7 @@ impl App {
         let mut open = true;
         let title = match &dialog {
             Dialog::Prompt { title, .. } | Dialog::Confirm { title, .. } => *title,
+            Dialog::Transfer(_) => t(k::saves::TRANSFER),
             Dialog::Profiles { .. } => t(k::dialog::PROFILES_TITLE),
             Dialog::Install { .. } => t(k::dialog::INSTALL_MOD),
             Dialog::Backups { kind: moon_core::BackupKind::Mods, .. } => t(k::dialog::MOD_LIST_BACKUPS),
@@ -95,7 +112,7 @@ impl App {
         let mut outcome = Outcome::Stay;
         // Lists get a fixed height; prompts and confirmations fit their text.
         let (width, height) = match &dialog {
-            Dialog::Profiles { .. } => (600.0, 480.0),
+            Dialog::Profiles { .. } | Dialog::Transfer(_) => (640.0, 500.0),
             Dialog::Backups { .. } => (440.0, 360.0),
             Dialog::Color { .. } => (COLOR_WIDTH, 0.0),
             _ => (440.0, 0.0),
@@ -104,6 +121,15 @@ impl App {
             outcome = match &mut dialog {
                 Dialog::Prompt { text, then, .. } => prompt(ui, text, matches!(then, Then::PluginPriority(_))),
                 Dialog::Confirm { message, .. } => confirm(ui, message),
+                Dialog::Transfer(state) => {
+                    let Some(session) = &self.session else { return };
+                    if let Some(plan) = state.show(ui, session, self.jobs.is_busy()) {
+                        self.jobs.transfer_saves(plan);
+                        Outcome::Close
+                    } else {
+                        Outcome::Stay
+                    }
+                }
                 Dialog::Profiles { selected, options } => {
                     let session = self.session.as_ref();
                     let (out, changed) = super::profiles_dialog::ui(
@@ -147,7 +173,7 @@ impl App {
                     Dialog::Prompt { text, then, .. } => then.request(text.trim().to_owned()),
                     Dialog::Confirm { then, .. } => then,
                     Dialog::Color { id, color } => Manage::SetColor(id, Some([color.r(), color.g(), color.b()])),
-                    Dialog::Profiles { .. } | Dialog::Backups { .. } => return,
+                    Dialog::Profiles { .. } | Dialog::Transfer(_) | Dialog::Backups { .. } => return,
                     Dialog::Install { archive, mut guess, on, .. } => {
                         guess.name = guess.name.trim().to_owned();
                         self.actions.push(Action::Install(archive, guess, on));

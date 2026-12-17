@@ -51,6 +51,7 @@ pub(crate) enum Done {
         /// Not fatal: what the run left out (Flagrum mod files that cannot be built).
         notes: Vec<String>,
     },
+    SavesTransferred(Result<(usize, usize), String>),
     /// LOOT sorted the load order: the plugin names in their new order, or the error.
     Sorted(Result<Vec<String>, String>),
     Nexus(NexusLogin),
@@ -274,6 +275,10 @@ impl Jobs {
         if !self.spawn_quiet(name, work) {
             self.running -= 1;
         }
+    }
+
+    pub(crate) fn transfer_saves(&mut self, plan: crate::builtin::saves::transfer::Plan) {
+        self.spawn("transfer_saves", move || Done::SavesTransferred(plan.run()));
     }
 
     /// A job that does not count as busy (see [`Done::is_quiet`]); whether it started.

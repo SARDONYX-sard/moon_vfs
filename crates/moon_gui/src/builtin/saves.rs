@@ -6,6 +6,7 @@
 //! the header's first bytes are read synchronously. Plugin checks run on a worker.
 
 mod diagnostics;
+pub(crate) mod transfer;
 
 use diagnostics::{Checks, Status};
 
@@ -53,6 +54,8 @@ struct Save {
 pub(super) struct SavesPanel {
     /// The folder the list was read from.
     dir: Option<PathBuf>,
+    profile_generation: Option<u64>,
+    local: bool,
     save_ext: String,
     save_glob: String,
     plugin_support: bool,
@@ -230,16 +233,24 @@ impl Panel for SavesPanel {
         {
             self.fix = None;
         }
-        let Some(dir) = ctx.session.instance.saves_dir() else {
+        if self.profile_generation != Some(ctx.generation) {
+            self.profile_generation = Some(ctx.generation);
+            self.local = ctx.session.instance.profile_settings(&ctx.session.profile.name).is_ok_and(|s| s.local_saves);
+        }
+        let location =
+            if self.local { Some(ctx.session.profile.dir.join("saves")) } else { ctx.session.instance.saves_dir() };
+        let Some(dir) = location else {
             ui.label(RichText::new(t(k::saves::UNKNOWN_DIR)).color(p.text3));
             return;
         };
         let game = &ctx.session.instance.game;
-        let mut refresh = self.dir.as_ref() != Some(&dir)
-            || self.save_ext != game.save_ext
-            || self.save_glob != game.save_glob
-            || self.plugin_support != game.plugins.is_some()
-            || self.depth != depth(game);
+        let mut refresh =
+            ui.ctx().data_mut(|data| data.remove_temp::<bool>(transfer::refresh_id()).unwrap_or_default())
+                || self.dir.as_ref() != Some(&dir)
+                || self.save_ext != game.save_ext
+                || self.save_glob != game.save_glob
+                || self.plugin_support != game.plugins.is_some()
+                || self.depth != depth(game);
         ui.horizontal(|ui| {
             let icon = crate::ui::icons::Icon::Refresh.image();
             refresh |= ui.add(Button::new(t(k::saves::REFRESH)).icon(icon, vec2(14.0, 14.0)).small()).clicked();

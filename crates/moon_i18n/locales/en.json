@@ -229,6 +229,18 @@
     "unhide": "Unhide"
   },
   "saves": {
+    "transfer": "Transfer saves…",
+    "shared_saves": "Shared saves",
+    "transfer_from": "From",
+    "transfer_to": "To",
+    "copy_saves": "Copy",
+    "move_saves": "Move",
+    "replace_saves": "Replace existing saves and their companion files",
+    "transfer_confirm": "{action} all {n} saves for {character} from {from} to {to}?",
+    "transfer_done": "Transferred {n} saves. Skipped {skipped} existing saves.",
+    "different_folders": "Select two different save folders.",
+    "overlap": "Save folders overlap.",
+    "local_hint": "Profiles use their own saves only when profile-specific saves are enabled.",
     "character": "Character",
     "count": "{n} saves",
     "date": "Date",

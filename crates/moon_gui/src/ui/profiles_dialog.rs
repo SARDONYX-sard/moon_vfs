@@ -84,6 +84,10 @@ pub(super) fn ui(
                 });
             }
             let Some(session) = session else { return };
+            if session.instance.has_saves() && ui.add(Button::new(t(k::saves::TRANSFER)).min_size(WIDE)).clicked() {
+                let transfer = crate::builtin::saves::transfer::Dialog::new(session, names, &name);
+                outcome = Outcome::Open(Dialog::Transfer(Box::new(transfer)));
+            }
             // Only the order of the selected profile, into the open one; checks stay.
             let other = name != session.profile.name;
             let response = ui

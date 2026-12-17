@@ -13,7 +13,7 @@ pub(crate) use ini_editor::Ini;
 mod list;
 pub(crate) mod mod_files;
 mod plugins;
-mod saves;
+pub(crate) mod saves;
 mod saves_fix;
 
 use crate::plugin_api::{Column, Panel, Plugin, Tool};
