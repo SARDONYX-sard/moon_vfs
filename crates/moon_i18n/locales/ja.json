@@ -734,6 +734,9 @@
     "wins_over": "優先する相手"
   },
   "mod_info": {
+    "preview": "プレビュー",
+    "preview_truncated": "先頭の 128 KiB のみ表示しています。",
+    "preview_binary": "このファイルはテキストとして表示できません。",
     "file_tree": "ファイルツリー",
     "visible_tabs": "表示するタブ",
     "comments": "コメント",

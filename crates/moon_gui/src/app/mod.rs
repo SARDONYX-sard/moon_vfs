@@ -125,6 +125,7 @@ pub(crate) struct App {
     pub reloaded_settings: Option<crate::ui::reloaded_settings::Editor>,
     /// The mod information window, when open.
     pub mod_info: Option<crate::ui::mod_info::ModInfo>,
+    pub preview: Option<crate::ui::preview::Preview>,
     /// The executables window, when open.
     pub executables: Option<crate::ui::executables::ExecutablesWindow>,
     /// The settings window's tab.
@@ -211,6 +212,7 @@ impl App {
             executables: None,
             reloaded_settings: None,
             mod_info: None,
+            preview: None,
             settings_tab: 0,
             paths_form: None,
             game_form: None,

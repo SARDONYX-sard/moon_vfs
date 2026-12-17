@@ -152,6 +152,9 @@ pub(super) fn file_row(
 fn path_menu(ui: &mut Ui, ctx: &mut FileCtx<'_>, target: Target, line: &Line) {
     let session = ctx.session;
     let mine = moon_overlay::path::join(&dir_of(session, target), &line.path);
+    if crate::ui::preview::supported(&mine) {
+        item(ui, ctx, t(k::mod_info::PREVIEW), Request::Preview(mine.clone()));
+    }
     item(ui, ctx, t(k::tree::OPEN), Request::OpenPath(mine.clone()));
     item(ui, ctx, t(k::tree::REVEAL), Request::Reveal(mine.clone()));
     // Hiding renames a mod's file; the overwrite directory has no such list.

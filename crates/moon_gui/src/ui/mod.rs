@@ -30,6 +30,7 @@ mod nexus_tab;
 mod overwrite_row;
 pub(crate) mod paths_form;
 pub(crate) mod place_ask;
+pub(crate) mod preview;
 mod profiles_dialog;
 pub(crate) mod reloaded_settings;
 mod settings_data;
@@ -77,6 +78,11 @@ impl App {
         self.settings_window();
         self.executables_window();
         self.mod_info_window();
+        if let Some(preview) = &mut self.preview
+            && !preview.show(&self.ctx)
+        {
+            self.preview = None;
+        }
         self.reloaded_settings_window();
         self.dialog_window();
         self.fomod_window();

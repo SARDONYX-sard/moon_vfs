@@ -70,6 +70,8 @@ pub(crate) enum Request {
     Install(std::path::PathBuf),
     /// Open a file or directory with the system's handler.
     OpenPath(std::path::PathBuf),
+    /// Inspect a mod file without launching its associated application.
+    Preview(std::path::PathBuf),
     /// Show a file or directory selected in the system's file manager.
     Reveal(std::path::PathBuf),
     /// Use Vim keys in text editors (`true`) or plain editing; saved in the settings.

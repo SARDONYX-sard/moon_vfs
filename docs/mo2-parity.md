@@ -189,7 +189,8 @@ for proposed work and changes to MO2's interactions.
 - [x] Previous / next mod in visible grid order
 - [x] Nexus tab with local metadata, page link and on-demand version, author and summary
 - [x] Optional File tree tab (enable from the tab menu), with its own layout, search and file actions
-- [ ] Tabs: text files, INI files, images, optional plugins, categories
+- [x] Read-only text, INI and image previews from file menus in Conflicts, Hidden files and File tree
+- [ ] Tabs: optional plugins, categories
 
 ### Instances
 

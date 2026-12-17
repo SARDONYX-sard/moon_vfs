@@ -158,6 +158,7 @@ impl App {
                     for request in conflicts_tab(ui, session, &mut info, &p) {
                         match request {
                             Clicked::Manage(m) => self.actions.push(Action::Manage(m)),
+                            Clicked::Preview(path) => self.pending_requests.push(Request::Preview(path)),
                             Clicked::Select(id) => go = Some(id),
                         }
                     }

@@ -1,0 +1,197 @@
+//! Read-only previews of files on disk, including disabled mods and hidden files.
+
+use std::{
+    fs::File,
+    io::{BufReader, Read},
+    path::{Path, PathBuf},
+    sync::{Arc, OnceLock},
+};
+
+use egui::{Context, ScrollArea, TextureHandle};
+use egui_glass::{GlassWindow, Palette};
+use image::{ImageFormat, ImageReader};
+use moon_i18n::{k, t};
+
+const TEXT_LIMIT: usize = 128 * 1024;
+
+#[derive(Debug, PartialEq)]
+enum Kind {
+    Text,
+    Image(ImageFormat),
+}
+
+fn kind(path: &Path) -> Option<Kind> {
+    let path = if path.extension()?.eq_ignore_ascii_case("mohidden") { Path::new(path.file_stem()?) } else { path };
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "txt" | "ini" | "cfg" | "conf" | "log" | "md" | "json" | "xml" | "toml" | "yaml" | "yml" | "csv" | "lua"
+        | "psc" => Some(Kind::Text),
+        "png" | "jpg" | "jpeg" | "bmp" | "gif" | "dds" | "tga" | "webp" => {
+            ImageFormat::from_extension(ext).map(Kind::Image)
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn supported(path: &Path) -> bool {
+    kind(path).is_some()
+}
+
+enum Content {
+    Text { text: String, truncated: bool },
+    Image { texture: TextureHandle, dimensions: String },
+}
+
+pub(crate) struct Preview {
+    path: PathBuf,
+    raise: bool,
+    result: Arc<OnceLock<Result<Content, String>>>,
+}
+
+impl Preview {
+    pub(crate) fn open(ctx: &Context, path: PathBuf) -> Self {
+        // Closing a preview drops its result slot. Late results cannot replace a newer one.
+        let preview = Self { path: path.clone(), raise: true, result: Arc::default() };
+        let result = Arc::downgrade(&preview.result);
+        let ctx = ctx.clone();
+        let worker = std::thread::Builder::new().name("file_preview".into()).spawn(move || {
+            let content = load(&ctx, &path);
+            if let Some(result) = result.upgrade() {
+                let _ = result.set(content);
+                ctx.request_repaint();
+            }
+        });
+        if let Err(e) = worker {
+            let _ = preview.result.set(Err(e.to_string()));
+        }
+        preview
+    }
+
+    pub(crate) fn show(&mut self, ctx: &Context) -> bool {
+        let mut open = true;
+        GlassWindow::new("file_preview", t(k::mod_info::PREVIEW)).size(720.0, 0.0).tall().show(ctx, &mut open, |ui| {
+            if std::mem::take(&mut self.raise) {
+                ctx.move_to_top(ui.layer_id());
+            }
+            let path = self.path.display().to_string();
+            ui.add(egui::Label::new(&path).truncate()).on_hover_text(&path);
+            ui.separator();
+            match self.result.get() {
+                None => {
+                    ui.spinner();
+                }
+                Some(Err(message)) => {
+                    ui.colored_label(Palette::get(ctx).warn, message);
+                }
+                Some(Ok(Content::Text { text, truncated })) => {
+                    if *truncated {
+                        ui.label(t(k::mod_info::PREVIEW_TRUNCATED));
+                    }
+                    ScrollArea::both().id_salt(&self.path).auto_shrink(false).show(ui, |ui| {
+                        ui.add(egui::Label::new(egui::RichText::new(text).monospace()).extend().selectable(true));
+                    });
+                }
+                Some(Ok(Content::Image { texture, dimensions })) => {
+                    ui.label(dimensions);
+                    ui.centered_and_justified(|ui| {
+                        ui.add(egui::Image::new(texture).max_size(ui.available_size()).shrink_to_fit());
+                    });
+                }
+            }
+        });
+        open
+    }
+}
+
+fn load(ctx: &Context, path: &Path) -> Result<Content, String> {
+    let file = File::open(path).map_err(|e| e.to_string())?;
+    match kind(path) {
+        Some(Kind::Text) => read_text(file),
+        Some(Kind::Image(format)) => {
+            let mut reader = ImageReader::with_format(BufReader::new(file), format);
+            let mut limits = image::Limits::default();
+            limits.max_image_width = Some(8192);
+            limits.max_image_height = Some(8192);
+            limits.max_alloc = Some(256 * 1024 * 1024);
+            reader.limits(limits);
+            let image = reader.decode().map_err(|e| e.to_string())?;
+            let dimensions = format!("{} × {}", image.width(), image.height());
+            let image = if image.width().max(image.height()) > 2048 { image.thumbnail(2048, 2048) } else { image };
+            let thumb = image.into_rgba8();
+            let size = [thumb.width() as usize, thumb.height() as usize];
+            let pixels = egui::ColorImage::from_rgba_unmultiplied(size, &thumb);
+            let texture = ctx.load_texture("file_preview", pixels, egui::TextureOptions::LINEAR);
+            Ok(Content::Image { texture, dimensions })
+        }
+        None => Err(t(k::mod_info::PREVIEW_BINARY).into()),
+    }
+}
+
+fn read_text(file: impl Read) -> Result<Content, String> {
+    let mut bytes = Vec::new();
+    file.take(TEXT_LIMIT as u64 + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    let truncated = bytes.len() > TEXT_LIMIT;
+    bytes.truncate(TEXT_LIMIT);
+    let encoding = encoding_rs::Encoding::for_bom(&bytes).map_or_else(
+        || {
+            // A truncated UTF-8 character at the boundary does not indicate a legacy file.
+            if std::str::from_utf8(&bytes).is_err_and(|e| e.error_len().is_some()) {
+                encoding_rs::SHIFT_JIS
+            } else {
+                encoding_rs::UTF_8
+            }
+        },
+        |(encoding, _)| encoding,
+    );
+    let (text, _, _) = encoding.decode(&bytes);
+    if text.contains('\0') {
+        return Err(t(k::mod_info::PREVIEW_BINARY).into());
+    }
+    Ok(Content::Text { text: text.into_owned(), truncated })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recognizes_the_original_extension_of_hidden_files() {
+        assert_eq!(kind(Path::new("config.INI.mohidden")), Some(Kind::Text));
+        assert_eq!(kind(Path::new("textures/a.DDS.MOHIDDEN")), Some(Kind::Image(ImageFormat::Dds)));
+        assert!(!supported(Path::new("tool.exe.mohidden")));
+    }
+
+    #[test]
+    fn reads_japanese_ini_files_without_modifying_them() {
+        let expected = "[設定]\n名前=月";
+        let utf16: Vec<u8> =
+            std::iter::once(0xfeff).chain(expected.encode_utf16()).flat_map(u16::to_le_bytes).collect();
+        let (sjis, _, _) = encoding_rs::SHIFT_JIS.encode(expected);
+        for bytes in [expected.as_bytes(), utf16.as_slice(), sjis.as_ref()] {
+            let Content::Text { text, truncated } = read_text(bytes).unwrap() else { panic!() };
+            assert_eq!(text, expected);
+            assert!(!truncated);
+        }
+    }
+
+    #[test]
+    fn bounds_text_and_rejects_binary_content() {
+        let input = vec![b'a'; TEXT_LIMIT + 50];
+        let Content::Text { text, truncated } = read_text(input.as_slice()).unwrap() else { panic!() };
+        assert_eq!(text.len(), TEXT_LIMIT);
+        assert!(truncated);
+        assert!(read_text(&b"abc\0xyz"[..]).is_err());
+    }
+
+    #[test]
+    fn decodes_hidden_png_at_native_size_and_rejects_bad_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("icon.png.mohidden");
+        let ctx = Context::default();
+        image::RgbaImage::new(16, 8).save_with_format(&path, ImageFormat::Png).unwrap();
+        let Content::Image { texture, .. } = load(&ctx, &path).unwrap() else { panic!() };
+        assert_eq!(texture.resolution(), [16, 8]);
+        std::fs::write(&path, b"broken").unwrap();
+        assert!(load(&ctx, &path).is_err());
+    }
+}

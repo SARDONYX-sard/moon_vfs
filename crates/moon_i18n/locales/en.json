@@ -736,6 +736,9 @@
     "wins_over": "Wins over"
   },
   "mod_info": {
+    "preview": "Preview",
+    "preview_truncated": "Showing only the first 128 KiB.",
+    "preview_binary": "Cannot display this file as text.",
     "file_tree": "File tree",
     "visible_tabs": "Visible tabs",
     "comments": "Comments",

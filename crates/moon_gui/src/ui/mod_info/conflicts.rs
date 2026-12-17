@@ -16,6 +16,7 @@ const ROW: f32 = 20.0;
 /// What a click in the conflicts list asks for.
 pub(super) enum Clicked {
     Manage(Manage),
+    Preview(PathBuf),
     /// Move the window (and the grid's selection) to another mod.
     Select(ModId),
 }
@@ -173,6 +174,9 @@ fn path_menu(
                 ui.close();
             }
         };
+        if crate::ui::preview::supported(mine) {
+            item(ui, t(k::mod_info::PREVIEW), Clicked::Preview(mine.to_path_buf()));
+        }
         item(ui, t(k::tree::OPEN), Clicked::Manage(Manage::OpenPath(mine.to_path_buf())));
         item(ui, t(k::tree::REVEAL), Clicked::Manage(Manage::Reveal(mine.to_path_buf())));
         let files = vec![target.rel.to_owned()];
