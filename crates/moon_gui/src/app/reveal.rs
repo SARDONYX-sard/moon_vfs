@@ -2,6 +2,25 @@
 
 use std::{io, path::Path};
 
+/// The running desktop shell may handle the request in place of the newly
+/// started explorer.exe. Only delegate activation to that shell process.
+#[cfg(windows)]
+pub(super) fn allow_shell_foreground() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        AllowSetForegroundWindow, GetShellWindow, GetWindowThreadProcessId,
+    };
+
+    // SAFETY: the shell handle is borrowed and the PID output points to a
+    // live u32. If Windows denies activation, still open the requested path.
+    unsafe {
+        let shell = GetShellWindow();
+        let mut pid = 0;
+        if !shell.is_null() && GetWindowThreadProcessId(shell, &raw mut pid) != 0 && pid != 0 {
+            AllowSetForegroundWindow(pid);
+        }
+    }
+}
+
 /// Open the file manager on `path`'s folder with `path` selected. Where the file manager has
 /// no way to select (most Linux ones), the folder is opened.
 ///

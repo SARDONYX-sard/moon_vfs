@@ -16,8 +16,9 @@
 
 use std::path::Path;
 
+use crate::ui::Switch;
 use egui::{RichText, Ui};
-use egui_glass::{Backdrop, Button, PRESETS, Palette, Switch, chrome, palette};
+use egui_glass::{Backdrop, Button, PRESETS, Palette, chrome, palette};
 use moon_i18n::{k, t, tf};
 
 use crate::app::App;

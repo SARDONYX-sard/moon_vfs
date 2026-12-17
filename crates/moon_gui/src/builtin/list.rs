@@ -22,6 +22,49 @@ const GAP: f32 = 8.0;
 /// Room for the list's floating scroll bar on the right.
 const SCROLL_BAR: f32 = 12.0;
 
+/// A focus target for the list body, independent of which virtual rows are rendered.
+fn list_focus(ui: &Ui) -> Response {
+    let area = Rect::from_x_y_ranges(ui.max_rect().x_range(), ui.clip_rect().y_range()).intersect(ui.clip_rect());
+    let response = ui.interact(area, ui.scope_id().with("list_keys"), Sense::focusable_noninteractive());
+    // Rows handle the click. Claim list focus on release, after egui clears
+    // the previous focus for clicks on a different widget.
+    if ui.input(|i| i.pointer.primary_clicked()) && ui.rect_contains_pointer(area) {
+        response.request_focus();
+    }
+    response
+}
+
+pub(super) fn select_all(ui: &Ui) -> bool {
+    let focus = list_focus(ui);
+    focus.has_focus() && !egui::Popup::is_any_open(ui.ctx()) && select_all_pressed(ui)
+}
+
+fn select_all_pressed(ui: &Ui) -> bool {
+    ui.input_mut(|i| {
+        i.consume_key(egui::Modifiers::CTRL, egui::Key::A) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::A)
+    })
+}
+
+/// File lists have per-row actions. Select their filtered contents for copying
+/// without turning a single-file command into a bulk operation.
+pub(super) fn copy_selection(ui: &Ui, text: impl FnOnce() -> String) {
+    let focus = list_focus(ui);
+    let id = focus.id.with("all");
+    let mut selected = ui.data(|d| d.get_temp::<bool>(id).unwrap_or_default());
+    if !focus.has_focus() || ui.input(|i| i.pointer.primary_pressed() || i.key_pressed(egui::Key::Escape)) {
+        selected = false;
+    } else if !egui::Popup::is_any_open(ui.ctx()) {
+        selected |= select_all_pressed(ui);
+        if selected && ui.input(|i| i.events.contains(&egui::Event::Copy)) {
+            ui.ctx().copy_text(text());
+        }
+    }
+    ui.data_mut(|d| d.insert_temp(id, selected));
+    if selected {
+        ui.painter().rect_filled(ui.max_rect(), 0.0, Palette::get(ui.ctx()).sel);
+    }
+}
+
 /// How wide a column is by default.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Width {
@@ -257,5 +300,87 @@ impl Cells {
                 extra(ui);
             }
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Event, Key, Modifiers, PointerButton, RawInput, ScrollArea};
+
+    #[test]
+    fn only_alt_left_click_opens_explorer() {
+        let ctx = egui::Context::default();
+        let pos = pos2(35.0, 20.0);
+        let frame = |modifiers, mut events: Vec<Event>| {
+            events.insert(0, Event::ModifiersChanged(modifiers));
+            let mut open = false;
+            ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
+                let (_, row) = ui.allocate_exact_size(vec2(160.0, 30.0), Sense::click_and_drag());
+                open = crate::ui::explorer_click(&row);
+            })
+            .drop_without_applying_deltas();
+            open
+        };
+        frame(Modifiers::NONE, vec![]);
+        for modifiers in [
+            Modifiers::CTRL,
+            Modifiers::SHIFT,
+            Modifiers::CTRL | Modifiers::SHIFT,
+            Modifiers::ALT | Modifiers::CTRL,
+            Modifiers::NONE,
+            Modifiers::ALT,
+        ] {
+            let click = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers };
+            assert!(!frame(modifiers, vec![Event::PointerMoved(pos), click(true)]));
+            assert_eq!(frame(modifiers, vec![click(false)]), modifiers == Modifiers::ALT);
+        }
+    }
+
+    #[test]
+    fn select_all_belongs_to_the_clicked_list_until_a_text_field_takes_focus() {
+        let ctx = egui::Context::default();
+        let pos = pos2(50.0, 52.0);
+        let click =
+            |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        let key =
+            Event::Key { key: Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::CTRL };
+        for copy_only in [false, true] {
+            let frame = |events, edit: bool| {
+                let mut selected = false;
+                ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
+                    let search = ui.text_edit_singleline(&mut String::new());
+                    if edit {
+                        search.request_focus();
+                    }
+                    ScrollArea::vertical().max_height(110.0).show_rows(ui, 22.0, 100, |ui, range| {
+                        if copy_only {
+                            copy_selection(ui, || {
+                                selected = true;
+                                String::new()
+                            });
+                        } else {
+                            selected |= select_all(ui);
+                        }
+                        for _ in range {
+                            ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click_and_drag());
+                        }
+                    });
+                })
+                .drop_without_applying_deltas();
+                selected
+            };
+            frame(vec![], false);
+            frame(vec![Event::PointerMoved(pos), click(true)], false);
+            frame(vec![click(false)], false);
+            if copy_only {
+                frame(vec![key.clone()], false);
+                assert!(frame(vec![Event::Copy], false));
+            } else {
+                assert!(frame(vec![key.clone()], false));
+            }
+            frame(vec![], true);
+            assert!(!frame(vec![key.clone(), Event::Copy], true));
+        }
     }
 }

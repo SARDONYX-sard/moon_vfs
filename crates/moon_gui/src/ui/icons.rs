@@ -41,10 +41,13 @@ macro_rules! icons {
 
 icons! {
     AddGame => "add_game",
+    CollapseAll => "collapse_all",
     Down => "down",
     Executables => "executables",
+    ExpandAll => "expand_all",
     Export => "export",
     Folder => "folder",
+    Hidden => "hidden",
     Import => "import",
     Install => "install",
     Instance => "instance",
@@ -93,6 +96,20 @@ impl Icon {
 /// A small icon-only button (the row of tools above a list).
 pub(crate) fn small(icon: Icon) -> Button {
     Button::image(icon.image(), vec2(16.0, 16.0)).small().ghost()
+}
+
+/// Returns the requested open state of all folders or separators.
+pub(crate) fn fold_buttons(ui: &mut Ui) -> Option<bool> {
+    use moon_i18n::{k, t};
+    let mut open = None;
+    for (icon, label, value) in
+        [(Icon::ExpandAll, k::tree::EXPAND_ALL, true), (Icon::CollapseAll, k::tree::COLLAPSE_ALL, false)]
+    {
+        if ui.add(small(icon)).on_hover_text(t(label)).clicked() {
+            open = Some(value);
+        }
+    }
+    open
 }
 
 /// An icon button that opens a menu below it.

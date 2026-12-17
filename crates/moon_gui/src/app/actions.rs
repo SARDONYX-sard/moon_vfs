@@ -63,6 +63,7 @@ pub(crate) enum Action {
     SaveGame(Box<moon_core::GameDef>),
     /// Open the information window of a mod.
     ModInfo(ModId),
+    HiddenFiles(ModId),
     ReloadedSettings(ModId),
     /// Open the executables window with a program selected.
     EditExecutables(usize),
@@ -159,9 +160,13 @@ impl App {
             }
             Action::OpenSettings(tab) => self.open_settings(tab),
             Action::ReloadedSettings(id) => self.open_reloaded_settings(id),
-            Action::ModInfo(id) => {
+            Action::ModInfo(id) | Action::HiddenFiles(id) => {
                 if let Some(session) = &self.session {
-                    self.mod_info = Some(crate::ui::mod_info::ModInfo::new(session, id, self.rows.generation()));
+                    let mut info = crate::ui::mod_info::ModInfo::new(session, id, self.rows.generation());
+                    if matches!(action, Action::HiddenFiles(_)) {
+                        info.show_hidden();
+                    }
+                    self.mod_info = Some(info);
                 }
             }
             Action::CloseInstance => {

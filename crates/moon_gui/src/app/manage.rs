@@ -41,6 +41,7 @@ pub(crate) enum Manage {
     AllFollow(String),
     /// MO2's "Send to": move mods to a place in the list.
     SendTo(Vec<ModId>, SendTo),
+    MovePlugins(Vec<String>, usize),
     /// Sort mods by name among themselves (`true`: descending), in the places they hold.
     SortByName(Vec<ModId>, bool),
     /// Fold or unfold every separator group.
@@ -77,6 +78,18 @@ pub(crate) enum SendTo {
 
 impl App {
     pub(super) fn manage(&mut self, request: Manage) {
+        #[cfg(windows)]
+        if matches!(request, Manage::OpenPath(_) | Manage::Reveal(_)) {
+            // Releasing Alt is itself input and can revoke Explorer's foreground
+            // permission before it finishes opening. Let that event wake the UI.
+            if self.ctx.input(|i| i.focused && i.modifiers.alt) {
+                self.actions.push(super::Action::Manage(request));
+                return;
+            }
+            if matches!(request, Manage::Reveal(_)) || matches!(&request, Manage::OpenPath(path) if path.is_dir()) {
+                super::reveal::allow_shell_foreground();
+            }
+        }
         match &request {
             Manage::OpenPath(path) => {
                 if let Err(e) = open::that_detached(path) {
@@ -143,6 +156,7 @@ impl App {
                 let key = if moved { k::status::ORDERED_LIKE } else { k::status::ALREADY_ORDERED_LIKE };
                 Ok(tf(key, &[("name", &name)]))
             }),
+            Manage::MovePlugins(names, index) => return self.edit_plugins(|list| list.move_to(&names, index)),
             Manage::SendTo(ids, to) => self.with_session(|s| {
                 let bounds = s.conflict_bounds(&ids);
                 s.edit(|list| match to {
@@ -331,6 +345,7 @@ impl App {
                 self.actions.push(super::Action::SaveSettings);
             }
             Request::QueryNexus(path) => self.query_nexus(super::NexusTarget::Download, path, false),
+            Request::ModInfo(id) => self.actions.push(super::Action::ModInfo(id)),
             Request::Select(id) => {
                 self.selection.click(id, false, false, &[]);
                 self.rows.scroll_to(id);
@@ -341,8 +356,14 @@ impl App {
             Request::SetPluginsEnabled(names, enabled) => {
                 self.edit_plugins(|list| list.set_enabled(&names, enabled));
             }
-            Request::MovePlugins(names, index) => {
-                self.edit_plugins(|list| list.move_to(&names, index));
+            Request::MovePlugins(names, index) => self.manage(Manage::MovePlugins(names, index)),
+            Request::AskPluginPriority(names) => {
+                use crate::ui::dialogs::{Dialog, Then};
+                self.dialog = Some(Dialog::Prompt {
+                    title: t(k::mods::SET_PRIORITY),
+                    text: String::new(),
+                    then: Then::PluginPriority(names),
+                });
             }
             Request::SetPluginsLocked(names, locked) => {
                 if let Some(session) = &mut self.session

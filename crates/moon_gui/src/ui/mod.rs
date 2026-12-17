@@ -12,6 +12,8 @@ pub(crate) mod game_form;
 mod gamebanana;
 pub(crate) mod grid;
 pub(crate) mod icons;
+mod switch;
+pub(crate) use switch::Switch;
 pub(crate) mod instance_manager;
 mod loading;
 pub(crate) mod log_window;
@@ -102,6 +104,7 @@ impl App {
             mod_actions: &mod_actions,
             overwrite_picked: self.overwrite_selected,
             vim_navigation: self.settings.vim_navigation,
+            double_click: self.settings.mod_double_click,
             keyboard_blocked: self.dialog.is_some()
                 || self.fomod.is_some()
                 || self.place_ask.is_some()
@@ -119,6 +122,11 @@ impl App {
         }
         .show(ui);
     }
+}
+
+/// Use Alt alone to preserve selection shortcuts.
+pub(crate) fn explorer_click(response: &egui::Response) -> bool {
+    response.clicked() && response.ctx.input(|i| i.modifiers.matches_exact(egui::Modifiers::ALT))
 }
 
 /// Enter or Ctrl+Enter this frame: OK of a dialog whose fields are single lines. Read from

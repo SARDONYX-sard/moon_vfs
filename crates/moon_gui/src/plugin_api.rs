@@ -21,6 +21,7 @@ pub(crate) use moon_grid::SortValue;
 pub(crate) enum RowAction {
     /// Flip the enabled state of a mod.
     ToggleEnabled(ModId),
+    HiddenFiles(ModId),
 }
 
 /// Everything a cell may read about its row.
@@ -81,6 +82,8 @@ pub(crate) enum Request {
     Rescan,
     /// Select a mod in the grid.
     Select(ModId),
+    /// Show the information window for the providing mod.
+    ModInfo(ModId),
     /// Hide files of a mod from the game (MO2's `.mohidden` rename); paths as the overlay
     /// shows them, relative to the mod.
     HideFiles(ModId, Vec<String>),
@@ -94,6 +97,8 @@ pub(crate) enum Request {
     SetPluginsLocked(Vec<String>, bool),
     /// Move plugins (by name) to an index of the load order.
     MovePlugins(Vec<String>, usize),
+    /// Ask for a numeric priority for the selected movable plugins.
+    AskPluginPriority(Vec<String>),
     /// Sort the load order with LOOT (MO2's "Sort" button).
     SortPlugins,
     /// Back up the plugin load order of the open profile.

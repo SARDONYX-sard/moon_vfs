@@ -45,6 +45,7 @@ pub(crate) enum Then {
     RenameProfile(String),
     /// Move mods to the priority typed in.
     Priority(Vec<ModId>),
+    PluginPriority(Vec<String>),
     /// A new mod from the overwrite directory's content.
     ModFromOverwrite,
 }
@@ -61,6 +62,7 @@ impl Then {
             Self::RenameProfile(from) => Manage::RenameProfile(from, name),
             // Not a number: to the bottom, where MO2 also clamps large values.
             Self::Priority(ids) => Manage::SendTo(ids, SendTo::Priority(name.parse().unwrap_or(usize::MAX))),
+            Self::PluginPriority(names) => Manage::MovePlugins(names, name.parse().unwrap_or(usize::MAX)),
         }
     }
 }
@@ -100,7 +102,7 @@ impl App {
         };
         egui_glass::GlassWindow::new("dialog", title).size(width, height).show(&self.ctx, &mut open, |ui| {
             outcome = match &mut dialog {
-                Dialog::Prompt { text, .. } => prompt(ui, text),
+                Dialog::Prompt { text, then, .. } => prompt(ui, text, matches!(then, Then::PluginPriority(_))),
                 Dialog::Confirm { message, .. } => confirm(ui, message),
                 Dialog::Profiles { selected, options } => {
                     let session = self.session.as_ref();
@@ -158,10 +160,11 @@ impl App {
     }
 }
 
-fn prompt(ui: &mut Ui, text: &mut String) -> Outcome {
+fn prompt(ui: &mut Ui, text: &mut String, numeric: bool) -> Outcome {
     let edit = ui.add(egui::TextEdit::singleline(text).desired_width(320.0));
     edit.request_focus();
-    buttons(ui, !text.trim().is_empty(), "OK", true)
+    let valid = if numeric { text.trim().parse::<usize>().is_ok() } else { !text.trim().is_empty() };
+    buttons(ui, valid, "OK", true)
 }
 
 fn install(

@@ -79,7 +79,10 @@ impl ModFilesPanel {
             let (wins, loses) = (d.wins.to_string(), d.loses.to_string());
             ui.label(tf(k::mod_files::FOLDER_COUNTS, &[("wins", &wins), ("loses", &loses)]));
         });
-        if response.clicked() {
+        if crate::ui::explorer_click(&response) {
+            let path = moon_overlay::path::join(&dir_of(ctx.session, target), &d.rel);
+            ctx.requests.push(Request::OpenPath(path));
+        } else if response.clicked() {
             *fold = Some(Fold::Toggle(node));
         }
         response.context_menu(egui_glass::frost::menu_contents(|ui| {
@@ -129,7 +132,10 @@ pub(super) fn file_row(
     let response = cells.tooltip(response, tree, |ui| {
         ui.label(&*line.path);
     });
-    if response.double_clicked() {
+    if crate::ui::explorer_click(&response) {
+        let path = moon_overlay::path::join(&dir_of(ctx.session, target), &line.path);
+        ctx.requests.push(Request::Reveal(path));
+    } else if response.double_clicked() {
         let path = moon_overlay::path::join(&dir_of(ctx.session, target), &line.path);
         ctx.requests.push(Request::OpenPath(path));
     }

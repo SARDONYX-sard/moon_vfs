@@ -48,10 +48,11 @@ pub(crate) fn overwrite_row(
 
     let dir = session.instance.overwrite_dir();
     // A click shows its files, as a click on a mod does; a double click opens the folder.
-    if response.clicked() || response.secondary_clicked() {
+    let explorer = crate::ui::explorer_click(&response);
+    if !explorer && (response.clicked() || response.secondary_clicked()) {
         out.push(Action::SelectOverwrite);
     }
-    if response.double_clicked() {
+    if explorer || response.double_clicked() {
         out.push(Action::Manage(Manage::OpenPath(dir.clone())));
     }
     let response = response.on_hover_text(dir.display().to_string());

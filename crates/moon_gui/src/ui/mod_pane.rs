@@ -157,7 +157,7 @@ fn profile_selector(ui: &mut Ui, session: &Session, profiles: &[String], actions
 
     // Profile names are read when the instance opens, not every frame.
     let current = session.profile.name.as_str();
-    let width = (ui.available_width() - 370.0).clamp(80.0, 520.0);
+    let width = (ui.available_width() - 400.0).clamp(80.0, 520.0);
 
     egui::ComboBox::from_id_salt("profile").selected_text(current).width(width).show_ui(ui, |ui| {
         for profile in profiles {
@@ -167,13 +167,9 @@ fn profile_selector(ui: &mut Ui, session: &Session, profiles: &[String], actions
         }
     });
 
-    icon_action(
-        ui,
-        Icon::Profiles,
-        t(k::mods::MANAGE_PROFILES),
-        Action::Open(crate::ui::dialogs::Dialog::Profiles { selected: None, options: None }),
-        actions,
-    );
+    if ui.add(icons::small(Icon::Profiles)).on_hover_text(t(k::mods::MANAGE_PROFILES)).clicked() {
+        actions.push(Action::Open(crate::ui::dialogs::Dialog::Profiles { selected: None, options: None }));
+    }
 }
 
 /// MO2's toolbar between the profile selector and the active counter.
@@ -186,36 +182,29 @@ fn mod_toolbar(ui: &mut Ui, session: &Session, home: &AppHome, actions: &mut Vec
         open_folders(ui, session, home, actions);
     });
 
-    backup_buttons(ui, actions);
-    export_button(ui, session, actions);
-    update_button(ui, session, actions);
-}
-
-/// Mod list backup and restore buttons.
-fn backup_buttons(ui: &mut Ui, actions: &mut Vec<Action>) {
-    icon_action(ui, Icon::Restore, t(k::mods::RESTORE_A_MOD_LIST_BACKUP), Action::Backups(BackupKind::Mods), actions);
-
-    icon_action(
-        ui,
-        Icon::Save,
-        t(k::mods::BACK_UP_THE_MOD_LIST),
-        Action::Manage(Manage::Backup(BackupKind::Mods)),
-        actions,
-    );
-}
-
-/// Export the mod list as CSV.
-fn export_button(ui: &mut Ui, session: &Session, actions: &mut Vec<Action>) {
-    if command_button(ui, Icon::Export, super::mod_menu::Command::Export, true) {
-        super::mod_menu::export_csv(session, actions);
+    if let Some(open) = icons::fold_buttons(ui) {
+        actions.push(Action::Manage(Manage::SetAllCollapsed(!open)));
     }
+    if ui.add(icons::small(Icon::Restore)).on_hover_text(t(k::mods::RESTORE_BACKUP)).clicked() {
+        actions.push(Action::Backups(BackupKind::Mods));
+    }
+    if ui.add(icons::small(Icon::Save)).on_hover_text(t(k::mods::CREATE_BACKUP)).clicked() {
+        actions.push(Action::Manage(Manage::Backup(BackupKind::Mods)));
+    }
+    update_button(ui, session, actions);
 }
 
 /// Check for mod updates when the game supports Nexus Mods.
 fn update_button(ui: &mut Ui, session: &Session, actions: &mut Vec<Action>) {
     let enabled = !session.instance.game.nexus_domain.is_empty();
 
-    if command_button(ui, Icon::Refresh, super::mod_menu::Command::CheckUpdates, enabled) {
+    if ui
+        .add_enabled(enabled, icons::small(Icon::Refresh))
+        .on_hover_ui(egui_glass::frost::tooltip_contents(|ui| {
+            ui.label(super::mod_menu::Command::CheckUpdates.tooltip());
+        }))
+        .clicked()
+    {
         actions.push(Action::CheckUpdates(None));
     }
 }
@@ -231,46 +220,12 @@ fn active_count(ui: &mut Ui, session: &Session, p: &Palette) {
     });
 }
 
-/// An icon button that queues an action.
-fn icon_action(ui: &mut Ui, icon: Icon, tooltip: &str, action: Action, actions: &mut Vec<Action>) {
-    if ui.add(icons::small(icon)).on_hover_text(tooltip).clicked() {
-        actions.push(action);
-    }
-}
-
-/// An icon button with a command tooltip.
-fn command_button(ui: &mut Ui, icon: Icon, command: super::mod_menu::Command, enabled: bool) -> bool {
-    ui.add_enabled(enabled, icons::small(icon))
-        .on_hover_ui(egui_glass::frost::tooltip_contents(|ui| {
-            ui.label(command.tooltip());
-        }))
-        .clicked()
-}
-
-/// A menu entry that queues an action.
-fn entry(ui: &mut Ui, actions: &mut Vec<Action>, label: &str, action: Action) {
-    if ui.add(egui_glass::MenuItem::new(label)).clicked() {
-        actions.push(action);
-        ui.close();
-    }
-}
-
-/// MO2's list options menu: the row menu's "All mods", and backups.
+/// List-wide actions, independent of the selected mod.
 fn list_options(ui: &mut Ui, session: &Session, actions: &mut Vec<Action>) {
     crate::ui::mod_menu::all_mods(ui, session, None, actions);
 
     ui.separator();
-    backup_entries(ui, actions);
-
-    ui.separator();
     order_like_profile(ui, session, actions);
-}
-
-/// Backup and restore menu entries.
-fn backup_entries(ui: &mut Ui, actions: &mut Vec<Action>) {
-    entry(ui, actions, t(k::mods::CREATE_BACKUP), Action::Manage(Manage::Backup(BackupKind::Mods)));
-
-    entry(ui, actions, t(k::mods::RESTORE_BACKUP), Action::Backups(BackupKind::Mods));
 }
 
 /// Copy the mod order from another profile.

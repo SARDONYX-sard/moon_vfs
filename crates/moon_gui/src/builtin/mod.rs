@@ -28,11 +28,14 @@ impl Plugin for Builtin {
         vec![
             Box::new(columns::Enabled),
             Box::new(columns::Name),
+            Box::new(columns::Flags),
             Box::new(columns::Conflicts),
             Box::new(columns::Files),
             Box::new(columns::Priority),
             Box::new(columns::Version),
             Box::new(columns::LatestVersion),
+            Box::new(columns::Metadata::NexusId),
+            Box::new(columns::Metadata::Notes),
         ]
     }
 

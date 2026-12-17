@@ -1,4 +1,4 @@
-//! The built-in grid columns: enabled, name, conflicts, files, priority, version.
+//! The built-in grid columns for mod state and metadata.
 //!
 //! Drawn with the painter instead of stock egui widgets, so the grid looks like part of the
 //! glass UI, and animated (check fill, collapse arrow) so state changes read as motion.
@@ -107,6 +107,48 @@ impl Column for Name {
 
     fn sort_value(&self, row: &RowCtx<'_>) -> Option<SortValue> {
         Some(SortValue::Text(row.entry.name.to_lowercase()))
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Flags;
+
+impl Column for Flags {
+    fn id(&self) -> &'static str {
+        "flags"
+    }
+
+    fn title(&self) -> &str {
+        t(k::mods::COL_FLAGS)
+    }
+
+    fn width(&self) -> f32 {
+        68.0
+    }
+
+    fn cell(&self, ui: &mut Ui, row: &RowCtx<'_>) -> Option<RowAction> {
+        let count = row.session.files(row.entry.id)?.hidden().len();
+        if count == 0 {
+            return None;
+        }
+        let icon = crate::ui::icons::Icon::Hidden.image().fit_to_exact_size(vec2(18.0, 18.0));
+        if ui.input(|i| !i.modifiers.is_none()) {
+            ui.add(icon);
+            return None;
+        }
+        let response =
+            ui.add(icon.sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_ui(|ui| {
+                ui.label(tf(k::mods::SHOW_HIDDEN, &[("n", &count.to_string())]));
+            });
+        response.clicked().then_some(RowAction::HiddenFiles(row.entry.id))
+    }
+
+    fn sortable(&self) -> bool {
+        true
+    }
+
+    fn sort_value(&self, row: &RowCtx<'_>) -> Option<SortValue> {
+        Some(SortValue::Int(row.session.files(row.entry.id).map_or(0, |f| f.hidden().len() as i64)))
     }
 }
 
@@ -296,6 +338,62 @@ impl Column for LatestVersion {
             .meta(row.entry.id)
             .filter(|m| !m.newest_version.trim().is_empty())
             .map(|m| SortValue::Text(m.newest_version.clone()))
+    }
+}
+
+#[derive(Debug)]
+pub(super) enum Metadata {
+    NexusId,
+    Notes,
+}
+
+impl Column for Metadata {
+    fn id(&self) -> &'static str {
+        match self {
+            Self::NexusId => "nexus_id",
+            Self::Notes => "notes",
+        }
+    }
+
+    fn title(&self) -> &str {
+        t(match self {
+            Self::NexusId => k::mod_info::NEXUS_ID,
+            Self::Notes => k::mod_info::NOTES,
+        })
+    }
+
+    fn width(&self) -> f32 {
+        match self {
+            Self::NexusId => 86.0,
+            Self::Notes => 160.0,
+        }
+    }
+
+    fn cell(&self, ui: &mut Ui, row: &RowCtx<'_>) -> Option<RowAction> {
+        let meta = row.session.meta(row.entry.id)?;
+        let text = match self {
+            Self::NexusId => meta.nexus_id?.to_string(),
+            Self::Notes => meta.notes.trim().lines().next()?.to_owned(),
+        };
+        let label = egui::RichText::new(&text).small().color(Palette::get(ui.ctx()).text2);
+        let response = ui.add(egui::Label::new(label).selectable(false).truncate().show_tooltip_when_elided(false));
+        response.on_hover_text(match self {
+            Self::NexusId => text.as_str(),
+            Self::Notes => meta.notes.trim(),
+        });
+        None
+    }
+
+    fn sortable(&self) -> bool {
+        true
+    }
+
+    fn sort_value(&self, row: &RowCtx<'_>) -> Option<SortValue> {
+        let meta = row.session.meta(row.entry.id)?;
+        match self {
+            Self::NexusId => Some(SortValue::Int(i64::try_from(meta.nexus_id?).ok()?)),
+            Self::Notes => (!meta.notes.trim().is_empty()).then(|| SortValue::Text(meta.notes.trim().to_lowercase())),
+        }
     }
 }
 

@@ -31,6 +31,10 @@ pub(crate) struct ModInfo {
 }
 
 impl ModInfo {
+    pub(crate) fn show_hidden(&mut self) {
+        self.tab = 1;
+    }
+
     pub(crate) fn new(session: &Session, id: ModId, generation: u64) -> Self {
         Self {
             id,
@@ -75,15 +79,17 @@ impl App {
             .size(660.0, 0.0)
             .tall()
             .show(&self.ctx, &mut open, |ui| {
+                let count = session.files(info.id).map_or(0, |files| files.hidden().len());
+                let hidden = format!("{} ({count})", t(k::mod_info::HIDDEN_FILES));
                 widgets::segmented(
                     ui,
                     "mod_info_tab",
                     &mut info.tab,
-                    &[t(k::common::COL_CONFLICTS), t(k::common::GENERAL)],
+                    &[t(k::common::COL_CONFLICTS), hidden.as_str(), t(k::common::GENERAL)],
                     false,
                 );
                 ui.add_space(6.0);
-                if info.tab == 0 {
+                if info.tab != 2 {
                     for request in conflicts_tab(ui, session, &mut info, &p) {
                         match request {
                             Clicked::Manage(m) => self.actions.push(Action::Manage(m)),

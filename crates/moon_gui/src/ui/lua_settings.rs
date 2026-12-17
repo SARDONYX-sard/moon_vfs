@@ -3,8 +3,9 @@
 //!
 //! The settings are drawn here from the plugin's declaration: a plugin never draws UI.
 
+use crate::ui::Switch;
 use egui::{RichText, Ui};
-use egui_glass::{Button, Palette, Switch, widgets};
+use egui_glass::{Button, Palette, widgets};
 use moon_i18n::{k, t};
 use moon_lua::{Field, FieldKind, Value, Values};
 

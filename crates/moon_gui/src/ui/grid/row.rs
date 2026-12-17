@@ -10,9 +10,11 @@ use moon_core::{ModKind, Session};
 use moon_grid::{DropTarget, Selection, ViewState, drop_side};
 
 use super::ROW_H;
-use crate::app::{Action, Drag};
+use crate::app::{Action, Drag, Manage};
+use crate::settings::ModDoubleClick;
 
 pub(super) struct Row<'a> {
+    pub double_click: ModDoubleClick,
     pub session: &'a Session,
     pub registry: &'a Registry,
     pub mod_actions: &'a [(String, String)],
@@ -60,14 +62,26 @@ impl Row<'_> {
         let mut out = RowOut::default();
 
         // --- input ---------------------------------------------------------------------------
-        if resp.clicked() {
+        if crate::ui::explorer_click(&resp) {
+            let dir = if entry.kind == ModKind::Foreign {
+                self.session.instance.target_dir()
+            } else {
+                self.session.mod_dir(&entry.dir_name())
+            };
+            out.action = Some(Action::Manage(Manage::OpenPath(dir)));
+        } else if resp.clicked() {
             let m = ui.input(|i| i.modifiers);
             selection.click(id, m.command, m.shift, visible);
-        }
-        // MO2 opens the mod information on a double click.
-        let mut info = None;
-        if resp.double_clicked() && entry.kind == ModKind::Regular {
-            info = Some(Action::ModInfo(id));
+            if resp.double_clicked() && m.is_none() && entry.kind == ModKind::Regular {
+                out.action = match self.double_click {
+                    ModDoubleClick::Information => Some(Action::ModInfo(id)),
+                    ModDoubleClick::OpenFolder => {
+                        Some(Action::Manage(Manage::OpenPath(self.session.mod_dir(&entry.dir_name()))))
+                    }
+                    ModDoubleClick::ToggleEnabled => Some(Action::Toggle(vec![id], id)),
+                    ModDoubleClick::Nothing => None,
+                };
+            }
         }
         // A drag starts only after a real move: a press on a checkbox that wiggles a few
         // pixels (or is held a moment) must not move the row.
@@ -175,7 +189,6 @@ impl Row<'_> {
                 }
             });
         });
-        out.action = out.action.or(info);
         out
     }
 }
@@ -184,6 +197,7 @@ impl Row<'_> {
 /// which is how bulk enable/disable works without a separate menu.
 fn to_action(action: RowAction, selection: &Selection) -> Action {
     match action {
+        RowAction::HiddenFiles(id) => Action::HiddenFiles(id),
         RowAction::ToggleEnabled(id) => {
             let ids = if selection.contains(id) { selection.ids().to_vec() } else { vec![id] };
             Action::Toggle(ids, id)

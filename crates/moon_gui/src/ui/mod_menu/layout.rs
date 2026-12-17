@@ -37,7 +37,7 @@ impl Menu {
             Self::Separator => k::mod_menu::SEPARATOR_ROW,
             Self::Foreign => k::mod_menu::FOREIGN_ROW,
             Self::Overwrite => k::mods::OVERWRITE,
-            Self::AllMods => k::mods::ALL_MODS,
+            Self::AllMods => k::mods::LIST_OPTIONS,
             Self::RowAllMods => k::mod_menu::ROW_ALL_MODS,
             Self::Actions => k::mods::ACTIONS,
         })
@@ -45,7 +45,11 @@ impl Menu {
 
     pub(crate) fn items(self, config: &InstanceConfig, actions: &[(String, String)]) -> Vec<ModMenuItem> {
         if let Some(items) = config.mod_menu_layout(self.key()) {
-            return items.to_vec();
+            let mut items = items.to_vec();
+            if matches!(self, Self::AllMods | Self::RowAllMods) {
+                remove_obsolete_commands(self, &mut items);
+            }
+            return items;
         }
 
         if self == Self::Actions {
@@ -72,12 +76,13 @@ impl Menu {
                 command(Disable),
                 command(SortSelected),
                 command(SendTo),
+                command(RestoreHidden),
                 command(Divider),
                 command(CheckSelected),
                 command(Nexus),
                 ModMenuItem::Submenu {
                     title: "@more".into(),
-                    items: [RestoreHidden, Website, QueryInfo].into_iter().map(command).collect(),
+                    items: [Website, QueryInfo].into_iter().map(command).collect(),
                 },
                 command(Divider),
                 ModMenuItem::QuickActions {
@@ -113,9 +118,7 @@ impl Menu {
         self.defaults()
             .iter()
             .filter(|&&command| {
-                !(compact
-                    && matches!(self, Self::AllMods | Self::RowAllMods)
-                    && matches!(command, Command::CheckUpdates | Command::Export))
+                !(compact && self == Self::RowAllMods && matches!(command, Command::CheckUpdates | Command::Export))
             })
             .map(|command| ModMenuItem::command(command.key()))
             .collect()
@@ -203,21 +206,7 @@ impl Menu {
             ],
             Self::Foreign => &[AllMods, NewSeparatorAbove, Divider, SortSelected, SendTo, Divider, OpenFolder],
             Self::Overwrite => &[OpenFolder, Divider, NewModFromOverwrite, MoveOverwrite, Divider, ClearOverwrite],
-            Self::AllMods => &[
-                Install,
-                NewMod,
-                NewSeparator,
-                Divider,
-                CollapseAll,
-                ExpandAll,
-                Divider,
-                EnableAll,
-                DisableAll,
-                Divider,
-                Refresh,
-                CheckUpdates,
-                Export,
-            ],
+            Self::AllMods => &[Install, NewMod, NewSeparator, Divider, CollapseAll, ExpandAll, Divider, Export],
             Self::RowAllMods => &[
                 InstallAbove,
                 InstallBelow,
@@ -226,9 +215,6 @@ impl Menu {
                 CollapseAll,
                 ExpandAll,
                 Divider,
-                EnableAll,
-                DisableAll,
-                Divider,
                 Refresh,
                 CheckUpdates,
                 Export,
@@ -236,6 +222,19 @@ impl Menu {
             Self::Actions => &[],
         }
     }
+}
+
+fn remove_obsolete_commands(menu: Menu, items: &mut Vec<ModMenuItem>) {
+    items.retain_mut(|item| match item {
+        ModMenuItem::Command(key) => {
+            !matches!(key.as_str(), "enable_all" | "disable_all")
+                && !(menu == Menu::AllMods && matches!(key.as_str(), "refresh" | "check_updates"))
+        }
+        ModMenuItem::Submenu { items, .. } | ModMenuItem::QuickActions { quick_actions: items } => {
+            remove_obsolete_commands(menu, items);
+            true
+        }
+    });
 }
 
 impl Command {
@@ -362,8 +361,6 @@ commands! {
     NewMod => "new_mod", k::menu::tools::NEW_MOD;
     NewModAbove => "new_mod_above", k::mods::CREATE_EMPTY_MOD_ABOVE;
     NewSeparator => "new_separator", k::menu::tools::NEW_SEPARATOR;
-    EnableAll => "enable_all", k::mods::ENABLE_ALL_VISIBLE;
-    DisableAll => "disable_all", k::mods::DISABLE_ALL_VISIBLE;
     Refresh => "refresh", k::common::REFRESH;
     CheckUpdates => "check_updates", k::mods::CHECK_UPDATES;
     Export => "export", k::mods::EXPORT_TO_CSV;
@@ -375,6 +372,27 @@ commands! {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn list_menu_keeps_csv_in_both_modes_and_drops_old_refresh_commands() {
+        let menu = Menu::AllMods;
+        for compact in [false, true] {
+            let items = menu.default_items(compact);
+            assert!(items.contains(&ModMenuItem::command("export")));
+            assert!(!items.contains(&ModMenuItem::command("refresh")));
+            assert!(!items.contains(&ModMenuItem::command("check_updates")));
+        }
+        let config: InstanceConfig = serde_json::from_str(
+            r#"{
+            "game":"example","game_dir":"game",
+            "mod_menu_layouts":{"all_mods":["refresh","enable_all","export","disable_all","check_updates"],
+                                "row_all_mods":["enable_all","install_above","disable_all"]}
+        }"#,
+        )
+        .unwrap();
+        assert_eq!(menu.items(&config, &[]), [ModMenuItem::command("export")]);
+        assert_eq!(Menu::RowAllMods.items(&config, &[]), [ModMenuItem::command("install_above")]);
+    }
 
     #[test]
     fn compact_default_keeps_every_command_and_legacy_layout() {
@@ -399,6 +417,13 @@ mod tests {
         for menu in [Menu::Mod, Menu::Separator] {
             let classic = menu.items(&legacy, &[]);
             let compact = menu.items(&fresh, &[]);
+            if matches!(menu, Menu::Mod) {
+                for items in [&classic, &compact] {
+                    assert!(
+                        items.iter().any(|item| matches!(item, ModMenuItem::Command(key) if key == "restore_hidden"))
+                    );
+                }
+            }
             assert!(matches!(compact.last(), Some(ModMenuItem::QuickActions { .. })));
             let mut a = Vec::new();
             let mut b = Vec::new();

@@ -175,6 +175,9 @@ impl SavesPanel {
             cells.small(ui, Some(cell), text, color, false);
         }
         let path = save.path.clone();
+        if crate::ui::explorer_click(&response) {
+            ctx.requests.push(Request::Reveal(path.clone()));
+        }
         // Cloned only for the hovered row: the tooltip reads the panel while showing it.
         let header = if response.hovered() { save.header.clone() } else { None };
         let response = match header {
@@ -324,6 +327,9 @@ impl Panel for SavesPanel {
         }
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
+            list::copy_selection(ui, || {
+                shown.iter().map(|&i| self.saves[i].path.display().to_string()).collect::<Vec<_>>().join("\n")
+            });
             for &at in &shown[range] {
                 self.row(ui, at, ctx, &head, &p);
             }

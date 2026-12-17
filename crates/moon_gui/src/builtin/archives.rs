@@ -84,6 +84,7 @@ impl Panel for ArchivesPanel {
         }
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
+            list::copy_selection(ui, || shown.iter().map(|(a, _)| a.name.as_str()).collect::<Vec<_>>().join("\n"));
             for (archive, origin) in &shown[range] {
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
                 if response.hovered() {
@@ -97,6 +98,9 @@ impl Panel for ArchivesPanel {
                 let plugin = archive.plugin.as_deref().unwrap_or("—");
                 cells.small(ui, head.cell(LOADED, rect), plugin, p.text3, false);
                 let response = cells.tooltip(response, false, |_| {});
+                if crate::ui::explorer_click(&response) {
+                    ctx.requests.push(Request::Reveal(archive.path.clone()));
+                }
                 if let Some(id) = archive.origin {
                     response.context_menu(egui_glass::frost::menu_contents(|ui| {
                         if ui.add(MenuItem::new(t(k::tree::SELECT_ORIGIN))).clicked() {

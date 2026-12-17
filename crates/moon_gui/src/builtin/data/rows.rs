@@ -3,9 +3,50 @@
 
 use rustc_hash::FxHashSet;
 
-use super::tree::{Row, Tree};
+use super::tree::{Item, Row, Tree};
+
+impl Item {
+    fn matches(&self, needle: &str, only_conflicts: bool) -> bool {
+        (!only_conflicts || !self.hidden.is_empty()) && self.key.contains(needle)
+    }
+}
 
 impl Tree {
+    /// Export in tree order, including collapsed folders. Omit empty branches after filtering.
+    pub(super) fn text(&self, session: &moon_core::Session, needle: &str, only_conflicts: bool) -> String {
+        let mut out = String::new();
+        self.write_branch(0, session, needle, only_conflicts, &mut out);
+        out
+    }
+
+    fn write_branch(
+        &self,
+        node: u32,
+        session: &moon_core::Session,
+        needle: &str,
+        only_conflicts: bool,
+        out: &mut String,
+    ) {
+        use std::fmt::Write as _;
+        let n = &self.nodes[node as usize];
+        let indent = "  ".repeat(usize::from(n.depth));
+        for &dir in &n.dirs {
+            let start = out.len();
+            let _ = writeln!(out, "{indent}{}/", self.nodes[dir as usize].name);
+            let contents = out.len();
+            self.write_branch(dir, session, needle, only_conflicts, out);
+            if out.len() == contents {
+                out.truncate(start);
+            }
+        }
+        for &item in &n.files {
+            let file = &self.items[item as usize];
+            if file.matches(needle, only_conflicts) {
+                let _ = writeln!(out, "{indent}{}\t{}", file.name(), super::layer_name(session, file.winner));
+            }
+        }
+    }
+
     /// The rows to show: the open folders' contents, or the matches as a flat list when
     /// filtering (opening folders to find matches is slow).
     pub(super) fn rows(&self, needle: &str, only_conflicts: bool, out: &mut Vec<Row>) {
@@ -25,7 +66,7 @@ impl Tree {
         }
         for &item in &n.files {
             let i = &self.items[item as usize];
-            if (!only_conflicts || !i.hidden.is_empty()) && i.key.contains(needle) {
+            if i.matches(needle, only_conflicts) {
                 out.push(Row::File { item, depth: 0 });
             }
         }

@@ -1,8 +1,9 @@
 //! The profile manager (MO2's profiles dialog): create, copy, rename, delete, and the
 //! selected profile's options.
 
+use crate::ui::Switch;
 use egui::{RichText, Ui};
-use egui_glass::{Button, Palette, Switch, widgets};
+use egui_glass::{Button, Palette, widgets};
 use moon_core::{Session, instance::ProfileSettings};
 use moon_i18n::{k, t, tf};
 

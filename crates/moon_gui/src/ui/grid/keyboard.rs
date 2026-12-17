@@ -28,7 +28,9 @@ pub(super) fn handle(
     vim: bool,
 ) {
     let state = &mut cache.keyboard;
-    if ui.input(|i| i.pointer.any_pressed()) {
+    // A side list or text field may still own focus on press. Recheck on click
+    // after egui has released the previous widget's focus.
+    if ui.input(|i| i.pointer.any_pressed() || i.pointer.primary_clicked()) {
         state.active =
             ui.input(|i| i.pointer.interact_pos()).is_some_and(|pos| state.area.is_some_and(|area| area.contains(pos)));
         state.pending_g = false;

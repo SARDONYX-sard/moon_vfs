@@ -3,8 +3,9 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::ui::Switch;
 use egui::{ComboBox, RichText, ScrollArea, Ui};
-use egui_glass::{Button, Palette, Switch, widgets};
+use egui_glass::{Button, Palette, widgets};
 use moon_core::instance::{Executable, config::GAME_DIR};
 use moon_i18n::{k, t, tf};
 

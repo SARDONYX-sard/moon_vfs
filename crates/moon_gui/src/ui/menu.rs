@@ -122,6 +122,10 @@ impl App {
             ui.close();
         }
         ui.separator();
+        let toolbar = egui_glass::widgets::checkbox(ui, &mut self.settings.show_toolbar, t(k::menu::view::TOOLBAR));
+        if toolbar.changed() {
+            self.actions.push(Action::SaveSettings);
+        }
         egui_glass::widgets::checkbox(ui, &mut self.log.open, t(k::menu::view::LOG));
     }
 

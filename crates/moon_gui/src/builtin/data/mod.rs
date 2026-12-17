@@ -17,11 +17,12 @@ mod tree;
 use std::{path::PathBuf, sync::Arc};
 
 use crate::plugin_api::{Panel, PanelCtx, Request};
+use crate::ui::Switch;
 use egui::{
     FontId, Galley, RichText, ScrollArea, Ui,
     text::{LayoutJob, TextWrapping},
 };
-use egui_glass::{Button, Palette, Switch, widgets::SortBy};
+use egui_glass::{Button, Palette, widgets::SortBy};
 use moon_core::Session;
 use moon_i18n::{k, t, tf};
 use rustc_hash::FxHashSet;
@@ -73,16 +74,6 @@ fn menu_item(ui: &mut Ui, label: &str) -> bool {
     clicked
 }
 
-/// The whole-tree entries every row's menu has (tree views fold from anywhere).
-fn tree_menu(ui: &mut Ui, fold: &mut Option<Fold>) {
-    if menu_item(ui, t(k::tree::EXPAND_ALL)) {
-        *fold = Some(Fold::All(true));
-    }
-    if menu_item(ui, t(k::tree::COLLAPSE_ALL)) {
-        *fold = Some(Fold::All(false));
-    }
-}
-
 /// `text` on one line, cut with an ellipsis to fit `width`.
 fn elided(ui: &Ui, text: &str, font: FontId, color: egui::Color32, width: f32) -> Arc<Galley> {
     let mut job = LayoutJob::simple_singleline(text.to_owned(), font, color);
@@ -112,6 +103,20 @@ fn layer_name(session: &Session, layer: u32) -> &str {
 }
 
 impl DataPanel {
+    fn export_menu(&self, ui: &mut Ui, ctx: &mut PanelCtx<'_>) {
+        if ui
+            .add_enabled(!self.real || !self.game.scanning(), egui_glass::MenuItem::new(t(k::tree::EXPORT_TREE)))
+            .clicked()
+        {
+            ui.close();
+            let dialog = rfd::FileDialog::new().add_filter("TXT", &["txt"]).set_file_name("data-tree.txt");
+            if let Some(path) = dialog.save_file() {
+                let text = self.tree.text(ctx.session, &self.filter.trim().to_lowercase(), self.only_conflicts);
+                ctx.requests.push(Request::WriteFile(path, text.into_bytes()));
+            }
+        }
+    }
+
     /// Returns whether Refresh was pressed.
     fn toolbar(&mut self, ui: &mut Ui, ctx: &mut PanelCtx<'_>, fold: &mut Option<Fold>) -> bool {
         let mut refresh = false;
@@ -122,13 +127,11 @@ impl DataPanel {
                 .add(Button::new(t(k::tree::REFRESH)).icon(icon, egui::vec2(14.0, 14.0)).small())
                 .on_hover_text(tf(k::tree::REFRESH_HINT, &[("app", crate::APP_NAME)]))
                 .clicked();
-            if ui.add(Button::new(t(k::tree::EXPAND_ALL)).small().ghost()).clicked() {
-                *fold = Some(Fold::All(true));
+            if let Some(open) = crate::ui::icons::fold_buttons(ui) {
+                *fold = Some(Fold::All(open));
             }
-            if ui.add(Button::new(t(k::tree::COLLAPSE_ALL)).small().ghost()).clicked() {
-                *fold = Some(Fold::All(false));
-            }
-            self.dirty |= ui.add(Switch::new(&mut self.only_conflicts, t(k::tree::ONLY_CONFLICTS))).changed();
+        });
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .add(Switch::new(&mut self.real, t(k::tree::REAL_DATA)))
                 .on_hover_text(t(k::tree::REAL_DATA_HINT))
@@ -137,6 +140,7 @@ impl DataPanel {
                 // The other view: built again, not patched.
                 self.key = None;
             }
+            self.dirty |= ui.add(Switch::new(&mut self.only_conflicts, t(k::tree::ONLY_CONFLICTS))).changed();
             if self.real {
                 let dir = ctx.session.instance.target_dir();
                 let open = ui.add(Button::new(t(k::tree::OPEN_GAME_DATA)).small().ghost());
@@ -241,10 +245,20 @@ impl Panel for DataPanel {
         }
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, self.rows.len(), |ui, range| {
+            list::copy_selection(ui, || {
+                self.rows
+                    .iter()
+                    .map(|row| match *row {
+                        Row::Dir(node) => self.tree.nodes[node as usize].rel.as_ref(),
+                        Row::File { item, .. } => self.tree.items[item as usize].rel.as_ref(),
+                    })
+                    .collect::<Vec<&str>>()
+                    .join("\n")
+            });
             for &row in &self.rows[range] {
                 match row {
                     Row::Dir(node) => self.dir_row(ui, ctx, node, &cols, &mut fold),
-                    Row::File { item, depth } => self.file_row(ui, ctx, (item, depth), &cols, &mut fold),
+                    Row::File { item, depth } => self.file_row(ui, ctx, (item, depth), &cols),
                 }
             }
         });

@@ -68,7 +68,7 @@ pub(crate) fn switches(ui: &mut Ui, stored: &mut Stored, host: &moon_lua::Host, 
     let granted: BTreeSet<String> = stored.granted.get(id).cloned().unwrap_or_default();
     for permission in asks {
         let mut on = granted.contains(permission);
-        if ui.add(egui_glass::Switch::new(&mut on, describe(permission))).changed() {
+        if ui.add(crate::ui::Switch::new(&mut on, describe(permission))).changed() {
             answer(stored, host, id, std::slice::from_ref(permission), on);
             changed = true;
         }

@@ -127,7 +127,7 @@ fn has_command(menu: Menu, items: &[ModMenuItem], visible: &impl Fn(Command) -> 
 }
 
 /// The All mods submenu or the list options button. Row menus also supply an anchor.
-pub(super) fn export_csv(session: &Session, out: &mut Vec<Action>) {
+fn export_csv(session: &Session, out: &mut Vec<Action>) {
     let file = format!("{}.csv", session.profile.name);
     let dialog = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name(file);
     if let Some(path) = dialog.save_file() {
@@ -169,8 +169,6 @@ pub(crate) fn all_mods(ui: &mut Ui, session: &Session, near: Option<ModId>, out:
                 NewSeparator => prompt(t(k::dialog::NEW_SEPARATOR), String::new(), Then::NewSeparator(None)),
                 CollapseAll => Action::Manage(Manage::SetAllCollapsed(true)),
                 ExpandAll => Action::Manage(Manage::SetAllCollapsed(false)),
-                EnableAll => Action::Manage(Manage::SetAllVisible(true)),
-                DisableAll => Action::Manage(Manage::SetAllVisible(false)),
                 Refresh => Action::Rescan,
                 CheckUpdates => Action::CheckUpdates(None),
                 Export => {

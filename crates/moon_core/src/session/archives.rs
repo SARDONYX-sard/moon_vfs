@@ -10,6 +10,8 @@ use crate::{ModId, Session};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Archive {
     pub name: String,
+    /// Physical path of the winning archive, including overwrite files.
+    pub path: std::path::PathBuf,
     /// The mod that provides it; `None`: the game's data directory or the overwrite.
     pub origin: Option<ModId>,
     /// The enabled plugin that loads it, if any.
@@ -41,7 +43,12 @@ impl Session {
         for entry in game.filter(|e| e.file_type().is_ok_and(|t| t.is_file())) {
             let Ok(name) = entry.file_name().into_string() else { continue };
             if is_archive(&name) {
-                found.push(Archive { plugin: loader(&name, &enabled).cloned(), name, origin: None });
+                found.push(Archive {
+                    plugin: loader(&name, &enabled).cloned(),
+                    name,
+                    origin: None,
+                    path: entry.path(),
+                });
             }
         }
         // Archives at the data folder's root only (a mod in a folder of its own has none).
@@ -52,7 +59,15 @@ impl Session {
             let origin = self.mod_of_layer(slot.winner);
             // A mod's copy hides the game's of the same name.
             found.retain(|a| !a.name.eq_ignore_ascii_case(&slot.rel));
-            found.push(Archive { name: slot.rel.to_string(), origin, plugin: loader(&slot.rel, &enabled).cloned() });
+            let dir = origin
+                .and_then(|id| self.mods().get(id))
+                .map_or_else(|| self.instance.overwrite_dir(), |entry| self.mod_dir(&entry.dir_name()));
+            found.push(Archive {
+                name: slot.rel.to_string(),
+                origin,
+                plugin: loader(&slot.rel, &enabled).cloned(),
+                path: dir.join(&*slot.rel),
+            });
         }
         found.sort_by_cached_key(|a| a.name.to_lowercase());
         found

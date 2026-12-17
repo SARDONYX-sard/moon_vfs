@@ -14,8 +14,9 @@ mod tree;
 use std::{path::PathBuf, sync::Arc};
 
 use crate::plugin_api::{Panel, PanelCtx};
+use crate::ui::Switch;
 use egui::{RichText, ScrollArea, Ui};
-use egui_glass::{Button, Palette, Switch, widgets::SortBy};
+use egui_glass::{Palette, widgets::SortBy};
 use moon_core::{ModId, Session};
 use moon_i18n::{k, t};
 use moon_overlay::LayerConflicts;
@@ -201,13 +202,8 @@ impl ModFilesPanel {
                 *flat = !tree;
                 self.dirty = true;
             }
-            if tree {
-                if ui.add(Button::new(t(k::tree::EXPAND_ALL)).small().ghost()).clicked() {
-                    *fold = Some(Fold::All(true));
-                }
-                if ui.add(Button::new(t(k::tree::COLLAPSE_ALL)).small().ghost()).clicked() {
-                    *fold = Some(Fold::All(false));
-                }
+            if tree && let Some(open) = crate::ui::icons::fold_buttons(ui) {
+                *fold = Some(Fold::All(open));
             }
         });
         // The clear button empties the text without a `changed` response: compare lengths.
@@ -281,6 +277,16 @@ impl Panel for ModFilesPanel {
         let tree = !flat && self.filter.trim().is_empty();
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, self.rows.len(), |ui, range| {
+            list::copy_selection(ui, || {
+                self.rows
+                    .iter()
+                    .map(|row| match *row {
+                        Row::Dir(node) => self.tree.dirs[node as usize].rel.as_ref(),
+                        Row::File { line, .. } => self.lines[line as usize].path.as_ref(),
+                    })
+                    .collect::<Vec<&str>>()
+                    .join("\n")
+            });
             for &row in &self.rows[range] {
                 match row {
                     Row::Dir(node) => self.dir_row(ui, ctx, target, node, &head, &mut fold),

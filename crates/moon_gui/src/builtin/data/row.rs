@@ -6,7 +6,7 @@ use egui::{Align2, Rangef, Rect, RichText, Sense, TextStyle, Ui, pos2, vec2};
 use egui_glass::Palette;
 use moon_i18n::{k, t, tf};
 
-use super::{DataPanel, Fold, GAME, INDENT, NAME, ORIGIN, ROW, elided, layer_name, menu_item, source_of, tree_menu};
+use super::{DataPanel, Fold, GAME, INDENT, NAME, ORIGIN, ROW, elided, layer_name, menu_item, source_of};
 
 impl DataPanel {
     pub(super) fn dir_row(
@@ -39,7 +39,9 @@ impl DataPanel {
         }
         let name = elided(ui, &n.name, font, p.text, right - x - 16.0);
         clip.galley(pos2(x + 16.0, rect.center().y - name.size().y / 2.0), name, p.text);
-        if response.clicked() {
+        if crate::ui::explorer_click(&response) {
+            ctx.requests.push(Request::OpenPath(source_of(ctx.session, n.sample, &n.rel)));
+        } else if response.clicked() {
             *fold = Some(Fold::Toggle(node));
         }
         response.context_menu(egui_glass::frost::menu_contents(|ui| {
@@ -54,7 +56,7 @@ impl DataPanel {
                 *fold = Some(Fold::Below(node, false));
             }
             ui.separator();
-            tree_menu(ui, fold);
+            self.export_menu(ui, ctx);
             ui.separator();
             // The folder as it is in the mod that wins one of its files.
             let path = source_of(ctx.session, n.sample, &n.rel);
@@ -80,7 +82,6 @@ impl DataPanel {
         ctx: &mut PanelCtx<'_>,
         (item, depth): (u32, u16),
         cols: &[Option<Rangef>],
-        fold: &mut Option<Fold>,
     ) {
         let p = &Palette::get(ui.ctx());
         let session = ctx.session;
@@ -133,24 +134,27 @@ impl DataPanel {
                 ctx.requests.push(Request::Reveal(source_of(session, GAME, &it.rel)));
             }
             // No "select the origin": a click does that.
-            if let Some(origin) = origin
-                && menu_item(ui, t(k::tree::HIDE))
-            {
-                ctx.requests.push(Request::HideFiles(origin, vec![it.rel.to_string()]));
+            if let Some(origin) = origin {
+                if menu_item(ui, t(k::mod_info::OPEN_ORIGIN_INFO)) {
+                    ctx.requests.push(Request::ModInfo(origin));
+                }
+                if menu_item(ui, t(k::tree::HIDE)) {
+                    ctx.requests.push(Request::HideFiles(origin, vec![it.rel.to_string()]));
+                }
             }
-            if self.filter.trim().is_empty() {
-                ui.separator();
-                tree_menu(ui, fold);
-            }
+            ui.separator();
+            self.export_menu(ui, ctx);
         }));
         // A click picks the mod the file comes from in the list, as MO2's data tab does.
-        if response.clicked()
-            && let Some(origin) = origin
-        {
-            ctx.requests.push(Request::Select(origin));
-        }
-        if response.double_clicked() {
-            ctx.requests.push(Request::OpenPath(path));
+        if crate::ui::explorer_click(&response) {
+            ctx.requests.push(Request::Reveal(path));
+        } else if response.clicked() {
+            if let Some(origin) = origin {
+                ctx.requests.push(Request::Select(origin));
+            }
+            if response.double_clicked() {
+                ctx.requests.push(Request::OpenPath(path));
+            }
         }
     }
 }

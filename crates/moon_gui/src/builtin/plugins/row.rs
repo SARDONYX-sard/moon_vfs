@@ -96,12 +96,14 @@ impl PluginsPanel {
             response
         };
 
-        if response.clicked() {
-            let ctrl = ui.input(|i| i.modifiers.command);
-            if !ctrl {
+        if crate::ui::explorer_click(&response) {
+            ctx.requests.push(Request::Reveal(plugin.path.clone()));
+        } else if response.clicked() {
+            let additive = ui.input(|i| i.modifiers.command);
+            if !additive {
                 self.selected.clear();
             }
-            if !self.selected.remove(&key) || !ctrl {
+            if !self.selected.remove(&key) || !additive {
                 self.selected.insert(key.clone());
             }
             if let Some(origin) = plugin.origin {
@@ -178,6 +180,7 @@ impl PluginsPanel {
                 egui_glass::frost::menu_contents(|ui| {
                     push(self, ui, t(k::common::TOP), Request::MovePlugins(names.clone(), 0));
                     push(self, ui, t(k::common::BOTTOM), Request::MovePlugins(names.clone(), usize::MAX));
+                    push(self, ui, t(k::mods::PRIORITY), Request::AskPluginPriority(names.clone()));
                 }),
             );
         }
@@ -187,6 +190,7 @@ impl PluginsPanel {
         {
             push(self, ui, t(k::plugins::OPEN_ORIGIN), Request::OpenPath(session.mod_dir(&entry.dir_name())));
             push(self, ui, t(k::plugins::SELECT_ORIGIN), Request::Select(origin));
+            push(self, ui, t(k::mod_info::OPEN_ORIGIN_INFO), Request::ModInfo(origin));
         } else {
             push(self, ui, t(k::plugins::OPEN_GAME_DATA), Request::OpenPath(session.instance.target_dir()));
         }

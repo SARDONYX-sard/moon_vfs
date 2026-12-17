@@ -11,6 +11,8 @@ the instance-change confirmation.
 
 Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 
+for proposed work and changes to MO2's interactions.
+
 ## Main window
 
 ### Menu bar
@@ -18,8 +20,10 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 - [x] File: manage instances (Change instance), install mod, exit
 - [x] File › Visit Nexus
 - [x] Tools: profiles, executables, settings
-- [~] Tools › Tool plugins (INI editor; no third-party loading yet)
-- [ ] View: menu bar, tool bar, status bar toggles; icon sizes; icons/text/both
+- [x] Tools › Tool plugins (built-in INI editor and third-party Lua tools)
+- [x] View › Toolbar toggle, saved across restarts
+- [ ] Status bar toggle deferred. The status bar stays visible.
+- [ ] View: menu bar toggle, toolbar icon sizes, icons/text/both
 - [x] View › Log
 - [x] Run: the executables
 - [x] Help: project page
@@ -30,12 +34,15 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 - [x] Install mod button, Nexus button, tools menu button (MO2 order)
 - [x] Profiles button
 - [x] Executables pinned to the tool bar (icon, click runs, right-click removes)
+- [x] Reorder and hide individual toolbar buttons
 
 ### Mod list pane (left)
 
 - [x] Profile combo
-- [x] List options button (menu: install, create mod / separator, backups, collapse/expand,
-      enable/disable visible, refresh, export CSV)
+- [x] Mod List Actions menu (install, create mod / separator, export CSV, copy another profile's order)
+- [x] Header buttons for backup, restore, expand all and collapse all
+- [x] Header checkbox to enable or disable visible mods
+- [x] Configurable mod double-click (information by default, open folder, toggle enabled, or no action)
 - [x] Open folder button: game, data, My Games, instance, mods, profile, downloads,
       overwrite, home folders
 - [x] Mod list backup: save, restore (choose backup), delete
@@ -43,9 +50,11 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 - [x] Overwrite row at the bottom (open, create mod, move content to a mod, clear)
 - [ ] Category filters panel (tree, And/Or, separators filter, clear, edit categories)
 - [ ] Group combo (none, by category, by Nexus id)
-- [x] Filter text box
-- [~] Columns: enabled, name, conflicts, files, priority, version done; flags, content,
-  category, Nexus id, source game, installation date, notes missing
+- [x] Filter by name, enabled state and version status
+- [x] Columns: enabled, name, conflicts, files, priority, version
+- [x] Optional sortable columns: latest version, Nexus ID and notes (right-click a header)
+- [x] Flags column with a clickable hidden files icon, sortable by hidden item count
+- [ ] Columns: content, category, source game, installation date
 - [ ] Separator colors on the scroll bar; conflict markers on the scroll bar
 
 ### Mod list context menu
@@ -57,16 +66,16 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 - [x] Install mod inside (a separator)
 - [x] Install mod below
 - [x] Rename (in every profile, as MO2), remove (mods and separators), select / reset color
-- [x] Enable / disable selected, enable / disable all (visible)
-- [ ] Enable / disable all matching mods (filter)
+- [x] Enable / disable selected mods
+- [x] With a filter, enable / disable all visible acts on matches even inside collapsed groups
 - [x] Send to: top, bottom, priority…, separator…
 - [x] Send to: first / last conflict
 - [x] Expand all, collapse all
 - [x] Collapse others
-- [~] Information… (mod info dialog: conflicts with open / reveal / go to winner, general meta)
+- [x] Information… opens the mod information dialog (see Mod information below)
 - [x] Reinstall mod
 - [x] Create backup (`<mod>_backup1`, placed after the mod)
-- [x] Restore hidden files
+- [x] Unhide all files and folders in selected mods from the top level of both default menus
 - [x] Move content to mod (overwrite)
 - [x] Clear overwrite
 - [ ] Change categories, primary category
@@ -74,8 +83,9 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 - [x] Export to CSV
 - [ ] Ignore missing data, mark as converted
 - [x] Visit on Nexus
-- [x] Check for updates (list options; newer versions in red, as MO2), and for the
-      selected mods (row menu, MO2's forced update check)
+- [x] Query Nexus information from the installation archive
+- [x] Check all mods for updates from the list header or check selected mods from the row menu.
+      Newer versions appear in red.
 
 ### Run area (right, top)
 
@@ -93,8 +103,9 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 - [x] Context menu: enable / disable selected and all, send to top / bottom, open origin
       in Explorer, select origin mod
 - [x] Lock or unlock plugin priorities per profile, including MO2 `lockedorder.txt` import and export
-- [ ] Context menu: priority…, open origin info
-- [ ] Columns: flags (has INI, has BSA, …), mod index, priority
+- [x] Context menu: send to a numeric priority, open the origin mod's information
+- [x] Columns: priority and load order index, including light plugins
+- [ ] Additional flags for associated INI and BSA files
 
 ### Archives tab
 
@@ -104,14 +115,17 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 ### Data tab
 
 - [x] Virtual file tree with the origin of each file, refresh, filter
-- [~] Show only conflicts, show files from archives, show hidden files (only conflicts)
-- [~] Context menu: open, open with VFS, execute, execute with VFS, add as executable,
-  preview, reveal in Explorer, open mod info, hide / un-hide, save tree to text file,
-  expand / collapse all
+- [x] Show only conflicts, include the game's own files in the real data view
+- [x] Context menu: open, reveal in Explorer, open the winning mod's information, hide a file
+- [x] Expand / collapse all from the header and individual subtrees from the context menu
+- [x] Export the tree to text with file origins, including collapsed folders and respecting filters
+- [ ] Show files from archives, show hidden files and un-hide them here (available in Mod Files)
+- [ ] Open with VFS, execute, execute with VFS, add as executable, preview
 
 ### Saves tab
 
-- [x] Save list (character, level, location, date, screenshot tooltip)
+- [x] Save list (character, level, location, local date and time, screenshot tooltip)
+- [x] Sortable plugin status for supported saves, checking regular and light plugins
 - [x] Missing plugins of a save (tooltip), "Fix enabled mods…" (a providing mod per plugin)
 - [x] Delete (recycle bin)
 
@@ -121,7 +135,7 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 - [x] Nexus downloads from `nxm://` links: progress, cancel, MO2's `.meta`; the link goes to
       the open window, or opens the instance of its game
 - [x] Show hidden checkbox
-- [ ] Query info (Nexus lookup by MD5)
+- [x] Query info (Nexus lookup by MD5)
 - [x] Context menu: install, visit on Nexus, open file, open meta file,
       reveal in Explorer, delete (one / installed / uninstalled), hide / un-hide (one /
       installed / uninstalled / all)
@@ -136,16 +150,18 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 
 ### Settings (MO2 tabs)
 
-- [~] General: confirmations, download notifications, center dialogs …
+- [x] General: language, window appearance, Vim navigation
+- [ ] General: confirmation preferences, download notifications, center dialogs
 - [x] Theme (look)
-- [ ] Mod list: separator colors on scroll bar, display mods installed outside,
-      remember filters, collapse on drag, icons on separators, profile-specific collapse
+- [x] Mod list: filters saved in view settings, collapsed separators remembered per profile
+- [~] External mods: imported MO2 foreign entries are shown, automatic discovery is missing
+- [ ] Mod list options: toggle filter persistence, collapse on drag, icons on separators
 - [x] Paths (instance settings): base, downloads, mods, profiles, overwrite, game
 - [ ] Paths: caches directory
 - [x] Nexus: API key (OS credential store, or MO2's), account, requests left,
       `nxm://` handler registration
-- [ ] Plugins: enable / configure tool plugins
-- [ ] Workarounds: force load libraries, lock GUI while running, archive invalidation …
+- [x] Plugins: enable, disable, configure and reload Lua plugins
+- [ ] Workarounds settings: force load libraries, lock GUI while running, archive invalidation
 - [ ] Diagnostics: log level, crash dumps
 
 ### Executables (editor)
@@ -153,20 +169,23 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 - [x] Add, remove, up, down
 - [x] Title, binary, start in, arguments, Steam App ID, create files in mod, hide
 - [ ] Reset to the game's defaults
-- [ ] Force load libraries
-- [ ] Minimize while running
+- [~] Game definitions support force loading libraries. The executable editor has no per-program controls
+- [ ] Minimize while running (optional, off by default)
 
 ### Profiles
 
 - [x] Create, copy, rename, remove, select
 - [x] Profile-specific save games, profile-specific game INI files
-- [x] Automatic archive invalidation
+- [~] Automatic archive invalidation: import and store the option, game-side application pending
 - [ ] Transfer saves
 
 ### Mod information
 
-- [~] Tabs: conflicts and general (meta) done; text files, INI files, images, optional
-  plugins, categories, Nexus info, file tree, previous / next mod missing
+- [x] Hidden files tab with path filter and per-item unhide, including disabled mods
+
+- [x] Conflicts (open, reveal, go to winner) and General (metadata)
+- [x] Previous / next mod in visible grid order
+- [ ] Tabs: text files, INI files, images, optional plugins, categories, Nexus info, file tree
 
 ### Instances
 
@@ -186,6 +205,8 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
 
 ## Beyond MO2 (asked for by users)
 
+- [x] Customize mod context menus with submenus, quick actions and drag-and-drop
+- [x] Drag near the top or bottom to scroll the mod list, plugin list or menu contents
 - [x] Columns of the mod list and the side lists: resize at any border, reorder by
       dragging, show / hide; remembered
 - [x] Window place and size remembered; version in the title bar
@@ -195,7 +216,9 @@ Legend: `[x]` done, `[~]` partial, `[ ]` missing.
       exports `locales/custom.json` to start one)
 - [x] Side tabs that do not apply to the game are hidden (Plugins without plugins)
 - [x] "Use as is" for an MO2 instance: its directories in place, profiles copied
-- [x] Data tree: expand / collapse from the context menu, reveal files and folders
+- [x] Alt+click to open folders or reveal files in Explorer across mod and file lists
+- [x] Ctrl+A selects filtered rows in Mods and Plugins. In Data, Mod Files, Archives,
+      Saves and Downloads, Ctrl+A then Ctrl+C copies the listed paths or names.
 - [x] Morrowind: plugins tab from `Morrowind.ini`, load order by file times (also for the
       older games that order plugins by them)
 - [x] Conflict jump: ▲ n/m ▼ beside the filter steps through the picked mod's conflicts

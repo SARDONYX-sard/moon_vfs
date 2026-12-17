@@ -146,6 +146,7 @@ pub(crate) struct Grid<'a> {
     pub overwrite_picked: bool,
     pub keyboard_blocked: bool,
     pub vim_navigation: bool,
+    pub double_click: crate::settings::ModDoubleClick,
 }
 
 impl Grid<'_> {
@@ -162,6 +163,7 @@ impl Grid<'_> {
             overwrite_picked,
             keyboard_blocked,
             vim_navigation,
+            double_click,
         } = self;
         let cols = column_layout(registry, view, ui.available_width() - links::GUTTER);
         cache.refresh(session, view, registry);
@@ -205,6 +207,7 @@ impl Grid<'_> {
         let body = area.show_rows(ui, ROW_H, cache.rows.len(), |ui, range| {
             for (slot, &index) in cache.rows[range.clone()].iter().enumerate() {
                 let row = row::Row {
+                    double_click,
                     session,
                     mod_actions,
                     registry,

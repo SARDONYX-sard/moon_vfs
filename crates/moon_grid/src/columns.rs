@@ -20,6 +20,10 @@ pub struct ColumnState {
 #[serde(transparent)]
 pub struct ColumnLayout(pub Vec<ColumnState>);
 
+fn hidden_by_default(id: &str) -> bool {
+    matches!(id, "latest_version" | "nexus_id" | "notes")
+}
+
 impl ColumnLayout {
     fn get(&self, id: &str) -> Option<&ColumnState> {
         self.0.iter().find(|c| c.id == id)
@@ -38,7 +42,7 @@ impl ColumnLayout {
         let at = match self.0.iter().position(|c| c.id == id) {
             Some(at) => at,
             None => {
-                self.0.push(ColumnState { id: id.to_owned(), width: None, hidden: id == "latest_version" });
+                self.0.push(ColumnState { id: id.to_owned(), width: None, hidden: hidden_by_default(id) });
                 self.0.len() - 1
             }
         };
@@ -76,7 +80,7 @@ impl ColumnLayout {
     }
 
     pub fn is_hidden(&self, id: &str) -> bool {
-        self.get(id).map_or(id == "latest_version", |c| c.hidden)
+        self.get(id).map_or_else(|| hidden_by_default(id), |c| c.hidden)
     }
 
     /// `ids`: every column, in default order.
@@ -129,16 +133,18 @@ mod tests {
     }
 
     #[test]
-    fn latest_version_is_opt_in_even_for_existing_layouts() {
-        let ids = ["name", "version", "latest_version"];
+    fn metadata_is_opt_in_even_for_existing_layouts() {
+        let ids = ["name", "version", "latest_version", "nexus_id", "notes"];
         let mut layout = ColumnLayout::default();
         assert_eq!(layout.order(&ids), [0, 1]);
         layout.set_width(&ids, "version", 100.0);
-        assert!(layout.is_hidden("latest_version"));
-        layout.set_hidden(&ids, "latest_version", false);
-        assert_eq!(layout.order(&ids), [0, 1, 2]);
-        layout.set_hidden(&ids, "latest_version", true);
-        assert_eq!(layout.order(&ids), [0, 1]);
+        for (i, id) in ids.iter().enumerate().skip(2) {
+            assert!(layout.is_hidden(id));
+            layout.set_hidden(&ids, id, false);
+            assert_eq!(layout.order(&ids), [0, 1, i]);
+            layout.set_hidden(&ids, id, true);
+            assert_eq!(layout.order(&ids), [0, 1]);
+        }
     }
 
     #[test]

@@ -225,6 +225,10 @@ impl Panel for PluginsPanel {
         let can_drag = sort == SortBy::new(row::PRIORITY, false);
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
+            if list::select_all(ui) {
+                let plugins = ctx.session.plugins().plugins();
+                self.selected = shown.iter().map(|&i| plugins[i].name.to_lowercase()).collect();
+            }
             let allow_hover = ui.ctx().dragged_id().is_none()
                 && !egui::DragAndDrop::has_any_payload(ui.ctx())
                 && ui.ctx().pointer_hover_pos().is_some_and(|pos| {

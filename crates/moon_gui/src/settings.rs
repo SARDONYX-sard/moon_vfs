@@ -11,6 +11,15 @@ use serde::{Deserialize, Serialize};
 /// Key of the settings in the store's settings namespace.
 const KEY: &str = "gui";
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum ModDoubleClick {
+    #[default]
+    Information,
+    OpenFolder,
+    ToggleEnabled,
+    Nothing,
+}
+
 /// Which VFS backend launches games.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum BackendChoice {
@@ -61,6 +70,8 @@ pub(crate) struct GuiSettings {
     pub background_enabled: bool,
     pub background_opacity: f32,
     pub view: ViewState,
+    pub show_toolbar: bool,
+    pub mod_double_click: ModDoubleClick,
     pub toolbar_order: Vec<String>,
     pub toolbar_hidden: Vec<String>,
     /// Columns and sort of the side panel lists, by list id.
@@ -99,6 +110,8 @@ impl Default for GuiSettings {
             ui_scale: UI_SCALES[1].1,
             language: "system".into(),
             view: ViewState::new(),
+            show_toolbar: true,
+            mod_double_click: ModDoubleClick::default(),
             toolbar_order: Vec::new(),
             toolbar_hidden: Vec::new(),
             lists: moon_grid::ListViews::new(),
@@ -129,5 +142,24 @@ impl GuiSettings {
     /// When the store cannot be written.
     pub(crate) fn save(&self, home: &AppHome) -> Result<(), String> {
         home.store().put(ns::SETTINGS, KEY, self).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toolbar_preference_survives_retiring_the_status_bar_toggle() {
+        let mut settings: GuiSettings = serde_json::from_str(r#"{"show_status_bar":false}"#).unwrap();
+        assert!(settings.show_toolbar);
+        assert_eq!(settings.mod_double_click, ModDoubleClick::Information);
+        settings.mod_double_click = ModDoubleClick::OpenFolder;
+        settings.show_toolbar = false;
+        let saved = serde_json::to_string(&settings).unwrap();
+        assert!(!saved.contains("show_status_bar"));
+        let loaded: GuiSettings = serde_json::from_str(&saved).unwrap();
+        assert!(!loaded.show_toolbar);
+        assert_eq!(loaded.mod_double_click, ModDoubleClick::OpenFolder);
     }
 }

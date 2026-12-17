@@ -9,8 +9,9 @@ mod transfers;
 
 use std::path::{Path, PathBuf};
 
+use crate::ui::Switch;
 use egui::{RichText, ScrollArea, Sense, Ui, vec2};
-use egui_glass::{Button, Palette, Switch, widgets::SortBy};
+use egui_glass::{Button, Palette, widgets::SortBy};
 use moon_core::install::download_meta::{self, DownloadInfo};
 use moon_i18n::{k, t, tf};
 
@@ -167,6 +168,9 @@ impl Panel for DownloadsPanel {
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut reread = false;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
+            list::copy_selection(ui, || {
+                shown.iter().map(|d| d.path.display().to_string()).collect::<Vec<_>>().join("\n")
+            });
             for d in &shown[range] {
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
                 if response.hovered() {
@@ -186,7 +190,9 @@ impl Panel for DownloadsPanel {
                         ctx.requests.push(Request::Install(d.path.clone()));
                     }
                 }
-                if response.double_clicked() {
+                if crate::ui::explorer_click(&response) {
+                    ctx.requests.push(Request::Reveal(d.path.clone()));
+                } else if response.double_clicked() {
                     ctx.requests.push(Request::Install(d.path.clone()));
                 }
                 let response = cells.tooltip(response, false, |_| {});

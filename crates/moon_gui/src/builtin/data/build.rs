@@ -154,6 +154,20 @@ mod tests {
     }
 
     #[test]
+    fn export_includes_collapsed_files_and_respects_filters() {
+        let tmp = tempfile::tempdir().unwrap();
+        let session = session(tmp.path());
+        let data = session.instance.target_dir();
+        std::fs::create_dir_all(data.join("textures/sub")).unwrap();
+        std::fs::write(data.join("textures/sub/file.dds"), "test").unwrap();
+        let game = moon_overlay::scan_dir(&data).unwrap();
+        let tree = Tree::build(&session, &FxHashSet::default(), Some(&game));
+        assert_eq!(tree.text(&session, "", true), "a.txt\tm\n");
+        assert_eq!(tree.text(&session, "dds", true), "");
+        assert!(tree.text(&session, "dds", false).starts_with("textures/\n  sub/\n    file.dds\t"));
+    }
+
+    #[test]
     fn the_real_view_adds_game_files_and_counts_the_replaced_ones() {
         let tmp = tempfile::tempdir().unwrap();
         let session = session(tmp.path());

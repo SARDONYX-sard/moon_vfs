@@ -50,6 +50,9 @@ impl App {
             .show_separator_line(false)
             .frame(egui::Frame::NONE.inner_margin(Margin::symmetric(8, 2)))
             .show(ui, |ui| self.menu_bar(ui));
+        if !self.settings.show_toolbar {
+            return;
+        }
         egui::Panel::top("toolbar")
             .exact_size(46.0)
             .show_separator_line(false)

@@ -37,45 +37,48 @@ const HIDDEN: usize = 3;
 
 pub(super) fn conflicts_tab(ui: &mut Ui, session: &Session, info: &mut ModInfo, p: &Palette) -> Vec<Clicked> {
     let mut clicked = Vec::new();
-    if session.layer_of(info.id).is_none() {
+    let hidden_only = info.tab == 1;
+    if !hidden_only && session.layer_of(info.id).is_none() {
         ui.label(RichText::new(t(k::mod_info::NOT_ACTIVE_ENABLE_THE_MOD_TO_SEE_ITS_CONFLICTS)).color(p.text3));
     }
     widgets::search_field(ui, &mut info.filter, t(k::mod_info::FILTER_PATHS), ui.available_width());
     ui.add_space(4.0);
     let needle = info.filter.trim().to_lowercase();
     let keep = |path: &str| needle.is_empty() || path.to_lowercase().contains(&needle);
-    let c = &info.conflicts;
     // Built per frame from the filtered lists; the joined names only for unfolded sections.
     let mut lines = Vec::new();
-    let winning: Vec<_> = c.winning.iter().filter(|(path, _)| keep(path)).collect();
-    lines.push(Line::Header { section: 0, count: winning.len() });
-    if info.open[0] {
-        lines.extend(winning.iter().map(|(path, losers)| {
-            let names: Vec<&str> = losers.iter().map(|l| name_of(session, *l)).collect();
-            Line::Path { section: 0, path, others: names.join(", "), other: None }
-        }));
-    }
-    let losing: Vec<_> = c.losing.iter().filter(|(path, _)| keep(path)).collect();
-    lines.push(Line::Header { section: 1, count: losing.len() });
-    if info.open[1] {
-        lines.extend(losing.iter().map(|(path, winner)| Line::Path {
-            section: 1,
-            path,
-            others: name_of(session, *winner).to_owned(),
-            other: Some(*winner),
-        }));
-    }
-    let unique: Vec<_> = c.unique.iter().filter(|path| keep(path)).collect();
-    lines.push(Line::Header { section: 2, count: unique.len() });
-    if info.open[2] {
-        lines.extend(unique.iter().map(|path| Line::Path { section: 2, path, others: String::new(), other: None }));
+    if !hidden_only {
+        let c = &info.conflicts;
+        let winning: Vec<_> = c.winning.iter().filter(|(path, _)| keep(path)).collect();
+        lines.push(Line::Header { section: 0, count: winning.len() });
+        if info.open[0] {
+            lines.extend(winning.iter().map(|(path, losers)| {
+                let names: Vec<&str> = losers.iter().map(|l| name_of(session, *l)).collect();
+                Line::Path { section: 0, path, others: names.join(", "), other: None }
+            }));
+        }
+        let losing: Vec<_> = c.losing.iter().filter(|(path, _)| keep(path)).collect();
+        lines.push(Line::Header { section: 1, count: losing.len() });
+        if info.open[1] {
+            lines.extend(losing.iter().map(|(path, winner)| Line::Path {
+                section: 1,
+                path,
+                others: name_of(session, *winner).to_owned(),
+                other: Some(*winner),
+            }));
+        }
+        let unique: Vec<_> = c.unique.iter().filter(|path| keep(path)).collect();
+        lines.push(Line::Header { section: 2, count: unique.len() });
+        if info.open[2] {
+            lines.extend(unique.iter().map(|path| Line::Path { section: 2, path, others: String::new(), other: None }));
+        }
     }
     // Hidden files are read from the scan, so they show for an inactive mod too.
     let hidden: Vec<&str> = session
         .files(info.id)
         .map(|f| f.hidden().iter().map(|h| &**h).filter(|h| keep(h)).collect())
         .unwrap_or_default();
-    if !hidden.is_empty() {
+    if hidden_only || !hidden.is_empty() {
         lines.push(Line::Header { section: HIDDEN, count: hidden.len() });
         if info.open[HIDDEN] {
             lines.extend(hidden.iter().map(|path| Line::Path {
@@ -91,7 +94,7 @@ pub(super) fn conflicts_tab(ui: &mut Ui, session: &Session, info: &mut ModInfo, 
     ui.spacing_mut().item_spacing.y = 0.0;
     // Leaves room for the previous / next row below.
     let height = (ui.available_height() - 48.0).max(120.0);
-    ScrollArea::vertical().id_salt("mod_info_conflicts").auto_shrink(false).max_height(height).show_rows(
+    ScrollArea::vertical().id_salt(("mod_info_conflicts", info.tab)).auto_shrink(false).max_height(height).show_rows(
         ui,
         ROW,
         lines.len(),
@@ -132,7 +135,9 @@ pub(super) fn conflicts_tab(ui: &mut Ui, session: &Session, info: &mut ModInfo, 
                         let theirs = other.map(|o| (o, moon_overlay::path::join(&dir_of(session, o), path)));
                         let target = Target { id: info.id, rel: path, hidden: *section == HIDDEN };
                         path_menu(&response, &mine, theirs.as_ref(), &target, session, &mut clicked);
-                        if response.double_clicked() {
+                        if crate::ui::explorer_click(&response) {
+                            clicked.push(Clicked::Manage(Manage::Reveal(mine)));
+                        } else if response.double_clicked() {
                             clicked.push(Clicked::Manage(Manage::OpenPath(mine)));
                         }
                     }
