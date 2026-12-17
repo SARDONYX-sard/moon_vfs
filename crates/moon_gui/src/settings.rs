@@ -82,6 +82,7 @@ pub(crate) struct GuiSettings {
     pub background_opacity: f32,
     pub view: ViewState,
     pub show_toolbar: bool,
+    pub show_menu_bar: bool,
     pub mod_double_click: ModDoubleClick,
     pub log_level: LogLevel,
     pub toolbar_order: Vec<String>,
@@ -125,6 +126,7 @@ impl Default for GuiSettings {
             language: "system".into(),
             view: ViewState::new(),
             show_toolbar: true,
+            show_menu_bar: true,
             mod_double_click: ModDoubleClick::default(),
             log_level: LogLevel::default(),
             toolbar_order: Vec::new(),
@@ -192,15 +194,18 @@ mod tests {
     fn toolbar_preference_survives_retiring_the_status_bar_toggle() {
         let mut settings: GuiSettings = serde_json::from_str(r#"{"show_status_bar":false}"#).unwrap();
         assert!(settings.show_toolbar);
+        assert!(settings.show_menu_bar);
         assert_eq!(settings.mod_double_click, ModDoubleClick::Information);
         assert_eq!(settings.log_level, LogLevel::Info);
         settings.log_level = LogLevel::Warning;
         settings.mod_double_click = ModDoubleClick::OpenFolder;
         settings.show_toolbar = false;
+        settings.show_menu_bar = false;
         let saved = serde_json::to_string(&settings).unwrap();
         assert!(!saved.contains("show_status_bar"));
         let loaded: GuiSettings = serde_json::from_str(&saved).unwrap();
         assert!(!loaded.show_toolbar);
+        assert!(!loaded.show_menu_bar);
         assert_eq!(loaded.mod_double_click, ModDoubleClick::OpenFolder);
         assert_eq!(loaded.log_level, LogLevel::Warning);
     }

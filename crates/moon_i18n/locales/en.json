@@ -30,6 +30,8 @@
       "curseforge": "Download mods from CurseForge…"
     },
     "view": {
+      "menu_bar": "Menu bar",
+      "restore_menu": "Restore the menu bar with Alt or the menu button in the status bar.",
       "absolute": "Absolute priorities",
       "toolbar": "Toolbar",
       "refresh": "Refresh",

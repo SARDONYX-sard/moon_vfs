@@ -1,7 +1,7 @@
 //! The menu bar, laid out like MO2's (File, View, Tools, Run, Help), so MO2 users find every
 //! command where they expect it. Entries push an [`Action`] or open a window.
 
-use egui::{Key, Ui};
+use egui::Ui;
 use egui_glass::MenuItem;
 use moon_grid::GridMode;
 use moon_i18n::{k, t};
@@ -16,10 +16,6 @@ use crate::{
 
 impl App {
     pub(super) fn menu_bar(&mut self, ui: &mut Ui) {
-        // MO2's F5: refresh, from anywhere but a text field.
-        if self.session.is_some() && !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(Key::F5)) {
-            self.actions.push(Action::Rescan);
-        }
         egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button(t(k::menu::file::TITLE), |ui| egui_glass::frost::menu(ui, |ui| self.file_menu(ui)));
             ui.menu_button(t(k::menu::view::TITLE), |ui| egui_glass::frost::menu(ui, |ui| self.view_menu(ui)));
@@ -122,6 +118,12 @@ impl App {
             ui.close();
         }
         ui.separator();
+        let menu = egui_glass::widgets::checkbox(ui, &mut self.settings.show_menu_bar, t(k::menu::view::MENU_BAR))
+            .on_hover_text(t(k::menu::view::RESTORE_MENU));
+        if menu.changed() {
+            self.actions.push(Action::SaveSettings);
+            ui.close();
+        }
         let toolbar = egui_glass::widgets::checkbox(ui, &mut self.settings.show_toolbar, t(k::menu::view::TOOLBAR));
         if toolbar.changed() {
             self.actions.push(Action::SaveSettings);

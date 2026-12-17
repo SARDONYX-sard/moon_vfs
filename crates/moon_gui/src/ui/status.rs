@@ -33,6 +33,15 @@ impl App {
                     egui::vec2(ui.available_width(), 26.0),
                     Layout::left_to_right(Align::Center),
                     |ui| {
+                        if !self.settings.show_menu_bar
+                            && ui
+                                .add(super::icons::small(super::icons::Icon::Menu))
+                                .on_hover_text(t(k::menu::view::RESTORE_MENU))
+                                .clicked()
+                        {
+                            self.settings.show_menu_bar = true;
+                            self.actions.push(Action::SaveSettings);
+                        }
                         self.log_controls(ui);
                         if let Some(progress) = self.jobs.import_progress() {
                             show_import_progress(ui, &progress);

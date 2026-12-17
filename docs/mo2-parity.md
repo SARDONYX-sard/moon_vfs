@@ -23,7 +23,8 @@ for proposed work and changes to MO2's interactions.
 - [x] Tools › Tool plugins (built-in INI editor and third-party Lua tools)
 - [x] View › Toolbar toggle, saved across restarts
 - [ ] Status bar toggle deferred. The status bar stays visible.
-- [ ] View: menu bar toggle, toolbar icon sizes, icons/text/both
+- [x] View › Menu bar toggle, saved across restarts. Tap Alt or use the status bar menu button to restore it.
+- [ ] View: toolbar icon sizes, icons/text/both
 - [x] Log button and level selector on the status bar
 - [x] Run: the executables
 - [x] Help: project page

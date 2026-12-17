@@ -29,6 +29,8 @@
       "curseforge": "CurseForge から Mod をダウンロード…"
     },
     "view": {
+      "menu_bar": "メニューバー",
+      "restore_menu": "Alt キー単独、またはステータスバーのメニューボタンで再表示できます。",
       "absolute": "絶対優先度",
       "toolbar": "ツールバー",
       "refresh": "表示内容を更新",

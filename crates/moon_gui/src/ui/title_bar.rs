@@ -3,7 +3,46 @@
 use egui::{Align, Layout, Margin, RichText};
 use egui_glass::{Palette, WindowControls, chrome};
 
-use crate::app::App;
+use crate::app::{Action, App};
+
+/// Wait for release so Alt+click (Explorer), Alt+Tab and other chords leave the menu alone.
+#[derive(Clone, Copy, Default)]
+struct AltTap {
+    held: bool,
+    chord: bool,
+}
+
+impl AltTap {
+    fn update(&mut self, alt: bool, other_input: bool) -> bool {
+        let tapped = self.held && !alt && !self.chord && !other_input;
+        self.chord = alt && (self.chord || other_input);
+        self.held = alt;
+        tapped
+    }
+}
+
+fn alt_tapped(ui: &egui::Ui) -> bool {
+    let (alt, other) = ui.input(|i| {
+        let m = i.modifiers;
+        let other = !i.focused
+            || m.shift
+            || m.ctrl
+            || m.mac_cmd
+            || i.pointer.any_down()
+            || !i.keys_down.is_empty()
+            || i.raw.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::PointerButton { .. }
+                        | egui::Event::Key { .. }
+                        | egui::Event::MouseWheel { .. }
+                        | egui::Event::Text(_)
+                )
+            });
+        (m.alt, other)
+    });
+    ui.data_mut(|d| d.get_temp_mut_or_default::<AltTap>(egui::Id::unique("menu_alt")).update(alt, other))
+}
 
 impl App {
     pub(super) fn title_bar(&mut self, ui: &mut egui::Ui) {
@@ -46,10 +85,20 @@ impl App {
             None
         };
         chrome::set_client_area(&self.ctx, title_bottom);
-        egui::Panel::top("menu_bar")
-            .show_separator_line(false)
-            .frame(egui::Frame::NONE.inner_margin(Margin::symmetric(8, 2)))
-            .show(ui, |ui| self.menu_bar(ui));
+        if self.session.is_some() && !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(egui::Key::F5))
+        {
+            self.actions.push(Action::Rescan);
+        }
+        if alt_tapped(ui) && !self.settings.show_menu_bar {
+            self.settings.show_menu_bar = true;
+            self.actions.push(Action::SaveSettings);
+        }
+        if self.settings.show_menu_bar {
+            egui::Panel::top("menu_bar")
+                .show_separator_line(false)
+                .frame(egui::Frame::NONE.inner_margin(Margin::symmetric(8, 2)))
+                .show(ui, |ui| self.menu_bar(ui));
+        }
         if !self.settings.show_toolbar {
             return;
         }
@@ -61,5 +110,22 @@ impl App {
                 chrome::drag_region(ui, ui.max_rect());
                 ui.horizontal_centered(|ui| self.toolbar(ui));
             });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restore_on_alt_release_but_ignore_chords() {
+        let mut key = AltTap::default();
+        assert!(!key.update(true, false));
+        assert!(!key.update(true, true));
+        assert!(!key.update(true, false));
+        assert!(!key.update(false, false));
+        assert!(!key.update(true, false));
+        assert!(key.update(false, false));
+        assert!(!key.update(false, false));
     }
 }
