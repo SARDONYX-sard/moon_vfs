@@ -158,7 +158,10 @@ impl App {
             }
             Action::EditExecutables(selected) => {
                 if let Some(session) = &self.session {
-                    self.executables = Some(crate::ui::executables::ExecutablesWindow::new(session, selected));
+                    match crate::ui::executables::ExecutablesWindow::new(session, selected) {
+                        Ok(window) => self.executables = Some(window),
+                        Err(e) => self.error(e.to_string()),
+                    }
                 }
             }
             Action::OpenSettings(tab) => self.open_settings(tab),
@@ -670,7 +673,13 @@ impl App {
             file_times: session.file_time_order(),
             tuning: (exe.cpu_affinity, exe.priority.map(priority)),
             lua: self.lua_call(),
-            force_load: session.force_load(),
+            force_load: match session.force_load_for(&exe.title) {
+                Ok(rules) => rules,
+                Err(e) => {
+                    self.error(e.to_string());
+                    return;
+                }
+            },
             game_dir: session.instance.config.game_dir.clone(),
             root,
             flagrum: session.flagrum_run(),

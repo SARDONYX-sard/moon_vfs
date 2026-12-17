@@ -4,18 +4,21 @@
 //! The window edits a copy; Save hands it to the app, which stores it.
 
 mod editor;
+mod libraries;
 mod register;
 pub(crate) use register::can_register;
 
 use egui_glass::Button;
-use moon_core::{InstanceConfig, instance::Executable};
+use moon_core::{InstanceConfig, instance::ProgramLibraries};
 use moon_i18n::{k, t};
 
 use crate::app::{Action, App};
 
 #[derive(Debug)]
 pub(crate) struct ExecutablesWindow {
-    exes: Vec<Executable>,
+    programs: Vec<editor::Program>,
+    /// The profile the forced libraries belong to: the active one when the window opened.
+    profile: String,
     selected: usize,
     /// Mod names for "create files in mod", read when the window opens.
     mods: Vec<String>,
@@ -23,9 +26,20 @@ pub(crate) struct ExecutablesWindow {
 
 impl ExecutablesWindow {
     /// `selected`: the program to show first (the one picked in the run list).
-    pub(crate) fn new(session: &moon_core::Session, selected: usize) -> Self {
-        Self {
-            exes: session.instance.config.executables.clone(),
+    ///
+    /// # Errors
+    /// When the profile's settings cannot be read: saving the window would then erase them.
+    pub(crate) fn new(session: &moon_core::Session, selected: usize) -> moon_core::Result<Self> {
+        let instance = &session.instance;
+        let forced = instance.profile_settings(&session.profile.name)?.forced_libraries;
+        let programs = instance.config.executables.iter().map(|exe| editor::Program {
+            exe: exe.clone(),
+            stored_title: Some(exe.title.clone()),
+            libraries: forced.get(&exe.title).cloned().unwrap_or_default().merged(&instance.game.force_load),
+        });
+        Ok(Self {
+            programs: programs.collect(),
+            profile: session.profile.name.clone(),
             selected,
             mods: session
                 .mods()
@@ -34,7 +48,7 @@ impl ExecutablesWindow {
                 .filter(|e| e.kind == moon_core::ModKind::Regular)
                 .map(|e| e.name.to_string())
                 .collect(),
-        }
+        })
     }
 }
 
@@ -57,13 +71,14 @@ impl App {
                 expand: &expand,
                 game_dir: &instance.config.game_dir,
                 mods: &state.mods,
+                defaults: &instance.game.force_load,
             };
             // The editor's divider fills its height: bounded, it leaves room for the buttons.
             let height = (ui.available_height() - 40.0).max(120.0);
             let size = egui::vec2(ui.available_width(), height);
             ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_min_height(height);
-                editor::ui(ui, &mut state.exes, &mut state.selected, &mut env);
+                editor::ui(ui, &mut state.programs, &mut state.selected, &mut env);
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -73,8 +88,24 @@ impl App {
         });
         if save {
             let mut config: InstanceConfig = instance.config.clone();
-            config.executables = std::mem::take(&mut state.exes);
-            self.actions.push(Action::SaveInstance(Box::new(config)));
+            config.executables = state.programs.iter().map(|p| p.exe.clone()).collect();
+            let libraries: Vec<_> = state
+                .programs
+                .iter()
+                .map(|p| ProgramLibraries {
+                    stored_title: p.stored_title.clone(),
+                    title: p.exe.title.clone(),
+                    libraries: p.libraries.clone(),
+                })
+                .collect();
+            match instance.save_forced_libraries(&state.profile, &libraries) {
+                Ok(()) => self.actions.push(Action::SaveInstance(Box::new(config))),
+                Err(e) => {
+                    // The edits stay open for another try.
+                    self.error(e.to_string());
+                    self.executables = Some(state);
+                }
+            }
             return;
         }
         if open && !cancel {

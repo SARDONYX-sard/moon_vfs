@@ -26,6 +26,8 @@ pub struct ProfileSettings {
     /// The profile whose mod order this one follows while `sync_order` is on. Kept when the
     /// switch goes off, so switching it back on needs no new choice.
     pub order_from: Option<String>,
+    /// Libraries loaded into each program once hooked, by the program's title.
+    pub forced_libraries: std::collections::BTreeMap<String, super::ForcedLibraries>,
 }
 
 impl ProfileSettings {

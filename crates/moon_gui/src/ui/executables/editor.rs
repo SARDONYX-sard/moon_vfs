@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use crate::ui::Switch;
 use egui::{ComboBox, RichText, ScrollArea, Ui};
 use egui_glass::{Button, Palette, widgets};
+use moon_core::game::ForceLoad;
 use moon_core::instance::{
-    Executable,
+    Executable, ForcedLibraries,
     config::{GAME_DIR, ToolbarSide},
 };
 use moon_i18n::{k, t, tf};
@@ -16,6 +17,23 @@ use crate::ui::{
     exe_icons::{self, ExeIcons},
     icons::{self, Icon},
 };
+
+/// A program being edited.
+#[derive(Debug, Default)]
+pub(super) struct Program {
+    pub(super) exe: Executable,
+    /// The title it is stored under; `None` for one added in this window.
+    pub(super) stored_title: Option<String>,
+    /// The libraries forced into it in the active profile, the game's own included.
+    pub(super) libraries: ForcedLibraries,
+}
+
+impl Program {
+    /// A program not stored yet: it starts with the game's libraries.
+    pub(super) fn new(exe: Executable, defaults: &[ForceLoad]) -> Self {
+        Self { exe, stored_title: None, libraries: ForcedLibraries::default().merged(defaults) }
+    }
+}
 
 /// What the tab needs from the open instance.
 pub(super) struct Env<'a> {
@@ -26,11 +44,13 @@ pub(super) struct Env<'a> {
     pub(super) game_dir: &'a Path,
     /// Mod names, for "create files in mod".
     pub(super) mods: &'a [String],
+    /// The libraries the game definition loads, into every program.
+    pub(super) defaults: &'a [ForceLoad],
 }
 
 struct ProgramDrag(usize);
 
-fn move_program(exes: &mut [Executable], from: usize, gap: usize) -> usize {
+fn move_program(exes: &mut [Program], from: usize, gap: usize) -> usize {
     // The insertion gap is measured before removing the source row.
     if gap > from {
         exes[from..gap].rotate_left(1);
@@ -41,7 +61,7 @@ fn move_program(exes: &mut [Executable], from: usize, gap: usize) -> usize {
     }
 }
 
-pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Executable>, selected: &mut usize, env: &mut Env<'_>) {
+pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Program>, selected: &mut usize, env: &mut Env<'_>) {
     let p = Palette::get(ui.ctx());
     ui.horizontal_top(|ui| {
         // --- list --------------------------------------------------------------------------
@@ -49,7 +69,7 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Executable>, selected: &mut usize, 
             ui.set_width(200.0);
             ScrollArea::vertical().id_salt("exe_list").max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
                 let mut rows = Vec::with_capacity(exes.len());
-                for (i, exe) in exes.iter().enumerate() {
+                for (i, Program { exe, .. }) in exes.iter().enumerate() {
                     let icon = env.icons.get(env.ctx, &(env.expand)(&exe.binary));
                     let image = exe_icons::image(icon.as_ref(), 16.0).unwrap_or_else(|| Icon::Program.image());
                     let title = if exe.hidden { RichText::new(&exe.title).color(p.text3) } else { (&exe.title).into() };
@@ -88,7 +108,8 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Executable>, selected: &mut usize, 
                     && let Some(file) = rfd::FileDialog::new().set_directory(env.game_dir).pick_file()
                 {
                     let title = file.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-                    exes.push(Executable { title, binary: template(&file, env.game_dir), ..Executable::default() });
+                    let binary = template(&file, env.game_dir);
+                    exes.push(Program::new(Executable { title, binary, ..Executable::default() }, env.defaults));
                     *selected = exes.len() - 1;
                 }
                 let has = *selected < exes.len();
@@ -110,10 +131,11 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Executable>, selected: &mut usize, 
 
         // --- details -----------------------------------------------------------------------
         ui.vertical(|ui| {
-            let Some(exe) = exes.get_mut(*selected) else {
+            let Some(program) = exes.get_mut(*selected) else {
                 ui.label(RichText::new(t(k::executables::NO_PROGRAM_ADD_ONE_WITH_ADD)).color(p.text3));
                 return;
             };
+            let exe = &mut program.exe;
             // Field widths are minimums, not desired widths: a grid's middle column keeps the
             // width of its first (narrow) sizing pass, and a desired width never grows it.
             egui::Grid::new("exe_fields").num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
@@ -182,6 +204,7 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Executable>, selected: &mut usize, 
             });
             ui.add(Switch::new(&mut exe.minimize_while_running, t(k::executables::MINIMIZE_WHILE_RUNNING)));
             ui.add(Switch::new(&mut exe.hidden, t(k::executables::HIDE_FROM_THE_RUN_LIST)));
+            super::libraries::ui(ui, program, env);
         });
     });
 }
@@ -262,11 +285,15 @@ fn cpu_options(ui: &mut Ui, exe: &mut Executable) {
 mod tests {
     use super::*;
 
+    fn program(title: &str) -> Program {
+        Program { exe: Executable { title: title.into(), ..Default::default() }, ..Default::default() }
+    }
+
     #[test]
     fn dragging_near_the_bottom_reaches_rows_beyond_the_viewport() {
         use egui::{Event, RawInput, pos2};
         let ctx = egui::Context::default();
-        let mut programs: Vec<_> = (0..30).map(|i| Executable { title: i.to_string(), ..Default::default() }).collect();
+        let mut programs: Vec<_> = (0..30).map(|i| program(&i.to_string())).collect();
         let mut selected = 1;
         let mut env = Env {
             ctx: &ctx,
@@ -274,6 +301,7 @@ mod tests {
             expand: &|_| PathBuf::new(),
             game_dir: Path::new(""),
             mods: &[],
+            defaults: &[],
         };
         let mut frame = |events| {
             ctx.run_ui(RawInput { events, ..Default::default() }, |root| {
@@ -296,18 +324,18 @@ mod tests {
         }
         frame(vec![button(end, false)]);
         assert!(selected > 10, "dropped at {selected}");
-        assert_eq!(programs[selected].title, "0");
+        assert_eq!(programs[selected].exe.title, "0");
     }
 
     #[test]
     fn moving_a_program_tracks_its_new_index_and_preserves_other_rows() {
-        let mut programs = ["a", "b", "c", "d"].map(|title| Executable { title: title.into(), ..Default::default() });
+        let mut programs = ["a", "b", "c", "d"].map(program);
         assert_eq!(move_program(&mut programs, 1, 4), 3);
-        assert_eq!(programs.each_ref().map(|e| e.title.as_str()), ["a", "c", "d", "b"]);
+        assert_eq!(programs.each_ref().map(|e| e.exe.title.as_str()), ["a", "c", "d", "b"]);
         assert_eq!(move_program(&mut programs, 3, 0), 0);
         assert_eq!(move_program(&mut programs, 1, 2), 1);
         assert_eq!(move_program(&mut programs, 1, 1), 1);
-        assert_eq!(programs.each_ref().map(|e| e.title.as_str()), ["b", "a", "c", "d"]);
+        assert_eq!(programs.each_ref().map(|e| e.exe.title.as_str()), ["b", "a", "c", "d"]);
     }
 
     #[test]
@@ -315,5 +343,41 @@ mod tests {
         let game = Path::new("/games/skyrim");
         assert_eq!(template(Path::new("/games/skyrim/skse64_loader.exe"), game), "%GAME_DIR%/skse64_loader.exe");
         assert_eq!(template(Path::new("/tools/xedit.exe"), game), Path::new("/tools/xedit.exe").display().to_string());
+    }
+
+    #[test]
+    fn library_rows_fit_the_window_and_stay_bounded() {
+        use moon_core::instance::LibraryRule;
+        let ctx = egui::Context::default();
+        let defaults = [ForceLoad { process: "Game.exe".into(), libraries: vec!["long/".repeat(60) + "a.dll"] }];
+        let height = |custom: usize| {
+            let mut one = Program::new(Executable { title: "Game".into(), ..Default::default() }, &defaults);
+            for i in 0..custom {
+                let library = format!("{i}.dll");
+                one.libraries.rules.push(LibraryRule { process: "Game.exe".into(), library, enabled: true });
+            }
+            let mut programs = vec![one];
+            let mut env = Env {
+                ctx: &ctx,
+                icons: &mut ExeIcons::default(),
+                expand: &|_| PathBuf::new(),
+                game_dir: Path::new(""),
+                mods: &[],
+                defaults: &defaults,
+            };
+            let mut used = egui::Rect::NOTHING;
+            for _ in 0..3 {
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(690.0, 200.0));
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                ctx.run_ui(input, |root| {
+                    used = root.scope(|root| ui(root, &mut programs, &mut 0, &mut env)).response.rect;
+                })
+                .drop_without_applying_deltas();
+            }
+            assert!(used.width() <= 691.0, "{custom} rows: {} wide", used.width());
+            used.height()
+        };
+        let (few, many) = (height(4), height(40));
+        assert!((many - few).abs() < 30.0, "the rows scroll: {few} -> {many}");
     }
 }

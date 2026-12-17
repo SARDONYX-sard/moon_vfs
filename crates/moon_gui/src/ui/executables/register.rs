@@ -1,6 +1,9 @@
 //! Prepare a draft for the winning physical file in Data. Save in the editor commits it.
 
-use super::{ExecutablesWindow, editor::template};
+use super::{
+    ExecutablesWindow,
+    editor::{Program, template},
+};
 use crate::app::App;
 use moon_core::instance::Executable;
 use std::path::{Path, PathBuf};
@@ -50,17 +53,21 @@ impl App {
     pub(crate) fn add_data_executable(&mut self, path: &Path) {
         let Some(session) = &self.session else { return };
         let Some(mut exe) = draft(path, &session.instance.config.game_dir) else { return };
-        let window = self.executables.get_or_insert_with(|| ExecutablesWindow::new(session, 0));
+        let mut window = match self.executables.take().map_or_else(|| ExecutablesWindow::new(session, 0), Ok) {
+            Ok(window) => window,
+            Err(e) => return self.error(e.to_string()),
+        };
         // Titles identify programs in the run list. Preserve custom entries and pending edits.
         let base = exe.title.clone();
         for n in 2.. {
-            if !window.exes.iter().any(|e| e.title.eq_ignore_ascii_case(&exe.title)) {
+            if !window.programs.iter().any(|p| p.exe.title.eq_ignore_ascii_case(&exe.title)) {
                 break;
             }
             exe.title = format!("{base} ({n})");
         }
-        window.selected = window.exes.len();
-        window.exes.push(exe);
+        window.selected = window.programs.len();
+        window.programs.push(Program::new(exe, &session.instance.game.force_load));
+        self.executables = Some(window);
     }
 }
 

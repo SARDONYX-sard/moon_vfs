@@ -169,7 +169,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Nexus: API key (OS credential store, or MO2's), account, requests left,
       `nxm://` handler registration
 - [x] Plugins: enable, disable, configure and reload Lua plugins
-- [ ] Workarounds settings: force load libraries, lock GUI while running, archive invalidation
+- [ ] Workarounds settings: lock GUI while running, archive invalidation
 - [x] Diagnostics: persistent log level (Debug, Info, Warning, Error)
 - [ ] Diagnostics: crash dumps
 
@@ -178,7 +178,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Add, remove, up, down, drag to reorder with edge scrolling
 - [x] Title, binary, start in, arguments, Steam App ID, create files in mod, hide
 - [ ] Reset to the game's defaults
-- [~] Game definitions support force loading libraries. The executable editor has no per-program controls
+- [x] Force load libraries: per program and profile in the editor, on top of the game definition's
 - [x] Minimize after a successful launch and restore on exit (per executable, off by default)
 
 ### Profiles

@@ -43,9 +43,10 @@ pub(crate) fn settings(dir: &Path) -> ProfileSettings {
         collapsed,
         locked_plugins,
         archives: lines(read("archives.txt")),
-        // Not an MO2 option.
+        // Not read from MO2; the import keeps the stored ones.
         sync_order: false,
         order_from: None,
+        forced_libraries: Default::default(),
     }
 }
 

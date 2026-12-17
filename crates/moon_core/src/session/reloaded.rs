@@ -168,7 +168,21 @@ impl Session {
     /// Reloaded-II game the bootstrapper (the launcher's injection), unless an ASI loader
     /// already loads it.
     pub fn force_load(&self) -> Vec<ForceLoad> {
-        let mut rules = self.instance.game.force_load.clone();
+        self.with_loader(self.instance.game.force_load.clone())
+    }
+
+    /// The same for the program `title`: its own choices in the active profile on top of the game's
+    /// libraries. The Reloaded-II loader does not depend on them.
+    ///
+    /// # Errors
+    /// When the profile's settings cannot be read.
+    pub fn force_load_for(&self, title: &str) -> crate::Result<Vec<ForceLoad>> {
+        let mut settings = self.instance.profile_settings(&self.profile.name)?;
+        let selection = settings.forced_libraries.remove(title).unwrap_or_default();
+        Ok(self.with_loader(selection.active(&self.instance.game.force_load)))
+    }
+
+    fn with_loader(&self, mut rules: Vec<ForceLoad>) -> Vec<ForceLoad> {
         if self.instance.game.reloaded
             && let Some(loader) = self.instance.reloaded_loader()
         {
