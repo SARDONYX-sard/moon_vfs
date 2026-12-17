@@ -14,7 +14,14 @@ use moon_core::{ModId, ModMeta, Session, session::FileConflicts};
 use moon_i18n::{k, t};
 
 use self::conflicts::{Clicked, conflicts_tab};
-use crate::app::{Action, App, Manage};
+use crate::{
+    app::{Action, App, Manage},
+    builtin::mod_files::ModFilesPanel,
+    plugin_api::Request,
+    ui::icons::{self, Icon},
+};
+
+const FILES_TAB: usize = 4;
 
 #[derive(Debug)]
 pub(crate) struct ModInfo {
@@ -22,6 +29,7 @@ pub(crate) struct ModInfo {
     tab: usize,
     pub(crate) nexus: nexus::Page,
     conflicts: FileConflicts,
+    files: ModFilesPanel,
     /// Edited meta data; saved with the Save button.
     meta: ModMeta,
     filter: String,
@@ -33,6 +41,35 @@ pub(crate) struct ModInfo {
 }
 
 impl ModInfo {
+    fn tabs(&mut self, ui: &mut Ui, hidden: &str, show_files: &mut bool) -> bool {
+        let before = *show_files;
+        let file_tree = t(k::mod_info::FILE_TREE);
+        let menu = |ui: &mut Ui, visible: &mut bool| {
+            if ui.checkbox(visible, file_tree).changed() {
+                ui.close();
+            }
+        };
+        ui.horizontal(|ui| {
+            icons::menu(ui, Icon::Menu, t(k::mod_info::VISIBLE_TABS), |ui| menu(ui, show_files));
+            let labels =
+                [t(k::common::COL_CONFLICTS), hidden, t(k::common::GENERAL), t(k::settings::NEXUS_TAB), file_tree];
+            let len = FILES_TAB + usize::from(before);
+            egui::ScrollArea::horizontal()
+                .id_salt("mod_info_tabs")
+                .show(ui, |ui| widgets::segmented(ui, "mod_info_tab", &mut self.tab, &labels[..len], true))
+                .inner
+                .context_menu(egui_glass::frost::menu_contents(|ui| menu(ui, show_files)));
+        });
+        if before != *show_files {
+            if *show_files {
+                self.tab = FILES_TAB;
+            } else if self.tab == FILES_TAB {
+                self.tab = 0;
+            }
+        }
+        before != *show_files
+    }
+
     pub(crate) fn show_hidden(&mut self) {
         self.tab = 1;
     }
@@ -43,6 +80,7 @@ impl ModInfo {
             tab: 0,
             nexus: nexus::Page::default(),
             conflicts: session.file_conflicts(id),
+            files: ModFilesPanel::default(),
             meta: session.meta(id).cloned().unwrap_or_default(),
             filter: String::new(),
             open: [true, true, false, true],
@@ -84,15 +122,31 @@ impl App {
             .show(&self.ctx, &mut open, |ui| {
                 let count = session.files(info.id).map_or(0, |files| files.hidden().len());
                 let hidden = format!("{} ({count})", t(k::mod_info::HIDDEN_FILES));
-                widgets::segmented(
-                    ui,
-                    "mod_info_tab",
-                    &mut info.tab,
-                    &[t(k::common::COL_CONFLICTS), hidden.as_str(), t(k::common::GENERAL), t(k::settings::NEXUS_TAB)],
-                    false,
-                );
+                if info.tabs(ui, &hidden, &mut self.settings.mod_info_files) {
+                    self.actions.push(Action::SaveSettings);
+                }
                 ui.add_space(6.0);
-                if info.tab == 3 {
+                if info.tab == FILES_TAB {
+                    let view = self.settings.lists.entry("mod_info_files".into()).or_default();
+                    let before = view.clone();
+                    let mut requests = Vec::new();
+                    // Reserve space for the previous/next buttons below the scrolling list.
+                    let size = egui::vec2(ui.available_width(), (ui.available_height() - 60.0).max(100.0));
+                    ui.allocate_ui(size, |ui| {
+                        ui.push_id(("mod_info_files", info.id), |ui| {
+                            info.files.show_files(ui, session, Some(info.id), info.generation, view, &mut requests);
+                        });
+                    });
+                    if *view != before {
+                        self.actions.push(Action::SaveSettings);
+                    }
+                    for request in requests {
+                        match request {
+                            Request::Select(id) => go = Some(id),
+                            other => self.pending_requests.push(other),
+                        }
+                    }
+                } else if info.tab == 3 {
                     info.nexus.show(
                         ui,
                         &session.instance.game.nexus_domain,

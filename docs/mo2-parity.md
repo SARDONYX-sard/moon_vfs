@@ -188,7 +188,8 @@ for proposed work and changes to MO2's interactions.
 - [x] Conflicts (open, reveal, go to winner) and General (metadata)
 - [x] Previous / next mod in visible grid order
 - [x] Nexus tab with local metadata, page link and on-demand version, author and summary
-- [ ] Tabs: text files, INI files, images, optional plugins, categories, file tree
+- [x] Optional File tree tab (enable from the tab menu), with its own layout, search and file actions
+- [ ] Tabs: text files, INI files, images, optional plugins, categories
 
 ### Instances
 

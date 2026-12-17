@@ -93,6 +93,8 @@ pub(crate) struct GuiSettings {
     pub side_tab: String,
     /// Ids of side panel tabs the user hid (right-click on the tabs).
     pub hidden_tabs: Vec<String>,
+    /// Optional Files tab in the mod information window.
+    pub mod_info_files: bool,
     pub backend: BackendChoice,
     pub link_mode: LinkMode,
     /// Custom usvfs-compatible DLL. By default, look in `usvfs/` beside the executable.
@@ -131,6 +133,7 @@ impl Default for GuiSettings {
             last_instance: None,
             side_tab: String::new(),
             hidden_tabs: Vec::new(),
+            mod_info_files: false,
             backend: BackendChoice::Auto,
             link_mode: LinkMode::default(),
             usvfs_dll: None,
@@ -161,6 +164,17 @@ impl GuiSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mod_info_files_is_opt_in_and_persists() {
+        let mut settings: GuiSettings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.mod_info_files);
+        settings.mod_info_files = true;
+        let saved = serde_json::to_string(&settings).unwrap();
+        let loaded: GuiSettings = serde_json::from_str(&saved).unwrap();
+        assert!(loaded.mod_info_files);
+        assert!(loaded.hidden_tabs.is_empty());
+    }
 
     #[test]
     fn toolbar_preference_survives_retiring_the_status_bar_toggle() {

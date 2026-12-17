@@ -733,6 +733,8 @@
     "wins_over": "優先する相手"
   },
   "mod_info": {
+    "file_tree": "ファイルツリー",
+    "visible_tabs": "表示するタブ",
     "comments": "コメント",
     "custom_url": "Web ページ",
     "custom_url_hint": "Nexus にない MOD のページ (http か https)",

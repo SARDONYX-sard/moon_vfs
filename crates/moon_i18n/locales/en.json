@@ -735,6 +735,8 @@
     "wins_over": "Wins over"
   },
   "mod_info": {
+    "file_tree": "File tree",
+    "visible_tabs": "Visible tabs",
     "comments": "Comments",
     "custom_url": "Web page",
     "custom_url_hint": "The mod's own page, for mods not on Nexus (http or https)",

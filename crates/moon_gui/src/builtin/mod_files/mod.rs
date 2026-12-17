@@ -79,7 +79,7 @@ enum Fold {
 type Target = Option<ModId>;
 
 #[derive(Debug, Default)]
-pub(super) struct ModFilesPanel {
+pub(crate) struct ModFilesPanel {
     /// The target and generation the lines are for.
     key: Option<(Target, u64)>,
     lines: Vec<Line>,
@@ -102,6 +102,11 @@ fn dir_of(session: &Session, id: Option<ModId>) -> PathBuf {
         Some(entry) => session.mod_dir(&entry.dir_name()),
         None => session.instance.overwrite_dir(),
     }
+}
+
+struct FileCtx<'a> {
+    session: &'a Session,
+    requests: &'a mut Vec<crate::plugin_api::Request>,
 }
 
 impl ModFilesPanel {
@@ -233,14 +238,6 @@ impl Panel for ModFilesPanel {
                 return;
             }
         };
-        if self.key.is_none_or(|(at, _)| at != target) {
-            // Another mod: its folders start as the default again.
-            self.flipped.clear();
-        }
-        if self.key != Some((target, ctx.generation)) {
-            self.read(ctx.session, target);
-            self.key = Some((target, ctx.generation));
-        }
         let session = ctx.session;
         match target {
             Some(id) => Self::summary(ui, session, session.conflicts(id), &p),
@@ -249,8 +246,33 @@ impl Panel for ModFilesPanel {
                 Self::summary(ui, session, session.overwrite_summary(), &p);
             }
         }
-        let mut fold = None;
         let view = ctx.lists.entry("files".to_owned()).or_default();
+        self.show_files(ui, session, target, ctx.generation, view, ctx.requests);
+    }
+}
+
+impl ModFilesPanel {
+    /// Shared by the side panel and Mod Info, each with its own view and selection.
+    pub(crate) fn show_files(
+        &mut self,
+        ui: &mut Ui,
+        session: &Session,
+        target: Target,
+        generation: u64,
+        view: &mut moon_grid::ListView,
+        requests: &mut Vec<crate::plugin_api::Request>,
+    ) {
+        let p = Palette::get(ui.ctx());
+        let ctx = &mut FileCtx { session, requests };
+        if self.key.is_none_or(|(at, _)| at != target) {
+            // Another mod: its folders start as the default again.
+            self.flipped.clear();
+        }
+        if self.key != Some((target, generation)) {
+            self.read(session, target);
+            self.key = Some((target, generation));
+        }
+        let mut fold = None;
         let mut flat = view.flat;
         self.toolbar(ui, &mut flat, &mut fold);
         view.flat = flat;

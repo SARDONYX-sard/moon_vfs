@@ -1,12 +1,12 @@
 //! One row of the Files tab, painted directly: a folder (arrow, name, conflict counts) or a
 //! file (name or full path, state, the mods on the other side), each with its menu.
 
-use crate::plugin_api::{PanelCtx, Request};
+use crate::plugin_api::Request;
 use egui::{Align2, Rect, Sense, TextStyle, Ui, pos2, vec2};
 use egui_glass::{MenuItem, Palette};
 use moon_i18n::{k, t, tf};
 
-use super::{Fold, INDENT, Line, ModFilesPanel, OTHERS, PATH, ROW, STATE, State, Target, dir_of, name_of};
+use super::{FileCtx, Fold, INDENT, Line, ModFilesPanel, OTHERS, PATH, ROW, STATE, State, Target, dir_of, name_of};
 use crate::builtin::list::{Cells, Header};
 
 /// `cell` with its left edge moved right by `by`.
@@ -15,7 +15,7 @@ fn indented(cell: Option<Rect>, by: f32) -> Option<Rect> {
 }
 
 /// A menu entry that queues `request`.
-fn item(ui: &mut Ui, ctx: &mut PanelCtx<'_>, label: &str, request: Request) {
+fn item(ui: &mut Ui, ctx: &mut FileCtx<'_>, label: &str, request: Request) {
     if ui.add(MenuItem::new(label)).clicked() {
         ctx.requests.push(request);
         ui.close();
@@ -39,7 +39,7 @@ impl ModFilesPanel {
     pub(super) fn dir_row(
         &self,
         ui: &mut Ui,
-        ctx: &mut PanelCtx<'_>,
+        ctx: &mut FileCtx<'_>,
         target: Target,
         node: u32,
         head: &Header,
@@ -101,7 +101,7 @@ impl ModFilesPanel {
 /// (its full path).
 pub(super) fn file_row(
     ui: &mut Ui,
-    ctx: &mut PanelCtx<'_>,
+    ctx: &mut FileCtx<'_>,
     target: Target,
     line: &Line,
     (tree, depth): (bool, u16),
@@ -149,7 +149,7 @@ pub(super) fn file_row(
 }
 
 /// The per-path menu, as in the mod information window.
-fn path_menu(ui: &mut Ui, ctx: &mut PanelCtx<'_>, target: Target, line: &Line) {
+fn path_menu(ui: &mut Ui, ctx: &mut FileCtx<'_>, target: Target, line: &Line) {
     let session = ctx.session;
     let mine = moon_overlay::path::join(&dir_of(session, target), &line.path);
     item(ui, ctx, t(k::tree::OPEN), Request::OpenPath(mine.clone()));

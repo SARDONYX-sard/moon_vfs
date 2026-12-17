@@ -9,7 +9,7 @@ mod data;
 mod downloads;
 mod ini_editor;
 mod list;
-mod mod_files;
+pub(crate) mod mod_files;
 mod plugins;
 mod saves;
 mod saves_fix;
