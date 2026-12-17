@@ -197,6 +197,7 @@
     "trust_hint": "Lua plugins are code written by others: turn on only those you trust. The code of a plugin that is off never runs."
   },
   "tree": {
+    "add_executable": "Add as executable…",
     "also_in": "Also in: {mods}",
     "building": "Reading the data tree…",
     "collapse": "Collapse",

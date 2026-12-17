@@ -122,7 +122,8 @@ for proposed work and changes to MO2's interactions.
 - [x] Expand / collapse all from the header and individual subtrees from the context menu
 - [x] Export the tree to text with file origins, including collapsed folders and respecting filters
 - [ ] Show files from archives, show hidden files and un-hide them here (available in Mod Files)
-- [ ] Open with VFS, execute, execute with VFS, add as executable, preview
+- [x] Add the winning executable from Data with its working directory and launch arguments
+- [ ] Open with VFS, execute, execute with VFS, preview
 
 ### Saves tab
 

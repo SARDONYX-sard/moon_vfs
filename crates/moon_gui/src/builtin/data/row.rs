@@ -129,6 +129,9 @@ impl DataPanel {
             if menu_item(ui, t(k::tree::REVEAL)) {
                 ctx.requests.push(Request::Reveal(path.clone()));
             }
+            if crate::ui::executables::can_register(&path) && menu_item(ui, t(k::tree::ADD_EXECUTABLE)) {
+                ctx.requests.push(Request::AddExecutable(path.clone()));
+            }
             // A game file a mod replaces: the game's own copy.
             if it.in_game && it.winner != GAME && menu_item(ui, t(k::tree::REVEAL_GAME)) {
                 ctx.requests.push(Request::Reveal(source_of(session, GAME, &it.rel)));

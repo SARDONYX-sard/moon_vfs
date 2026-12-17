@@ -4,6 +4,8 @@
 //! The window edits a copy; Save hands it to the app, which stores it.
 
 mod editor;
+mod register;
+pub(crate) use register::can_register;
 
 use egui_glass::Button;
 use moon_core::{InstanceConfig, instance::Executable};

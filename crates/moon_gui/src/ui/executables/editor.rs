@@ -203,7 +203,7 @@ fn path_row(ui: &mut Ui, label: &str, value: &mut String, env: &Env<'_>, folder:
 }
 
 /// `path` relative to the game as `%GAME_DIR%/...`, so moving the game keeps it working.
-fn template(path: &Path, game_dir: &Path) -> String {
+pub(super) fn template(path: &Path, game_dir: &Path) -> String {
     match path.strip_prefix(game_dir) {
         Ok(rest) => format!("{GAME_DIR}/{}", rest.to_string_lossy().replace('\\', "/")),
         Err(_) => path.display().to_string(),

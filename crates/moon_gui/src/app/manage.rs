@@ -330,6 +330,7 @@ impl App {
     pub(super) fn request(&mut self, request: Request) {
         match request {
             Request::Install(archive) => self.ask_install(archive),
+            Request::AddExecutable(path) => self.add_data_executable(&path),
             Request::Preview(path) => self.preview = Some(crate::ui::preview::Preview::open(&self.ctx, path)),
             Request::OpenPath(path) => self.manage(Manage::OpenPath(path)),
             Request::Reveal(path) => self.manage(Manage::Reveal(path)),
