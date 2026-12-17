@@ -4,6 +4,7 @@
 //! The conflicts are computed when the window opens or moves to another mod, not per frame.
 
 mod conflicts;
+mod nexus;
 
 use std::path::PathBuf;
 
@@ -19,6 +20,7 @@ use crate::app::{Action, App, Manage};
 pub(crate) struct ModInfo {
     id: ModId,
     tab: usize,
+    pub(crate) nexus: nexus::Page,
     conflicts: FileConflicts,
     /// Edited meta data; saved with the Save button.
     meta: ModMeta,
@@ -39,6 +41,7 @@ impl ModInfo {
         Self {
             id,
             tab: 0,
+            nexus: nexus::Page::default(),
             conflicts: session.file_conflicts(id),
             meta: session.meta(id).cloned().unwrap_or_default(),
             filter: String::new(),
@@ -85,11 +88,19 @@ impl App {
                     ui,
                     "mod_info_tab",
                     &mut info.tab,
-                    &[t(k::common::COL_CONFLICTS), hidden.as_str(), t(k::common::GENERAL)],
+                    &[t(k::common::COL_CONFLICTS), hidden.as_str(), t(k::common::GENERAL), t(k::settings::NEXUS_TAB)],
                     false,
                 );
                 ui.add_space(6.0);
-                if info.tab != 2 {
+                if info.tab == 3 {
+                    info.nexus.show(
+                        ui,
+                        &session.instance.game.nexus_domain,
+                        &info.meta,
+                        self.nexus.client.as_ref(),
+                        &self.jobs,
+                    );
+                } else if info.tab != 2 {
                     for request in conflicts_tab(ui, session, &mut info, &p) {
                         match request {
                             Clicked::Manage(m) => self.actions.push(Action::Manage(m)),

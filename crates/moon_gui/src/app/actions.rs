@@ -429,6 +429,11 @@ impl App {
             Done::Sorted(result) => self.loot_done(result),
             Done::Nexus(login) => self.nexus_done(login),
             Done::Downloaded { id, result } => self.downloaded(id, result),
+            Done::NexusPage { game, id, result } => {
+                if let Some(info) = &mut self.mod_info {
+                    info.nexus.complete(&game, id, result);
+                }
+            }
             Done::Updates(result) => self.updates_done(result),
             Done::Lua(message) => self.lua_message(message),
             Done::LuaModEdited(token, result) => self.lua_mod_edited(token, result),

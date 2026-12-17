@@ -63,6 +63,12 @@ pub(crate) enum Done {
         id: u64,
         result: Result<PathBuf, String>,
     },
+    /// Read-only Nexus details requested from the mod information window.
+    NexusPage {
+        game: String,
+        id: u64,
+        result: Result<Box<moon_nexus::ModInfo>, String>,
+    },
     /// An update check ended: the latest version of each Nexus mod id, or the error.
     Updates(Result<Vec<(u64, String)>, String>),
     /// The Lua plugin thread: plugins loaded, or a call's effects.
@@ -88,6 +94,7 @@ impl Done {
             self,
             Self::Nexus(_)
                 | Self::Downloaded { .. }
+                | Self::NexusPage { .. }
                 | Self::Updates(_)
                 | Self::NexusFound { .. }
                 | Self::Lua(_)

@@ -33,7 +33,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Change instance, refresh, executables, settings
 - [x] Install mod button, Nexus button, tools menu button (MO2 order)
 - [x] Profiles button
-- [x] Executables pinned to the tool bar (icon, click runs, right-click removes)
+- [x] Executable shortcuts aligned left or right above the run pane (click runs, right-click moves or removes)
 - [x] Reorder and hide individual toolbar buttons
 
 ### Mod list pane (left)
@@ -41,7 +41,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Profile combo
 - [x] Mod List Actions menu (install, create mod / separator, export CSV, copy another profile's order)
 - [x] Header buttons for backup, restore, expand all and collapse all
-- [x] Header checkbox to enable or disable visible mods
+- [x] Header checkbox to enable or disable visible mods, including matches inside collapsed groups when filtered
 - [x] Configurable mod double-click (information by default, open folder, toggle enabled, or no action)
 - [x] Open folder button: game, data, My Games, instance, mods, profile, downloads,
       overwrite, home folders
@@ -168,7 +168,7 @@ for proposed work and changes to MO2's interactions.
 
 ### Executables (editor)
 
-- [x] Add, remove, up, down
+- [x] Add, remove, up, down, drag to reorder with edge scrolling
 - [x] Title, binary, start in, arguments, Steam App ID, create files in mod, hide
 - [ ] Reset to the game's defaults
 - [~] Game definitions support force loading libraries. The executable editor has no per-program controls
@@ -187,7 +187,8 @@ for proposed work and changes to MO2's interactions.
 
 - [x] Conflicts (open, reveal, go to winner) and General (metadata)
 - [x] Previous / next mod in visible grid order
-- [ ] Tabs: text files, INI files, images, optional plugins, categories, Nexus info, file tree
+- [x] Nexus tab with local metadata, page link and on-demand version, author and summary
+- [ ] Tabs: text files, INI files, images, optional plugins, categories, file tree
 
 ### Instances
 
