@@ -115,7 +115,7 @@ pub(super) struct Flags;
 
 impl Column for Flags {
     fn id(&self) -> &'static str {
-        "flags"
+        "mod_flags"
     }
 
     fn title(&self) -> &str {

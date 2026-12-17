@@ -8,6 +8,8 @@ mod archives;
 mod backup;
 pub(crate) use self::backup::backup_ns;
 mod conflicts;
+mod content;
+pub use content::ContentKind;
 mod export;
 mod flagrum;
 mod hidden;
@@ -48,6 +50,7 @@ pub struct Session {
     /// Scans by mod id. Ids are stable for the life of the session, so a resolve looks scans
     /// up without building a key string per mod.
     scans: FxHashMap<ModId, Arc<ModFiles>>,
+    contents: FxHashMap<ModId, Vec<ContentKind>>,
     /// Files of each mod's `%GAME_DIR%/` folder, for the game folder instead of the data folder
     /// (see [`root`]); empty when the data folder is the game folder.
     roots: FxHashMap<ModId, Vec<moon_overlay::FileEntry>>,
@@ -78,6 +81,7 @@ impl Session {
             instance,
             profile,
             scans: FxHashMap::default(),
+            contents: FxHashMap::default(),
             roots: FxHashMap::default(),
             metas: FxHashMap::default(),
             overwrite: Arc::default(),
@@ -138,11 +142,13 @@ impl Session {
         let scans = scan_dirs(&dirs);
         let split = self.splits_root();
         self.roots.clear();
+        self.contents.clear();
         self.scans = ids
             .into_iter()
             .zip(scans)
             .map(|(id, s)| {
                 let mut files = s.unwrap_or_default();
+                self.contents.insert(id, content::classify(&files));
                 if split {
                     self.roots.insert(id, files.split_off_dir(root::DIR));
                 }
@@ -189,6 +195,7 @@ impl Session {
         if let Some(entry) = self.profile.mods.get(id) {
             let dir = self.mod_dir(&entry.dir_name());
             let mut files = scan_dir(&dir).unwrap_or_default();
+            self.contents.insert(id, content::classify(&files));
             if self.splits_root() {
                 self.roots.insert(id, files.split_off_dir(root::DIR));
             }

@@ -5,6 +5,7 @@
 
 mod archives;
 mod columns;
+mod content;
 mod data;
 mod downloads;
 mod ini_editor;
@@ -30,6 +31,7 @@ impl Plugin for Builtin {
             Box::new(columns::Enabled),
             Box::new(columns::Name),
             Box::new(columns::Flags),
+            Box::new(content::Content),
             Box::new(columns::Conflicts),
             Box::new(columns::Files),
             Box::new(columns::Priority),

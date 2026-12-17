@@ -398,6 +398,20 @@
     "reset": "Restore default menu",
     "divider": "Menu divider"
   },
+  "mod_content": {
+    "title": "Content",
+    "plugins": "Plugins",
+    "archives": "Archives",
+    "textures": "Textures",
+    "meshes": "Meshes",
+    "scripts": "Scripts",
+    "audio": "Audio",
+    "interface": "Interface",
+    "animations": "Animations",
+    "config": "Configuration",
+    "libraries": "Libraries",
+    "other": "Other"
+  },
   "mods": {
     "actions": "Actions",
     "active": "Active:",

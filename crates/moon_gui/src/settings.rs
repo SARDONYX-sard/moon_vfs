@@ -149,7 +149,19 @@ impl GuiSettings {
     /// Load the settings; missing or unreadable settings give the defaults (and an error to show).
     pub(crate) fn load(home: &AppHome) -> (Self, Option<String>) {
         match home.store().get(ns::SETTINGS, KEY) {
-            Ok(settings) => (settings.unwrap_or_default(), None),
+            Ok(settings) => {
+                let mut settings: Self = settings.unwrap_or_default();
+                // The Plugins tab also has "flags", but only mod flags are opt-in.
+                for column in &mut settings.view.columns.0 {
+                    if column.id == "flags" {
+                        column.id = "mod_flags".into();
+                    }
+                }
+                if settings.view.sort == moon_grid::SortBy::Column("flags".into()) {
+                    settings.view.sort = moon_grid::SortBy::Column("mod_flags".into());
+                }
+                (settings, None)
+            }
             Err(e) => (Self::default(), Some(e.to_string())),
         }
     }

@@ -396,6 +396,20 @@
     "reset": "デフォルトに戻す",
     "divider": "メニューの区切り線"
   },
+  "mod_content": {
+    "title": "コンテンツ",
+    "plugins": "プラグイン",
+    "archives": "アーカイブ",
+    "textures": "テクスチャ",
+    "meshes": "メッシュ",
+    "scripts": "スクリプト",
+    "audio": "音声",
+    "interface": "インターフェース",
+    "animations": "アニメーション",
+    "config": "設定",
+    "libraries": "ライブラリ",
+    "other": "その他"
+  },
   "mods": {
     "actions": "アクション",
     "active": "有効:",
