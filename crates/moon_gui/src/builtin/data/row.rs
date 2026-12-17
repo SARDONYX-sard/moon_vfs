@@ -6,6 +6,7 @@ use egui::{Align2, Rangef, Rect, RichText, Sense, TextStyle, Ui, pos2, vec2};
 use egui_glass::Palette;
 use moon_i18n::{k, t, tf};
 
+use super::packed;
 use super::{DataPanel, Fold, GAME, INDENT, NAME, ORIGIN, ROW, elided, layer_name, menu_item, source_of};
 
 impl DataPanel {
@@ -39,7 +40,8 @@ impl DataPanel {
         }
         let name = elided(ui, &n.name, font, p.text, right - x - 16.0);
         clip.galley(pos2(x + 16.0, rect.center().y - name.size().y / 2.0), name, p.text);
-        if crate::ui::explorer_click(&response) {
+        let archive = packed::source(&self.tree.sources, n.sample);
+        if archive.is_none() && crate::ui::explorer_click(&response) {
             ctx.requests.push(Request::OpenPath(source_of(ctx.session, n.sample, &n.rel)));
         } else if response.clicked() {
             *fold = Some(Fold::Toggle(node));
@@ -58,6 +60,12 @@ impl DataPanel {
             ui.separator();
             self.export_menu(ui, ctx);
             ui.separator();
+            if let Some(source) = archive {
+                if menu_item(ui, t(k::tree::REVEAL_ARCHIVE)) {
+                    ctx.requests.push(Request::Reveal(source.archive.path.clone()));
+                }
+                return;
+            }
             // The folder as it is in the mod that wins one of its files.
             let path = source_of(ctx.session, n.sample, &n.rel);
             if menu_item(ui, t(k::tree::OPEN_FOLDER)) {
@@ -97,7 +105,8 @@ impl DataPanel {
         let mid = rect.center().y;
         // The origin in its column; the name column ends with the loser count.
         if let Some(col) = cols[ORIGIN] {
-            let origin = elided(ui, layer_name(session, it.winner), small.clone(), p.text3, col.span());
+            let origin =
+                elided(ui, layer_name(session, &self.tree.sources, it.winner), small.clone(), p.text3, col.span());
             ui.painter().galley(pos2(col.min, mid - origin.size().y / 2.0), origin, p.text3);
         }
         if !it.hidden.is_empty() {
@@ -114,22 +123,28 @@ impl DataPanel {
         // Names and origins are cut to fit: the tooltip has them whole.
         let response = response.on_hover_ui(egui_glass::frost::tooltip_contents(|ui| {
             ui.label(&*it.rel);
-            ui.label(RichText::new(layer_name(session, it.winner)).color(p.text3));
+            ui.label(RichText::new(layer_name(session, &self.tree.sources, it.winner)).color(p.text3));
             if !it.hidden.is_empty() {
-                let losers: Vec<&str> = it.hidden.iter().map(|&l| layer_name(session, l)).collect();
+                let losers: Vec<&str> = it.hidden.iter().map(|&l| layer_name(session, &self.tree.sources, l)).collect();
                 ui.label(RichText::new(tf(k::tree::ALSO_IN, &[("mods", &losers.join(", "))])).color(p.warn));
             }
         }));
-        let path = source_of(session, it.winner, &it.rel);
-        let origin = session.mod_of_layer(it.winner);
+        let archive = packed::source(&self.tree.sources, it.winner);
+        let (path, origin) = match archive {
+            Some(source) => (source.archive.path.clone(), source.archive.origin),
+            None => (source_of(session, it.winner, &it.rel), session.mod_of_layer(it.winner)),
+        };
         response.context_menu(egui_glass::frost::menu_contents(|ui| {
-            if menu_item(ui, t(k::tree::OPEN)) {
+            if archive.is_none() && menu_item(ui, t(k::tree::OPEN)) {
                 ctx.requests.push(Request::OpenPath(path.clone()));
             }
-            if menu_item(ui, t(k::tree::REVEAL)) {
+            if menu_item(ui, t(if archive.is_some() { k::tree::REVEAL_ARCHIVE } else { k::tree::REVEAL })) {
                 ctx.requests.push(Request::Reveal(path.clone()));
             }
-            if crate::ui::executables::can_register(&path) && menu_item(ui, t(k::tree::ADD_EXECUTABLE)) {
+            if archive.is_none()
+                && crate::ui::executables::can_register(&path)
+                && menu_item(ui, t(k::tree::ADD_EXECUTABLE))
+            {
                 ctx.requests.push(Request::AddExecutable(path.clone()));
             }
             // A game file a mod replaces: the game's own copy.
@@ -141,7 +156,7 @@ impl DataPanel {
                 if menu_item(ui, t(k::mod_info::OPEN_ORIGIN_INFO)) {
                     ctx.requests.push(Request::ModInfo(origin));
                 }
-                if menu_item(ui, t(k::tree::HIDE)) {
+                if archive.is_none() && menu_item(ui, t(k::tree::HIDE)) {
                     ctx.requests.push(Request::HideFiles(origin, vec![it.rel.to_string()]));
                 }
             }
@@ -155,7 +170,7 @@ impl DataPanel {
             if let Some(origin) = origin {
                 ctx.requests.push(Request::Select(origin));
             }
-            if response.double_clicked() {
+            if archive.is_none() && response.double_clicked() {
                 ctx.requests.push(Request::OpenPath(path));
             }
         }

@@ -42,7 +42,12 @@ impl Tree {
         for &item in &n.files {
             let file = &self.items[item as usize];
             if file.matches(needle, only_conflicts) {
-                let _ = writeln!(out, "{indent}{}\t{}", file.name(), super::layer_name(session, file.winner));
+                let _ = writeln!(
+                    out,
+                    "{indent}{}\t{}",
+                    file.name(),
+                    super::layer_name(session, &self.sources, file.winner)
+                );
             }
         }
     }

@@ -72,6 +72,7 @@ pub(super) struct Tree {
     pub(super) by_key: FxHashMap<Arc<str>, u32>,
     /// Items only the game's data folder has (real data view).
     pub(super) game_only: usize,
+    pub(super) sources: Vec<super::packed::Source>,
 }
 
 impl Tree {

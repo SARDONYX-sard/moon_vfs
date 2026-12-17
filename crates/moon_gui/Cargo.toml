@@ -18,6 +18,7 @@ path = "src/main.rs"
 winresource.workspace = true
 
 [dependencies]
+ba2 = "3.0.1"
 bethesda_save.workspace     = true
 chardetng.workspace         = true
 crossbeam-channel.workspace = true

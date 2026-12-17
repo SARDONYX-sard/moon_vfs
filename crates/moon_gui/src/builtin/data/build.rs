@@ -7,13 +7,19 @@ use moon_core::Session;
 use moon_overlay::ModFiles;
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use super::packed;
 use super::tree::{GAME, Item, Node, Tree};
 
 impl Tree {
     /// Build the tree of the session's overlay; `open` lists the open folders' keys. With
     /// `game` (the real data view), the game's own data folder lies under the mods: its files
     /// that no mod has are added, and those a mod replaces count as conflicts.
-    pub(super) fn build(session: &Session, open: &FxHashSet<Box<str>>, game: Option<&ModFiles>) -> Self {
+    pub(super) fn build(
+        session: &Session,
+        open: &FxHashSet<Box<str>>,
+        game: Option<&ModFiles>,
+        packed: &packed::Index,
+    ) -> Self {
         let overlay = session.overlay();
         let capacity = overlay.len() + game.map_or(0, ModFiles::len);
         let mut tree = Self {
@@ -32,6 +38,7 @@ impl Tree {
             items: Vec::with_capacity(capacity),
             by_key: FxHashMap::with_capacity_and_hasher(capacity, Default::default()),
             game_only: 0,
+            sources: Vec::new(),
         };
         let mut dirs: FxHashMap<Box<str>, u32> = FxHashMap::default();
         for (key, slot) in overlay.iter() {
@@ -46,6 +53,23 @@ impl Tree {
             if !tree.by_key.contains_key(&file.key) {
                 tree.add(&mut dirs, open, &file.key, &file.rel, GAME, Box::default(), true);
                 tree.game_only += 1;
+            }
+        }
+        for (index, (source, paths)) in packed.files.iter().enumerate() {
+            tree.sources.push(source.clone());
+            let layer = packed::layer(index);
+            for rel in paths {
+                let key: Arc<str> = moon_overlay::path::fold(rel).into();
+                if let Some(&item) = tree.by_key.get(&key) {
+                    let item = &mut tree.items[item as usize];
+                    if item.winner != layer && item.hidden.last() != Some(&layer) {
+                        let mut hidden = std::mem::take(&mut item.hidden).into_vec();
+                        hidden.push(layer);
+                        item.hidden = hidden.into();
+                    }
+                } else {
+                    tree.add(&mut dirs, open, &key, rel, layer, Box::default(), false);
+                }
             }
         }
         tree.sort();
@@ -105,6 +129,9 @@ impl Tree {
     /// Patch winners and losers when the overlay has the same files as the tree. Returns
     /// false (and changes nothing) when the file set differs: the caller rebuilds.
     pub(super) fn patch(&mut self, session: &Session) -> bool {
+        if !self.sources.is_empty() {
+            return false;
+        }
         let overlay = session.overlay();
         // The game-only files stay as they are; every other item must be in the overlay.
         let same = overlay.len() + self.game_only == self.items.len()
@@ -154,6 +181,25 @@ mod tests {
     }
 
     #[test]
+    fn loose_files_win_and_packed_conflicts_keep_their_sources() {
+        let tmp = tempfile::tempdir().unwrap();
+        let session = session(tmp.path());
+        let mut index = packed::Index::default();
+        for name in ["late.bsa", "early.ba2"] {
+            let archive = moon_core::Archive { name: name.into(), origin: None, path: name.into(), plugin: None };
+            index
+                .files
+                .push((packed::Source { archive, label: name.into() }, vec!["A.txt".into(), "misc/test.txt".into()]));
+        }
+        let mut tree = Tree::build(&session, &FxHashSet::default(), None, &index);
+        let loose = &tree.items[tree.by_key["a.txt"] as usize];
+        assert_eq!(&*loose.hidden, &[packed::layer(0), packed::layer(1)]);
+        assert_eq!(tree.nodes[0].conflicts, 2);
+        assert_eq!(tree.text(&session, "misc", true), "misc/\n  test.txt\tlate.bsa\n");
+        assert!(!tree.patch(&session));
+    }
+
+    #[test]
     fn export_includes_collapsed_files_and_respects_filters() {
         let tmp = tempfile::tempdir().unwrap();
         let session = session(tmp.path());
@@ -161,7 +207,7 @@ mod tests {
         std::fs::create_dir_all(data.join("textures/sub")).unwrap();
         std::fs::write(data.join("textures/sub/file.dds"), "test").unwrap();
         let game = moon_overlay::scan_dir(&data).unwrap();
-        let tree = Tree::build(&session, &FxHashSet::default(), Some(&game));
+        let tree = Tree::build(&session, &FxHashSet::default(), Some(&game), &packed::Index::default());
         assert_eq!(tree.text(&session, "", true), "a.txt\tm\n");
         assert_eq!(tree.text(&session, "dds", true), "");
         assert!(tree.text(&session, "dds", false).starts_with("textures/\n  sub/\n    file.dds\t"));
@@ -178,11 +224,11 @@ mod tests {
             let i = &tree.items[tree.by_key[key] as usize];
             (i.winner == GAME, i.hidden.to_vec(), i.in_game)
         };
-        let virtual_only = Tree::build(&session, &open, None);
+        let virtual_only = Tree::build(&session, &open, None, &packed::Index::default());
         assert_eq!(virtual_only.items.len(), 1);
         assert_eq!(item(&virtual_only, "a.txt"), (false, vec![], false));
 
-        let mut real = Tree::build(&session, &open, Some(&game));
+        let mut real = Tree::build(&session, &open, Some(&game), &packed::Index::default());
         assert_eq!(item(&real, "a.txt"), (false, vec![GAME], true), "the mod replaces the game's file");
         assert_eq!(item(&real, "b.txt"), (true, vec![], true), "only the game has it");
         assert_eq!(real.nodes[0].conflicts, 1);

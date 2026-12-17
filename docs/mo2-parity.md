@@ -122,7 +122,8 @@ for proposed work and changes to MO2's interactions.
 - [x] Context menu: open, reveal in Explorer, open the winning mod's information, hide a file
 - [x] Expand / collapse all from the header and individual subtrees from the context menu
 - [x] Export the tree to text with file origins, including collapsed folders and respecting filters
-- [ ] Show files from archives, show hidden files and un-hide them here (available in Mod Files)
+- [x] Show files from BSA and BA2 archives in Data (optional, read-only, includes archives without a matching plugin)
+- [ ] Show hidden files and un-hide them here (available in Mod Files)
 - [x] Add the winning executable from Data with its working directory and launch arguments
 - [ ] Open with VFS, execute, execute with VFS, preview
 

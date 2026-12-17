@@ -10,6 +10,7 @@
 
 mod build;
 mod game;
+mod packed;
 mod row;
 mod rows;
 mod tree;
@@ -51,6 +52,8 @@ pub(super) struct DataPanel {
     only_conflicts: bool,
     /// The real data view: the game's data folder under the mods.
     real: bool,
+    show_archives: bool,
+    packed: packed::Index,
     game: game::GameData,
     sort: SortBy,
     /// The rows must be rebuilt (folder toggled, filter changed).
@@ -95,7 +98,10 @@ fn source_of(session: &Session, layer: u32, rel: &str) -> PathBuf {
     moon_overlay::path::join(&dir, rel)
 }
 
-fn layer_name(session: &Session, layer: u32) -> &str {
+fn layer_name<'a>(session: &'a Session, sources: &'a [packed::Source], layer: u32) -> &'a str {
+    if let Some(source) = packed::source(sources, layer) {
+        return &source.label;
+    }
     if layer == GAME {
         return t(k::tree::GAME_DATA);
     }
@@ -105,7 +111,10 @@ fn layer_name(session: &Session, layer: u32) -> &str {
 impl DataPanel {
     fn export_menu(&self, ui: &mut Ui, ctx: &mut PanelCtx<'_>) {
         if ui
-            .add_enabled(!self.real || !self.game.scanning(), egui_glass::MenuItem::new(t(k::tree::EXPORT_TREE)))
+            .add_enabled(
+                (!self.real || !self.game.scanning()) && !self.packed.scanning(),
+                egui_glass::MenuItem::new(t(k::tree::EXPORT_TREE)),
+            )
             .clicked()
         {
             ui.close();
@@ -141,6 +150,22 @@ impl DataPanel {
                 self.key = None;
             }
             self.dirty |= ui.add(Switch::new(&mut self.only_conflicts, t(k::tree::ONLY_CONFLICTS))).changed();
+            if ctx.session.instance.game.plugins.is_some() {
+                if ui
+                    .add(Switch::new(&mut self.show_archives, t(k::tree::SHOW_ARCHIVES)))
+                    .on_hover_text(t(k::tree::ARCHIVE_HINT))
+                    .changed()
+                {
+                    self.key = None;
+                    ui.ctx().request_repaint();
+                }
+                if self.packed.scanning() {
+                    ui.add(egui::Spinner::new().size(12.0));
+                }
+                if !self.packed.errors.is_empty() {
+                    ui.label("⚠").on_hover_text(self.packed.errors.join("\n"));
+                }
+            }
             if self.real {
                 let dir = ctx.session.instance.target_dir();
                 let open = ui.add(Button::new(t(k::tree::OPEN_GAME_DATA)).small().ghost());
@@ -166,8 +191,9 @@ impl DataPanel {
     /// Re-sort the tree by the header's column.
     fn order(&mut self, session: &Session) {
         let by_mod = self.sort.column == ORIGIN;
+        let sources = self.tree.sources.clone();
         self.tree.order(self.sort.descending, |item| {
-            if by_mod { layer_name(session, item.winner).to_lowercase() } else { String::new() }
+            if by_mod { layer_name(session, &sources, item.winner).to_lowercase() } else { String::new() }
         });
         self.dirty = true;
     }
@@ -202,10 +228,22 @@ impl Panel for DataPanel {
             }
         }
         if self.key != Some(ctx.generation) {
+            if self.show_archives && ctx.session.instance.game.plugins.is_some() {
+                self.packed.update(ctx.session, self.real);
+            } else {
+                self.packed = packed::Index::default();
+            }
+        }
+        if self.packed.poll() {
+            self.key = None;
+        } else if self.packed.scanning() {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if self.key != Some(ctx.generation) {
             // A toggle or a move keeps the file set: patch the winners instead of rebuilding.
             if self.key.is_none() || !self.tree.patch(ctx.session) {
                 let game = if self.real { self.game.files() } else { None };
-                self.tree = Tree::build(ctx.session, &self.open, game);
+                self.tree = Tree::build(ctx.session, &self.open, game, &self.packed);
             }
             self.key = Some(ctx.generation);
             if self.sort != SortBy::default() {
@@ -219,6 +257,8 @@ impl Panel for DataPanel {
             // data folder.
             ctx.requests.push(Request::Rescan);
             self.game.forget();
+            self.packed = packed::Index::default();
+            self.key = None;
         }
         let columns = [
             Col::new("name", t(k::common::COL_NAME), Width::Fill),
