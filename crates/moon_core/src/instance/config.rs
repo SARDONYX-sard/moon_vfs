@@ -44,6 +44,9 @@ pub struct Executable {
     /// Also shown as a button on the tool bar.
     #[serde(default)]
     pub toolbar: bool,
+    /// Alignment above the run pane when pinned.
+    #[serde(default)]
+    pub toolbar_side: ToolbarSide,
     /// Left out of the run list (kept for MO2 round trips).
     #[serde(default)]
     pub hidden: bool,
@@ -53,6 +56,14 @@ pub struct Executable {
     /// Process priority; `None` = what Windows gives (normal).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<ProcessPriority>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolbarSide {
+    Left,
+    #[default]
+    Right,
 }
 
 /// A program's process priority. No "realtime": it can starve input and the OS itself.
@@ -255,6 +266,19 @@ impl InstanceConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_pins_default_to_right_and_left_pins_round_trip() {
+        let mut exe: Executable = toml::from_str(
+            "title = 'Tool'
+binary = 'tool.exe'
+toolbar = true",
+        )
+        .unwrap();
+        assert_eq!(exe.toolbar_side, ToolbarSide::Right);
+        exe.toolbar_side = ToolbarSide::Left;
+        assert_eq!(toml::from_str::<Executable>(&toml::to_string(&exe).unwrap()).unwrap(), exe);
+    }
 
     #[test]
     fn expands_placeholders_and_relative_paths() {

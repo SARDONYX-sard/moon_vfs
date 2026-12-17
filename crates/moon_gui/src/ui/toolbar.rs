@@ -3,6 +3,7 @@
 
 use egui::{Align, Layout, Popup, RichText, Ui, vec2};
 use egui_glass::{Button, Palette};
+use moon_core::instance::{Executable, config::ToolbarSide};
 use moon_i18n::{k, t};
 
 use crate::{
@@ -123,8 +124,23 @@ impl App {
                 toolbar_menu(ui, &mut editing, &mut order, &mut hidden);
             }));
         }
+        // Match the resizable run pane, leaving room for tools and right-aligned pins.
+        if let Some(session) = &self.session {
+            let pins = session.instance.config.executables.iter().filter(|e| e.toolbar);
+            if pins.clone().any(|e| e.toolbar_side == ToolbarSide::Left) {
+                let pane = self
+                    .ctx
+                    .data_mut(|d| d.get_persisted::<f32>(super::loading::side_width_key()))
+                    .unwrap_or(ui.ctx().content_rect().width() * 0.38);
+                let free = ui.available_width();
+                let reserved = pins.count() as f32 * (40.0 + ui.spacing().item_spacing.x);
+                // Toolbar margins are 12 on each side, the pane has a 10 point inset.
+                ui.add_space((free - pane + 22.0).min(free - reserved).max(0.0));
+                self.pinned_programs(ui, ToolbarSide::Left);
+            }
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            self.pinned_programs(ui);
+            self.pinned_programs(ui, ToolbarSide::Right);
             if self.jobs.is_busy() {
                 ui.label(RichText::new(t(k::toolbar::RUNNING)).size(11.5).color(p.text2));
             }
@@ -144,11 +160,15 @@ impl App {
     }
 
     /// Programs pinned to the tool bar (MO2's executable shortcuts): their icon, one click runs.
-    /// Laid out right to left, so walked backwards to read in the list's order.
-    fn pinned_programs(&mut self, ui: &mut Ui) {
+    fn pinned_programs(&mut self, ui: &mut Ui, side: ToolbarSide) {
         let Some(session) = &self.session else { return };
         let exes = &session.instance.config.executables;
-        for (i, exe) in exes.iter().enumerate().rev().filter(|(_, e)| e.toolbar) {
+        for offset in 0..exes.len() {
+            let i = if side == ToolbarSide::Right { exes.len() - 1 - offset } else { offset };
+            let exe = &exes[i];
+            if !exe.toolbar || exe.toolbar_side != side {
+                continue;
+            }
             let texture = self.exe_icons.get(&self.ctx, &session.instance.expand(&exe.binary));
             let image = crate::ui::exe_icons::image(texture.as_ref(), 22.0).unwrap_or_else(|| Icon::Program.image());
             let button = Button::image(image, TOOL);
@@ -158,12 +178,25 @@ impl App {
                 self.actions.push(Action::Run(i));
             }
             response.context_menu(egui_glass::frost::menu_contents(|ui| {
-                if ui.add(egui_glass::MenuItem::new(t(k::common::REMOVE_FROM_TOOL_BAR))).clicked() {
-                    self.actions.push(Action::PinExecutable(i, false));
-                    ui.close();
-                }
+                pin_menu(ui, exe, i, &mut self.actions);
             }));
         }
+    }
+}
+
+pub(super) fn pin_menu(ui: &mut Ui, exe: &Executable, index: usize, actions: &mut Vec<Action>) {
+    for (side, label) in
+        [(ToolbarSide::Left, k::executables::TOOLBAR_LEFT), (ToolbarSide::Right, k::executables::TOOLBAR_RIGHT)]
+    {
+        if (!exe.toolbar || exe.toolbar_side != side)
+            && egui_glass::widgets::menu_item(ui, egui_glass::MenuItem::new(t(label)))
+        {
+            actions.push(Action::PinExecutable(index, Some(side)));
+        }
+    }
+    if exe.toolbar && egui_glass::widgets::menu_item(ui, egui_glass::MenuItem::new(t(k::common::REMOVE_FROM_TOOL_BAR)))
+    {
+        actions.push(Action::PinExecutable(index, None));
     }
 }
 

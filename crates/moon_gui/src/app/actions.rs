@@ -72,7 +72,7 @@ pub(crate) enum Action {
     /// Open the backup list of the mod list or load order.
     Backups(moon_core::BackupKind),
     /// Show (or stop showing) a program on the tool bar.
-    PinExecutable(usize, bool),
+    PinExecutable(usize, Option<moon_core::instance::config::ToolbarSide>),
     /// Create a desktop or Start menu shortcut for a program.
     Shortcut(usize, super::shortcut::Place),
 }
@@ -148,7 +148,10 @@ impl App {
                 if let Some(session) = &self.session {
                     let mut config = session.instance.config.clone();
                     if let Some(exe) = config.executables.get_mut(index) {
-                        exe.toolbar = pin;
+                        exe.toolbar = pin.is_some();
+                        if let Some(side) = pin {
+                            exe.toolbar_side = side;
+                        }
                         self.save_instance(config, false);
                     }
                 }

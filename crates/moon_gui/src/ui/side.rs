@@ -73,14 +73,7 @@ impl App {
                                     ui.close();
                                 }
                                 row.context_menu(egui_glass::frost::menu_contents(|ui| {
-                                    let pin = if exe.toolbar {
-                                        t(k::common::REMOVE_FROM_TOOL_BAR)
-                                    } else {
-                                        t(k::run::ADD_TO_TOOL_BAR)
-                                    };
-                                    if egui_glass::widgets::menu_item(ui, egui_glass::MenuItem::new(pin)) {
-                                        self.actions.push(Action::PinExecutable(i, !exe.toolbar));
-                                    }
+                                    super::toolbar::pin_menu(ui, exe, i, &mut self.actions);
                                 }));
                             }
                         });
@@ -115,15 +108,7 @@ impl App {
                     // MO2's shortcut button: tool bar, desktop, Start menu.
                     if let Some(exe) = exes.get(index).filter(|_| !visible.is_empty()) {
                         crate::ui::icons::menu(ui, Icon::Link, t(k::run::SHORTCUT), |ui| {
-                            let pin = if exe.toolbar {
-                                t(k::common::REMOVE_FROM_TOOL_BAR)
-                            } else {
-                                t(k::run::ADD_TO_TOOL_BAR)
-                            };
-                            if ui.add(egui_glass::MenuItem::new(pin)).clicked() {
-                                self.actions.push(Action::PinExecutable(index, !exe.toolbar));
-                                ui.close();
-                            }
+                            super::toolbar::pin_menu(ui, exe, index, &mut self.actions);
                             for place in [Place::Desktop, Place::StartMenu] {
                                 let item =
                                     egui_glass::MenuItem::new(tf(k::run::CREATE_SHORTCUT, &[("place", place.label())]));

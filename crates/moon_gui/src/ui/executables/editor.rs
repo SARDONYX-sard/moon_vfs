@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 use crate::ui::Switch;
 use egui::{ComboBox, RichText, ScrollArea, Ui};
 use egui_glass::{Button, Palette, widgets};
-use moon_core::instance::{Executable, config::GAME_DIR};
+use moon_core::instance::{
+    Executable,
+    config::{GAME_DIR, ToolbarSide},
+};
 use moon_i18n::{k, t, tf};
 
 use crate::ui::{
@@ -25,6 +28,19 @@ pub(super) struct Env<'a> {
     pub(super) mods: &'a [String],
 }
 
+struct ProgramDrag(usize);
+
+fn move_program(exes: &mut [Executable], from: usize, gap: usize) -> usize {
+    // The insertion gap is measured before removing the source row.
+    if gap > from {
+        exes[from..gap].rotate_left(1);
+        gap - 1
+    } else {
+        exes[gap..=from].rotate_right(1);
+        gap
+    }
+}
+
 pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Executable>, selected: &mut usize, env: &mut Env<'_>) {
     let p = Palette::get(ui.ctx());
     ui.horizontal_top(|ui| {
@@ -32,17 +48,36 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Executable>, selected: &mut usize, 
         ui.vertical(|ui| {
             ui.set_width(200.0);
             ScrollArea::vertical().id_salt("exe_list").max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
+                let mut rows = Vec::with_capacity(exes.len());
                 for (i, exe) in exes.iter().enumerate() {
                     let icon = env.icons.get(env.ctx, &(env.expand)(&exe.binary));
-                    ui.horizontal(|ui| {
-                        let image = exe_icons::image(icon.as_ref(), 16.0).unwrap_or_else(|| Icon::Program.image());
-                        ui.add(image.fit_to_exact_size(egui::vec2(16.0, 16.0)));
-                        let title =
-                            if exe.hidden { RichText::new(&exe.title).color(p.text3) } else { (&exe.title).into() };
-                        if ui.selectable_label(*selected == i, title).clicked() {
-                            *selected = i;
-                        }
-                    });
+                    let image = exe_icons::image(icon.as_ref(), 16.0).unwrap_or_else(|| Icon::Program.image());
+                    let title = if exe.hidden { RichText::new(&exe.title).color(p.text3) } else { (&exe.title).into() };
+                    let image = image.fit_to_exact_size(egui::vec2(16.0, 16.0));
+                    let button = egui::Button::selectable(*selected == i, (image, title, egui::Atom::grow()))
+                        .min_size(egui::vec2(ui.available_width(), 28.0))
+                        .truncate()
+                        .sense(egui::Sense::click_and_drag());
+                    let row = ui.add(button);
+                    if row.clicked() {
+                        *selected = i;
+                    }
+                    row.dnd_set_drag_payload(ProgramDrag(i));
+                    rows.push(row.rect);
+                }
+                crate::ui::drag_scroll::for_payload::<ProgramDrag>(ui);
+                if let Some(source) = egui::DragAndDrop::payload::<ProgramDrag>(ui.ctx())
+                    && source.0 < rows.len()
+                    && let Some(pos) = ui.ctx().pointer_interact_pos()
+                    && ui.ui_contains_pointer()
+                {
+                    let gap = rows.partition_point(|r| r.center().y < pos.y);
+                    let y = rows.get(gap).map_or_else(|| rows[gap - 1].bottom(), |r| r.top());
+                    ui.painter().hline(ui.min_rect().x_range(), y, egui::Stroke::new(2.0, p.accent));
+                    if ui.input(|i| i.pointer.primary_released()) {
+                        *selected = move_program(exes, source.0, gap);
+                        egui::DragAndDrop::clear_payload(ui.ctx());
+                    }
                 }
             });
             ui.horizontal(|ui| {
@@ -138,7 +173,13 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Executable>, selected: &mut usize, 
                 }
             });
             cpu_options(ui, exe);
-            ui.add(Switch::new(&mut exe.toolbar, t(k::executables::SHOW_IN_THE_TOOL_BAR)));
+            ui.horizontal(|ui| {
+                ui.add(Switch::new(&mut exe.toolbar, t(k::executables::SHOW_IN_THE_TOOL_BAR)));
+                if exe.toolbar {
+                    ui.selectable_value(&mut exe.toolbar_side, ToolbarSide::Left, t(k::executables::TOOLBAR_LEFT));
+                    ui.selectable_value(&mut exe.toolbar_side, ToolbarSide::Right, t(k::executables::TOOLBAR_RIGHT));
+                }
+            });
             ui.add(Switch::new(&mut exe.hidden, t(k::executables::HIDE_FROM_THE_RUN_LIST)));
         });
     });
@@ -219,6 +260,54 @@ fn cpu_options(ui: &mut Ui, exe: &mut Executable) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dragging_near_the_bottom_reaches_rows_beyond_the_viewport() {
+        use egui::{Event, RawInput, pos2};
+        let ctx = egui::Context::default();
+        let mut programs: Vec<_> = (0..30).map(|i| Executable { title: i.to_string(), ..Default::default() }).collect();
+        let mut selected = 1;
+        let mut env = Env {
+            ctx: &ctx,
+            icons: &mut ExeIcons::default(),
+            expand: &|_| PathBuf::new(),
+            game_dir: Path::new(""),
+            mods: &[],
+        };
+        let mut frame = |events| {
+            ctx.run_ui(RawInput { events, ..Default::default() }, |root| {
+                ui(root, &mut programs, &mut selected, &mut env);
+            })
+            .drop_without_applying_deltas();
+        };
+        let start = pos2(80.0, 14.0);
+        let end = pos2(80.0, 294.0);
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            pressed,
+            button: egui::PointerButton::Primary,
+            modifiers: egui::Modifiers::default(),
+        };
+        frame(vec![Event::PointerMoved(start)]);
+        frame(vec![button(start, true)]);
+        for _ in 0..30 {
+            frame(vec![Event::PointerMoved(end)]);
+        }
+        frame(vec![button(end, false)]);
+        assert!(selected > 10, "dropped at {selected}");
+        assert_eq!(programs[selected].title, "0");
+    }
+
+    #[test]
+    fn moving_a_program_tracks_its_new_index_and_preserves_other_rows() {
+        let mut programs = ["a", "b", "c", "d"].map(|title| Executable { title: title.into(), ..Default::default() });
+        assert_eq!(move_program(&mut programs, 1, 4), 3);
+        assert_eq!(programs.each_ref().map(|e| e.title.as_str()), ["a", "c", "d", "b"]);
+        assert_eq!(move_program(&mut programs, 3, 0), 0);
+        assert_eq!(move_program(&mut programs, 1, 2), 1);
+        assert_eq!(move_program(&mut programs, 1, 1), 1);
+        assert_eq!(programs.each_ref().map(|e| e.title.as_str()), ["b", "a", "c", "d"]);
+    }
 
     #[test]
     fn programs_in_the_game_folder_become_templates() {

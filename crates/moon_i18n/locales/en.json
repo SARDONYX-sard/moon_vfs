@@ -511,6 +511,8 @@
     "programs_folder": "the program's folder",
     "programs_started_through_the_virtual_file_system": "Programs started through the virtual file system The binary and working directory support %GAME_DIR% (game directory).",
     "remove": "Remove",
+    "toolbar_left": "Above Run (left)",
+    "toolbar_right": "Above Run (right)",
     "show_in_the_tool_bar": "Show in the tool bar",
     "start_in_hint": "The base folder used by the program to read and write files with relative paths. Leave empty to use the program’s folder. %GAME_DIR% refers to the game folder.",
     "start_in": "Start in",
