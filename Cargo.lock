@@ -453,25 +453,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "ba2"
-version = "3.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7fdb05c5c954898b463887df1145016492deee06e9a778f8af491c7cde14c210"
-dependencies = [
- "bitflags 2.13.2",
- "bstr",
- "directxtex",
- "flate2",
- "lzzzz",
- "memmap2",
- "thiserror 1.0.69",
-]
-
-[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
+
+[[package]]
+name = "bethesda_archive"
+version = "0.0.0"
 
 [[package]]
 name = "bethesda_save"
@@ -564,7 +553,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214"
 dependencies = [
  "memchr",
- "regex-automata",
  "serde_core",
 ]
 
@@ -1033,17 +1021,6 @@ dependencies = [
  "crypto-common",
  "ctutils",
  "zeroize",
-]
-
-[[package]]
-name = "directxtex"
-version = "1.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0f0cea4cfe7ef3eeeae77cbbe6c8eddb7e518b1af877ca788b7a9d4fde45e658"
-dependencies = [
- "bitflags 2.13.2",
- "cc",
- "winresult",
 ]
 
 [[package]]
@@ -1578,7 +1555,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
 dependencies = [
  "crc32fast",
- "libz-sys",
  "miniz_oxide 0.9.1",
  "zlib-rs",
 ]
@@ -2453,17 +2429,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "libz-sys"
-version = "1.1.33"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fee3f59f4321dab0c78d828942e7aa09d0bd8ad6e78a501977e6bf3d02938045"
-dependencies = [
- "cc",
- "pkg-config",
- "vcpkg",
-]
-
-[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2569,15 +2534,6 @@ name = "lzma-rust2"
 version = "0.26.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77b1ef24c57b441d91c7f70c72848ba55b1cf17838843d0a4ea75a9115284221"
-
-[[package]]
-name = "lzzzz"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ac94cca0c9c2ac03c63092f1377df5b83e4c35441f9d83a53ca214c58685f7bd"
-dependencies = [
- "cc",
-]
 
 [[package]]
 name = "maybe-dangling"
@@ -2784,7 +2740,7 @@ dependencies = [
 name = "moon_gui"
 version = "0.3.1"
 dependencies = [
- "ba2",
+ "bethesda_archive",
  "bethesda_save",
  "chardetng",
  "crossbeam-channel",
@@ -6002,24 +5958,6 @@ checksum = "a2bc6d36480b829272a5bdabf08e6dca8004761c1da7e35efef800540c66221b"
 dependencies = [
  "toml",
  "version_check",
-]
-
-[[package]]
-name = "winresult"
-version = "0.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fe1d4015321f3df114e73ccc695d62c1566b33b0a2d03d553b7dd65dc11f58d"
-dependencies = [
- "winresult-types",
-]
-
-[[package]]
-name = "winresult-types"
-version = "0.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7314fd4ed99b7cc41081400f5d072919967e7382d358bc9e7d72bdd1955e1e8"
-dependencies = [
- "bytemuck",
 ]
 
 [[package]]

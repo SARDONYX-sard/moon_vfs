@@ -1,0 +1,12 @@
+[package]
+name                   = "bethesda_archive"
+description            = "List the files of Bethesda archives (.bsa, .ba2) without reading their contents"
+version                = "0.0.0"
+authors.workspace      = true
+edition.workspace      = true
+rust-version.workspace = true
+license.workspace      = true
+repository.workspace   = true
+
+[lints]
+workspace = true
