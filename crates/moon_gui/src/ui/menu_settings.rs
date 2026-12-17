@@ -52,7 +52,7 @@ impl App {
         let previous = editor.menu;
         ComboBox::from_id_salt("mod_menu_kind").selected_text(editor.menu.title()).show_ui(
             ui,
-            egui_glass::frost::menu_contents(|ui| {
+            crate::ui::combo_contents(|ui| {
                 for menu in Menu::ALL {
                     ui.selectable_value(&mut editor.menu, menu, menu.title());
                 }

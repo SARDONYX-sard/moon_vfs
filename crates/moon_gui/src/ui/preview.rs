@@ -179,29 +179,30 @@ fn encoding_picker(
     let auto = format!("{} ({})", t(k::mod_info::PREVIEW_AUTO), detected.name());
     ui.horizontal(|ui| {
         ui.label(t(k::mod_info::PREVIEW_ENCODING));
-        egui::ComboBox::from_id_salt("preview_encoding")
-            .selected_text(selected.map(Encoding::name).unwrap_or(&auto))
-            .show_ui(
-                ui,
-                egui_glass::frost::menu_contents(|ui| {
-                    ui.selectable_value(&mut selected, None, &auto);
-                    for encoding in [
-                        encoding_rs::UTF_8,
-                        encoding_rs::UTF_16LE,
-                        encoding_rs::UTF_16BE,
-                        encoding_rs::WINDOWS_1252,
-                        encoding_rs::WINDOWS_1250,
-                        encoding_rs::WINDOWS_1251,
-                        encoding_rs::SHIFT_JIS,
-                        encoding_rs::EUC_JP,
-                        encoding_rs::GBK,
-                        encoding_rs::BIG5,
-                        encoding_rs::EUC_KR,
-                    ] {
-                        ui.selectable_value(&mut selected, Some(encoding), encoding.name());
-                    }
-                }),
-            );
+        let label = selected.map(Encoding::name).unwrap_or(&auto);
+        let button = ui.add(egui_glass::Button::new(format!("{label}  ▾")));
+        // The glass frame must surround the viewport. Inside ComboBox it instead
+        // follows the full, scrolling content rectangle beyond the clip bounds.
+        egui::Popup::menu(&button).width(button.rect.width().max(170.0)).show(egui_glass::frost::menu_contents(|ui| {
+            ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
+                ui.selectable_value(&mut selected, None, &auto);
+                for encoding in [
+                    encoding_rs::UTF_8,
+                    encoding_rs::UTF_16LE,
+                    encoding_rs::UTF_16BE,
+                    encoding_rs::WINDOWS_1252,
+                    encoding_rs::WINDOWS_1250,
+                    encoding_rs::WINDOWS_1251,
+                    encoding_rs::SHIFT_JIS,
+                    encoding_rs::EUC_JP,
+                    encoding_rs::GBK,
+                    encoding_rs::BIG5,
+                    encoding_rs::EUC_KR,
+                ] {
+                    ui.selectable_value(&mut selected, Some(encoding), encoding.name());
+                }
+            });
+        }));
     });
     selected
 }

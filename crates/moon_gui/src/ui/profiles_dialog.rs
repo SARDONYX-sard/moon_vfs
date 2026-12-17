@@ -157,7 +157,7 @@ fn follow_order(
             let shown = settings.order_from.as_deref().unwrap_or("—");
             egui::ComboBox::from_id_salt("order_from").selected_text(shown).width(150.0).show_ui(
                 ui,
-                egui_glass::frost::menu_contents(|ui| {
+                crate::ui::combo_contents(|ui| {
                     for other in names.iter().filter(|n| *n != name) {
                         let on = settings.order_from.as_deref() == Some(other.as_str());
                         if ui.selectable_label(on, other).clicked() && !on {

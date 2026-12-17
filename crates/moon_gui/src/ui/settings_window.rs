@@ -194,7 +194,7 @@ fn look(ui: &mut Ui, s: &mut GuiSettings, themes: &crate::ui::theme_list::Themes
         let shown = crate::ui::theme_list::label(themes, &s.theme);
         ComboBox::from_label(t(k::settings::THEME)).selected_text(shown).show_ui(
             ui,
-            egui_glass::frost::menu_contents(|ui| {
+            crate::ui::combo_contents(|ui| {
                 if let Some(name) = crate::ui::theme_list::entries(ui, themes, &s.theme) {
                     s.theme = name;
                 }
@@ -204,7 +204,7 @@ fn look(ui: &mut Ui, s: &mut GuiSettings, themes: &crate::ui::theme_list::Themes
     });
     ComboBox::from_label(t(k::settings::BACKDROP)).selected_text(backdrop_label(s.backdrop)).show_ui(
         ui,
-        egui_glass::frost::menu_contents(|ui| {
+        crate::ui::combo_contents(|ui| {
             for b in Backdrop::ALL {
                 ui.selectable_value(&mut s.backdrop, b, backdrop_label(b));
             }
@@ -258,7 +258,7 @@ fn general(ui: &mut Ui, s: &mut GuiSettings, languages: &[String]) -> bool {
     let shown = if s.language == "system" { moon_i18n::t(k::settings::LANGUAGE_SYSTEM) } else { s.language.as_str() };
     ComboBox::from_label(moon_i18n::t(k::settings::LANGUAGE)).selected_text(shown).show_ui(
         ui,
-        egui_glass::frost::menu_contents(|ui| {
+        crate::ui::combo_contents(|ui| {
             ui.selectable_value(&mut s.language, "system".to_owned(), moon_i18n::t(k::settings::LANGUAGE_SYSTEM));
             for lang in languages {
                 ui.selectable_value(&mut s.language, lang.clone(), lang.as_str());
@@ -277,7 +277,7 @@ fn general(ui: &mut Ui, s: &mut GuiSettings, languages: &[String]) -> bool {
     let selected = choices.iter().find(|(action, _)| *action == s.mod_double_click).map_or("", |(_, key)| t(*key));
     ComboBox::from_label(t(k::settings::MOD_DOUBLE_CLICK)).selected_text(selected).show_ui(
         ui,
-        egui_glass::frost::menu_contents(|ui| {
+        crate::ui::combo_contents(|ui| {
             for (action, key) in choices {
                 ui.selectable_value(&mut s.mod_double_click, action, t(key));
             }
@@ -306,7 +306,7 @@ fn launch(ui: &mut Ui, s: &mut GuiSettings) {
             .selected_text(backend_label(s.backend))
             .show_ui(
                 ui,
-                egui_glass::frost::menu_contents(|ui| {
+                crate::ui::combo_contents(|ui| {
                     for b in [BackendChoice::Auto, BackendChoice::Usvfs, BackendChoice::Link] {
                         ui.selectable_value(&mut s.backend, b, backend_label(b)).on_hover_text(backend_hint(b));
                     }
@@ -322,7 +322,7 @@ fn launch(ui: &mut Ui, s: &mut GuiSettings) {
             .selected_text(link_label(s.link_mode))
             .show_ui(
                 ui,
-                egui_glass::frost::menu_contents(|ui| {
+                crate::ui::combo_contents(|ui| {
                     for m in [LinkMode::Hardlink, LinkMode::Symlink, LinkMode::Copy] {
                         ui.selectable_value(&mut s.link_mode, m, link_label(m)).on_hover_text(link_hint(m));
                     }

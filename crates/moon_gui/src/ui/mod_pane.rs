@@ -161,7 +161,7 @@ fn profile_selector(ui: &mut Ui, session: &Session, profiles: &[String], actions
 
     egui::ComboBox::from_id_salt("profile").selected_text(current).width(width).show_ui(
         ui,
-        egui_glass::frost::menu_contents(|ui| {
+        crate::ui::combo_contents(|ui| {
             for profile in profiles {
                 if ui.selectable_label(profile == current, profile).clicked() && profile != current {
                     actions.push(Action::SwitchProfile(profile.clone()));

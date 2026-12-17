@@ -148,7 +148,7 @@ impl App {
             .selected_text(label(*level))
             .show_ui(
                 ui,
-                egui_glass::frost::menu_contents(|ui| {
+                crate::ui::combo_contents(|ui| {
                     for value in [LogLevel::Debug, LogLevel::Info, LogLevel::Warning, LogLevel::Error] {
                         ui.selectable_value(level, value, label(value));
                     }

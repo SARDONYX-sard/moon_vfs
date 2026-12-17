@@ -155,7 +155,7 @@ fn editor_ui(ui: &mut Ui, ed: &mut ThemeEditor, dir: &Path) -> Option<String> {
                 )
                 .show_ui(
                     ui,
-                    egui_glass::frost::menu_contents(|ui| {
+                    crate::ui::combo_contents(|ui| {
                         let current = ed.names.get(sel).map_or("", |(n, _)| n.as_str()).to_owned();
                         if let Some(name) = crate::ui::theme_list::entries(ui, &ed.names, &current) {
                             sel = ed.names.iter().position(|(n, _)| *n == name).unwrap_or(sel);

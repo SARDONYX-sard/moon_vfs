@@ -89,7 +89,7 @@ impl Tool for IniEditor {
             let mut picked = self.selected;
             egui::ComboBox::from_id_salt("ini_file").selected_text(name(&self.files[self.selected])).show_ui(
                 ui,
-                egui_glass::frost::menu_contents(|ui| {
+                crate::ui::combo_contents(|ui| {
                     for (i, file) in self.files.iter().enumerate() {
                         ui.selectable_value(&mut picked, i, name(file));
                     }
@@ -116,7 +116,7 @@ impl Tool for IniEditor {
                 .width(80.0)
                 .show_ui(
                     ui,
-                    egui_glass::frost::menu_contents(|ui| {
+                    crate::ui::combo_contents(|ui| {
                         ui.selectable_value(&mut vim, false, "Normal");
                         ui.selectable_value(&mut vim, true, "Vim");
                     }),
