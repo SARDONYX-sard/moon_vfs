@@ -32,6 +32,7 @@ pub(crate) struct RowsCache {
     rows: Vec<usize>,
     /// The same rows as ids (for Shift-click ranges).
     ids: Vec<ModId>,
+    enabled: EnabledCount,
     /// Bumped whenever `rows` is rebuilt: what derived caches compare against.
     version: u64,
     /// Conflict links of the picked mod.
@@ -125,8 +126,8 @@ impl RowsCache {
         if self.view.as_ref().is_some_and(|v| v.same_rows(view)) && self.ids == ids {
             return;
         }
-        self.ids.clear();
-        self.ids.extend(self.rows.iter().map(|&i| list.entries()[i].id));
+        self.ids = ids;
+        self.enabled = EnabledCount::from_rows(list, &self.rows);
         self.view = Some(view.clone());
         self.version = self.version.wrapping_add(1);
     }
@@ -167,9 +168,9 @@ impl Grid<'_> {
         } = self;
         let cols = column_layout(registry, view, ui.available_width() - links::GUTTER);
         cache.refresh(session, view, registry);
-        let all_enabled = all_enabled(session, cache.visible_ids());
-        if let Some(enabled) = header::show(ui, registry, &cols, view, links::GUTTER, all_enabled) {
-            actions.push(Action::Manage(crate::app::Manage::SetAllVisible(enabled)));
+        if let Some(enabled) = header::show(ui, registry, &cols, view, links::GUTTER, cache.enabled) {
+            let ids = toggle_targets(session.mods(), &cache.rows, enabled);
+            actions.push(Action::Manage(crate::app::Manage::SetAllVisible(ids, enabled)));
         }
         keyboard::handle(ui, session, view, selection, cache, actions, keyboard_blocked, vim_navigation);
         let picked = match selection.ids() {
@@ -260,15 +261,31 @@ impl Grid<'_> {
     }
 }
 
-/// Whether the visible mods (separators aside) are all enabled, none, or some.
-fn all_enabled(session: &moon_core::Session, visible: &[moon_core::ModId]) -> Option<bool> {
-    let mut states = visible
-        .iter()
-        .filter_map(|id| session.mods().get(*id))
-        .filter(|e| e.kind == moon_core::ModKind::Regular)
-        .map(|e| e.enabled);
-    let first = states.next()?;
-    states.all(|s| s == first).then_some(first)
+/// Use the final filtered indices for both the checkbox and its action. Looking up
+/// each id separately would scan the mod list once per row.
+fn regular_rows<'a>(list: &'a moon_core::ModList, rows: &'a [usize]) -> impl Iterator<Item = &'a moon_core::ModEntry> {
+    rows.iter().map(|&i| &list.entries()[i]).filter(|e| e.kind == moon_core::ModKind::Regular)
+}
+
+fn toggle_targets(list: &moon_core::ModList, rows: &[usize], enabled: bool) -> Vec<ModId> {
+    regular_rows(list, rows).filter(|e| e.enabled != enabled).map(|e| e.id).collect()
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct EnabledCount {
+    enabled: usize,
+    total: usize,
+}
+
+impl EnabledCount {
+    fn from_rows(list: &moon_core::ModList, rows: &[usize]) -> Self {
+        let mut count = Self::default();
+        for entry in regular_rows(list, rows) {
+            count.enabled += usize::from(entry.enabled);
+            count.total += 1;
+        }
+        count
+    }
 }
 
 /// Column widths in points: declared widths, the name column takes what is left.
@@ -323,5 +340,33 @@ fn finish_drag(ui: &mut Ui, area: Rect, drag: &mut Option<Drag>, line: Option<f3
             actions.push(Action::Drop(std::mem::take(&mut state.ids), target));
         }
         *drag = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use moon_core::{ModKind, ModList};
+
+    #[test]
+    fn header_only_targets_matching_regular_mods_even_in_collapsed_groups() {
+        let mut list = ModList::new();
+        let outside = list.push("Other", true, ModKind::Regular);
+        list.push("Match DLC", true, ModKind::Foreign);
+        let group = list.push("Match group", false, ModKind::Separator);
+        let on = list.push("Match one", true, ModKind::Regular);
+        let off = list.push("Match two", false, ModKind::Regular);
+        list.push("Unrelated", false, ModKind::Regular);
+        let mut view = ViewState::new();
+        view.toggle_collapsed(group);
+        let rows = |view: &ViewState| visible_rows(&list, view, |_, _| SortValue::Int(0));
+        assert_eq!(toggle_targets(&list, &rows(&view), false), [outside]);
+        view.filter = "match".into();
+        let filtered = rows(&view);
+        assert_eq!(EnabledCount::from_rows(&list, &filtered), EnabledCount { enabled: 1, total: 2 });
+        assert_eq!(toggle_targets(&list, &filtered, true), [off]);
+        assert_eq!(toggle_targets(&list, &filtered, false), [on]);
+        view.filter = "DLC".into();
+        assert_eq!(EnabledCount::from_rows(&list, &rows(&view)), EnabledCount::default());
     }
 }

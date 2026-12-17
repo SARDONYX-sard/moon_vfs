@@ -6,7 +6,7 @@ use crate::plugin_api::Registry;
 use egui::{Align2, CursorIcon, Rect, Sense, Stroke, TextStyle, Ui, pos2, vec2};
 use egui_glass::{MenuItem, Palette};
 use moon_grid::{SortBy, ViewState};
-use moon_i18n::{k, t};
+use moon_i18n::{k, t, tf};
 
 const HEADER_H: f32 = 26.0;
 /// Width of the grab area on a column's right edge.
@@ -15,16 +15,14 @@ const EDGE: f32 = 6.0;
 const DRAG_START: f32 = 6.0;
 
 /// `cols`: the columns as drawn, (index in the registry, width). `left`: space before the
-/// first column (the conflict-link gutter). `all_enabled`: whether the visible mods are all
-/// enabled (`Some(true)`), none (`Some(false)`) or some (`None`); drawn as a check box over
-/// the enabled column. Returns the state the user clicked it to.
+/// first column (the conflict-link gutter). Returns the state the user clicked the checkbox to.
 pub(super) fn show(
     ui: &mut Ui,
     registry: &Registry,
     cols: &[(usize, f32)],
     view: &mut ViewState,
     left: f32,
-    all_enabled: Option<bool>,
+    count: super::EnabledCount,
 ) -> Option<bool> {
     let mut set_all = None;
     let p = Palette::get(ui.ctx());
@@ -61,15 +59,22 @@ pub(super) fn show(
             SortBy::Column(id) => id == column.id(),
         };
         if column.id() == "enabled" {
-            // MO2-style "check all": checks or unchecks every visible mod.
-            let mut checked = all_enabled == Some(true);
-            let indeterminate = all_enabled.is_none();
+            let mut checked = count.total > 0 && count.enabled == count.total;
+            let indeterminate = count.enabled > 0 && !checked;
             let builder = egui::UiBuilder::new()
                 .max_rect(cell.shrink2(vec2(6.0, 0.0)))
                 .layout(egui::Layout::left_to_right(egui::Align::Center));
             let mut child = ui.new_child(builder);
             let check = egui::Checkbox::without_text(&mut checked).indeterminate(indeterminate);
-            if child.add(check).on_hover_text(t(k::mods::ENABLE_OR_DISABLE_ALL_VISIBLE_MODS)).changed() {
+            let hint = if view.is_filtered() {
+                k::mods::TOGGLE_MATCHING_MODS
+            } else {
+                k::mods::ENABLE_OR_DISABLE_ALL_VISIBLE_MODS
+            };
+            let response = child.add_enabled(count.total > 0, check).on_hover_ui(|ui| {
+                ui.label(tf(hint, &[("n", &count.total.to_string())]));
+            });
+            if response.changed() {
                 set_all = Some(checked);
             }
         } else {

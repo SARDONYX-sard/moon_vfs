@@ -24,8 +24,8 @@ pub(crate) enum Manage {
     SetColor(ModId, Option<[u8; 3]>),
     /// Replace a mod's meta data (version, notes, ...) from the information window.
     SetMeta(ModId, Box<moon_core::ModMeta>),
-    /// Enable or disable every visible regular mod (MO2's "enable all visible").
-    SetAllVisible(bool),
+    /// Regular mods targeted by the header checkbox at the time of the click.
+    SetAllVisible(Vec<ModId>, bool),
     OpenPath(PathBuf),
     /// Show a file selected in the file manager.
     Reveal(PathBuf),
@@ -256,13 +256,10 @@ impl App {
                 meta.color = color;
                 s.set_meta(id, meta).map(|()| String::new())
             }),
-            Manage::SetAllVisible(enabled) => {
-                let ids = self.rows.visible_ids().to_vec();
-                self.with_session(|s| {
-                    s.edit(|list| list.set_enabled(&ids, enabled));
-                    s.save().map(|()| String::new())
-                })
-            }
+            Manage::SetAllVisible(ids, enabled) => self.with_session(|s| {
+                s.edit(|list| list.set_enabled(&ids, enabled));
+                s.save().map(|()| String::new())
+            }),
             Manage::CreateProfile(name) => {
                 self.with_instance(|i| i.create_profile(&name, Default::default()).map(drop))
             }
