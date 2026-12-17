@@ -68,15 +68,14 @@ impl PluginsPanel {
             cells.body(ui, Some(name_cell.with_min_x(left.min(name_cell.right()))), &plugin.name, color);
         }
         cells.small(ui, head.cell(ORIGIN, rect), &self.derived.origin[i], p.text2, false);
-        let ext = plugin.name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
-        let badge = match () {
-            () if plugin.header.light || ext == "esl" => Some(("ESL", p.ok)),
-            () if plugin.header.master => Some(("ESM", p.accent)),
-            () => None,
+        let color = if plugin.header.light {
+            p.ok
+        } else if plugin.header.master {
+            p.accent
+        } else {
+            p.text2
         };
-        if let Some((label, c)) = badge {
-            cells.small(ui, head.cell(FLAGS, rect), label, c, false);
-        }
+        cells.small(ui, head.cell(FLAGS, rect), &self.derived.flags[i], color, false);
         cells.small(ui, head.cell(PRIORITY, rect), &i.to_string(), p.text2, true);
         let mono = egui::FontId::monospace(11.5);
         cells.text(ui, head.cell(INDEX, rect), &self.derived.index[i], mono, p.text, true);
@@ -90,7 +89,13 @@ impl PluginsPanel {
                 if !missing.is_empty() {
                     ui.label(RichText::new(tf(k::plugins::MISSING_MASTERS, &[("masters", missing)])).color(p.danger));
                 }
-                super::tooltip::show(ui, plugin, &self.derived.origin[i], missing);
+                super::tooltip::show(
+                    ui,
+                    plugin,
+                    &self.derived.origin[i],
+                    missing,
+                    ctx.session.plugin_companions(&plugin.name),
+                );
             }))
         } else {
             response

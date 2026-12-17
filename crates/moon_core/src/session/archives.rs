@@ -23,13 +23,19 @@ fn is_archive(name: &str) -> bool {
     lower.ends_with(".bsa") || lower.ends_with(".ba2")
 }
 
+pub(super) fn stem(name: &str) -> &str {
+    name.rsplit_once('.').map_or(name, |(base, _)| base)
+}
+
+/// Prefer an exact match, then the longest matching plugin name before a suffix.
+pub(super) fn candidates(archive: &str) -> impl Iterator<Item = &str> {
+    std::iter::successors(Some(stem(archive)), |name| name.rsplit_once(" - ").map(|(base, _)| base))
+}
+
 /// The plugin among `plugins` (enabled ones, any case) that loads `archive`.
 fn loader<'a>(archive: &str, plugins: &'a [String]) -> Option<&'a String> {
-    let stem = archive.rsplit_once('.').map_or(archive, |(s, _)| s).to_lowercase();
-    plugins.iter().find(|plugin| {
-        let base = plugin.rsplit_once('.').map_or(plugin.as_str(), |(s, _)| s).to_lowercase();
-        stem == base || stem.strip_prefix(&base).is_some_and(|rest| rest.starts_with(" - "))
-    })
+    candidates(&archive.to_lowercase())
+        .find_map(|base| plugins.iter().find(|plugin| stem(plugin).to_lowercase() == base))
 }
 
 impl Session {
@@ -87,6 +93,8 @@ mod tests {
         assert_eq!(loader("Fallout4 - Main.ba2", &plugins).map(String::as_str), Some("Fallout4.esm"));
         assert_eq!(loader("Cool Modding.bsa", &plugins), None);
         assert_eq!(loader("Other.bsa", &plugins), None);
+        let overlapping = ["Cool.esp".to_owned(), "Cool - Patch.esp".to_owned()];
+        assert_eq!(loader("Cool - Patch - Main.ba2", &overlapping), Some(&overlapping[1]));
         assert!(is_archive("a.BA2") && !is_archive("a.esp"));
     }
 }

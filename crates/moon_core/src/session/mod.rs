@@ -149,8 +149,9 @@ impl Session {
                 (id, Arc::new(files))
             })
             .collect();
-        self.plugin_state.by_mod = self.scans.iter().map(|(&id, files)| (id, plugins::root_plugins(files))).collect();
-        self.plugin_state.base = plugins::dir_plugins(&self.instance.target_dir());
+        self.plugin_state.by_mod =
+            self.scans.iter().map(|(&id, files)| (id, plugins::RootFiles::scanned(files))).collect();
+        self.plugin_state.base = plugins::RootFiles::directory(&self.instance.target_dir());
         // One small file per mod: read in parallel, thousands of mods are common.
         let entries: Vec<(ModId, PathBuf)> = self
             .profile
@@ -192,7 +193,7 @@ impl Session {
                 self.roots.insert(id, files.split_off_dir(root::DIR));
             }
             self.metas.insert(id, ModMeta::read(&dir));
-            self.plugin_state.by_mod.insert(id, plugins::root_plugins(&files));
+            self.plugin_state.by_mod.insert(id, plugins::RootFiles::scanned(&files));
             self.scans.insert(id, Arc::new(files));
             self.resolve();
         }

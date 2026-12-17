@@ -192,6 +192,7 @@
     "tip_master": "Master (ESM): loads before every regular plugin, whatever its place in the list.",
     "tip_masters": "Masters:",
     "tip_not_loaded": "(not enabled before this plugin)",
+    "tip_associated_files": "Associated files:",
     "tip_origin": "Origin:",
     "trust_hint": "Lua plugins are code written by others: turn on only those you trust. The code of a plugin that is off never runs."
   },

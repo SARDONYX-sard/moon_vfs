@@ -28,6 +28,21 @@ struct Derived {
     missing: Vec<String>,
     /// The providing mod's name, or `<data>` for the game's own files.
     origin: Vec<String>,
+    flags: Vec<String>,
+    flag_width: f32,
+}
+
+fn flag_label(kind: &str, files: &[String]) -> String {
+    let mut label = kind.to_owned();
+    for ext in ["INI", "BSA", "BA2"] {
+        if files.iter().any(|name| name.rsplit_once('.').is_some_and(|(_, e)| e.eq_ignore_ascii_case(ext))) {
+            if !label.is_empty() {
+                label.push(' ');
+            }
+            label.push_str(ext);
+        }
+    }
+    label
 }
 
 impl Derived {
@@ -35,7 +50,30 @@ impl Derived {
         let list = session.plugins();
         let light = session.instance.game.plugins.as_ref().is_some_and(|r| r.light);
         let mods = session.mods();
+        let flags: Vec<_> = list
+            .plugins()
+            .iter()
+            .map(|p| {
+                let kind = if p.header.light {
+                    "ESL"
+                } else if p.header.master {
+                    "ESM"
+                } else {
+                    ""
+                };
+                flag_label(kind, session.plugin_companions(&p.name))
+            })
+            .collect();
+        // Leave the name column its space when there are no companion flags.
+        let flag_width = match flags.iter().map(String::len).max().unwrap_or_default() {
+            0..=3 => 34.0,
+            4..=7 => 58.0,
+            8..=11 => 82.0,
+            _ => 110.0,
+        };
         Self {
+            flags,
+            flag_width,
             index: list.indexes(light).into_iter().map(Option::unwrap_or_default).collect(),
             missing: list.missing_masters().into_iter().map(|m| m.join(", ")).collect(),
             origin: list
@@ -157,7 +195,7 @@ impl PluginsPanel {
         match sort.column {
             row::NAME => shown.sort_by_cached_key(|&i| list[i].name.to_lowercase()),
             row::ORIGIN => shown.sort_by_cached_key(|&i| self.derived.origin[i].to_lowercase()),
-            row::FLAGS => shown.sort_by_key(|&i| std::cmp::Reverse(flag(i))),
+            row::FLAGS => shown.sort_by_key(|&i| std::cmp::Reverse((flag(i), &self.derived.flags[i]))),
             // Disabled plugins have no index: after the enabled ones, in load order.
             row::INDEX => shown.sort_by_key(|&i| (self.derived.index[i].is_empty(), i)),
             _ => {}
@@ -214,7 +252,7 @@ impl Panel for PluginsPanel {
         let columns = [
             Col::new("name", t(k::common::COL_NAME), Width::Fill),
             Col::new("mod", t(k::common::COL_MOD), Width::Share(0.22)),
-            Col::new("flags", t(k::plugins::COL_FLAGS), Width::Fixed(34.0)),
+            Col::new("flags", t(k::plugins::COL_FLAGS), Width::Fixed(self.derived.flag_width)),
             Col::new("priority", t(k::common::COL_PRIORITY), Width::Fixed(46.0)),
             Col::new("index", t(k::plugins::COL_INDEX), Width::Fixed(48.0)),
         ];
@@ -246,5 +284,18 @@ impl Panel for PluginsPanel {
                 crate::ui::drag_scroll::for_payload::<usize>(ui);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flags_keep_the_plugin_type_and_show_each_companion_type_once() {
+        let files = ["Cool - Main.ba2", "Cool - Textures.BA2", "Cool.ini", "Cool.Bsa"].map(String::from);
+        assert_eq!(flag_label("ESL", &files), "ESL INI BSA BA2");
+        assert_eq!(flag_label("", &files[..2]), "BA2");
+        assert_eq!(flag_label("ESM", &[]), "ESM");
     }
 }

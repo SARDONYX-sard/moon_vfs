@@ -105,7 +105,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Lock or unlock plugin priorities per profile, including MO2 `lockedorder.txt` import and export
 - [x] Context menu: send to a numeric priority, open the origin mod's information
 - [x] Columns: priority and load order index, including light plugins
-- [ ] Additional flags for associated INI and BSA files
+- [x] INI, BSA and BA2 in the Flags column, with associated filenames in the tooltip
 
 ### Archives tab
 

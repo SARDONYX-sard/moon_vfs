@@ -8,7 +8,7 @@ use moon_i18n::{k, t};
 
 /// `origin`: the providing mod's name; `missing`: the masters not loaded before it, joined
 /// with `", "` (as the list keeps them).
-pub(super) fn show(ui: &mut Ui, plugin: &Plugin, origin: &str, missing: &str) {
+pub(super) fn show(ui: &mut Ui, plugin: &Plugin, origin: &str, missing: &str, files: &[String]) {
     let p = Palette::get(ui.ctx());
     ui.set_max_width(420.0);
     ui.label(RichText::new(&plugin.name).strong());
@@ -19,6 +19,9 @@ pub(super) fn show(ui: &mut Ui, plugin: &Plugin, origin: &str, missing: &str) {
         });
     };
     field(ui, t(k::plugins::TIP_ORIGIN), origin);
+    if !files.is_empty() {
+        field(ui, t(k::plugins::TIP_ASSOCIATED_FILES), &files.join(", "));
+    }
     if let Some(author) = &plugin.header.author {
         field(ui, t(k::plugins::TIP_AUTHOR), author);
     }

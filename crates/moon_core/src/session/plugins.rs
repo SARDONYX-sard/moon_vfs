@@ -17,34 +17,47 @@ use crate::{
     plugins::{Found, Header, PluginList, Stored, morrowind, txt},
 };
 
-const PLUGIN_EXTENSIONS: &[&str] = &[".esp", ".esm", ".esl"];
-
 /// Namespace of an instance's plugin orders (one row per profile).
 pub(super) fn namespace(instance: &str) -> String {
     format!("{}/{instance}", ns::PLUGINS)
 }
 
-/// Whether a (case-folded or not) file name is a plugin.
-fn is_plugin(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    PLUGIN_EXTENSIONS.iter().any(|ext| lower.ends_with(ext))
+/// Root files collected in the existing scan, so switching plugin tabs or changing
+/// load order does not walk the data directory again.
+#[derive(Debug, Default)]
+pub(super) struct RootFiles {
+    plugins: Vec<String>,
+    companions: Vec<String>,
 }
 
-/// Plugins at the root of a scanned mod (display names).
-pub(super) fn root_plugins(files: &ModFiles) -> Vec<String> {
-    files.iter().filter(|f| !f.rel.contains('/') && is_plugin(&f.rel)).map(|f| f.rel.to_string()).collect()
-}
+impl RootFiles {
+    fn collect(names: impl Iterator<Item = String>) -> Self {
+        let mut files = Self::default();
+        for name in names {
+            let Some((_, extension)) = name.rsplit_once('.') else { continue };
+            match extension.to_ascii_lowercase().as_str() {
+                "esp" | "esm" | "esl" => files.plugins.push(name),
+                "ini" | "bsa" | "ba2" => files.companions.push(name),
+                _ => {}
+            }
+        }
+        files
+    }
 
-/// Plugins in a real directory (the game's data directory).
-pub(super) fn dir_plugins(dir: &Path) -> Vec<String> {
-    std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| is_plugin(n))
-        .collect()
+    pub(super) fn scanned(files: &ModFiles) -> Self {
+        Self::collect(files.iter().filter(|f| !f.rel.contains('/')).map(|f| f.rel.to_string()))
+    }
+
+    pub(super) fn directory(dir: &Path) -> Self {
+        Self::collect(
+            std::fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .filter_map(|e| e.ok())
+                .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+                .filter_map(|e| e.file_name().into_string().ok()),
+        )
+    }
 }
 
 /// Session state for plugins.
@@ -54,10 +67,12 @@ pub(super) struct PluginState {
     /// The remembered order, including plugins not present right now (a mod switched off),
     /// so switching it on again restores their place.
     pub(super) order: Stored,
-    /// Root plugins of each scanned mod.
-    pub(super) by_mod: FxHashMap<ModId, Vec<String>>,
+    /// Plugins and related files of each scanned mod.
+    pub(super) by_mod: FxHashMap<ModId, RootFiles>,
     /// Plugins of the game data directory.
-    pub(super) base: Vec<String>,
+    pub(super) base: RootFiles,
+    /// Related file names by lower-case plugin stem, independent of plugin load order.
+    companions: FxHashMap<String, Vec<String>>,
     /// Primary plugins: the game's, then its Creation Club list.
     pub(super) primary: Vec<String>,
     headers: FxHashMap<PathBuf, Header>,
@@ -68,6 +83,12 @@ impl Session {
         &self.plugin_state.list
     }
 
+    /// Matching root INI and BSA/BA2 names, even for a disabled plugin.
+    pub fn plugin_companions(&self, name: &str) -> &[String] {
+        let stem = super::archives::stem(name).to_lowercase();
+        self.plugin_state.companions.get(&stem).map_or(&[], Vec::as_slice)
+    }
+
     /// Read what the plugin list needs from disk: stored order, game data plugins, CC list.
     pub(super) fn load_plugin_state(&mut self) -> Result<()> {
         let Some(rules) = &self.instance.game.plugins else { return Ok(()) };
@@ -75,7 +96,7 @@ impl Session {
         state.list.set_locks(&self.instance.profile_settings(&self.profile.name)?.locked_plugins);
         state.order =
             self.instance.store().get(&namespace(self.instance.name()), &self.profile.name)?.unwrap_or_default();
-        state.base = dir_plugins(&self.instance.target_dir());
+        state.base = RootFiles::directory(&self.instance.target_dir());
         state.primary = rules.primary.clone();
         if let Some(ccc) = &rules.ccc
             && let Ok(text) = std::fs::read_to_string(self.instance.config.game_dir.join(ccc))
@@ -98,20 +119,46 @@ impl Session {
         let mut add = |name: &str, origin: Option<ModId>, path: PathBuf| {
             found.insert(name.to_lowercase(), (name.to_owned(), origin, path));
         };
-        for name in &state.base {
+        let mut companions = FxHashMap::default();
+        let mut collect = |files: &RootFiles| {
+            for name in &files.companions {
+                companions.insert(name.to_lowercase(), name.clone());
+            }
+        };
+        collect(&state.base);
+        for name in &state.base.plugins {
             add(name, None, target.join(name));
         }
         for entry in self.profile.mods.active_layers() {
-            for name in state.by_mod.get(&entry.id).into_iter().flatten() {
+            let Some(files) = state.by_mod.get(&entry.id) else { continue };
+            collect(files);
+            for name in &files.plugins {
                 add(name, Some(entry.id), mods_dir.join(&*entry.name).join(name));
             }
         }
         let overwrite = self.instance.overwrite_dir();
-        for name in root_plugins(&self.overwrite) {
+        let files = RootFiles::scanned(&self.overwrite);
+        collect(&files);
+        for name in files.plugins {
             let path = overwrite.join(&name);
             add(&name, None, path);
         }
 
+        let stems: FxHashSet<_> = found.keys().map(|key| super::archives::stem(key)).collect();
+        state.companions.clear();
+        for (key, name) in companions {
+            let owner = if key.ends_with(".ini") {
+                Some(super::archives::stem(&key)).filter(|stem| stems.contains(stem))
+            } else {
+                super::archives::candidates(&key).find(|stem| stems.contains(stem))
+            };
+            if let Some(stem) = owner {
+                state.companions.entry(stem.to_owned()).or_default().push(name);
+            }
+        }
+        for names in state.companions.values_mut() {
+            names.sort_unstable();
+        }
         let found: Vec<Found> = found
             .into_values()
             .map(|(name, origin, path)| {
@@ -230,6 +277,36 @@ fn merge_order(current: &Stored, remembered: &Stored) -> Stored {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plugin_companions_follow_the_virtual_data_root() {
+        use crate::{AppHome, GameRegistry, Instance, InstanceConfig};
+        let tmp = tempfile::tempdir().unwrap();
+        let home = AppHome::open(tmp.path().join("h")).unwrap();
+        let data = tmp.path().join("game/Data");
+        std::fs::create_dir_all(&data).unwrap();
+        for name in ["Cool.esp", "Cool - Patch.esp", "Cool.ini", "Cool - Textures.bsa", "Cooler.bsa"] {
+            std::fs::write(data.join(name), "").unwrap();
+        }
+        let mut config = InstanceConfig::new("skyrimse", tmp.path().join("game"));
+        config.base_dir = Some(tmp.path().join("d"));
+        let instance = Instance::create(&home, &GameRegistry::default(), "I", config).unwrap();
+        let dir = instance.mods_dir().join("Extras");
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        for file in ["COOL.INI", "cool - Patch - Main.ba2", "sub/Cool.bsa", "Cool - Old.bsa.mohidden"] {
+            std::fs::write(dir.join(file), "").unwrap();
+        }
+        let mut session = Session::open(instance, "Default").unwrap();
+        let id = session.mods().entries()[0].id;
+        assert_eq!(session.plugin_companions("Cool.esp"), ["Cool - Textures.bsa", "Cool.ini"]);
+        session.edit(|m| m.set_enabled(&[id], true));
+        assert_eq!(session.plugin_companions("COOL.esp"), ["COOL.INI", "Cool - Textures.bsa"]);
+        assert_eq!(session.plugin_companions("Cool - Patch.esp"), ["cool - Patch - Main.ba2"]);
+        session.hide_files(id, &["COOL.INI"]).unwrap();
+        assert_eq!(session.plugin_companions("Cool.esp"), ["Cool - Textures.bsa", "Cool.ini"]);
+        session.edit(|m| m.set_enabled(&[id], false));
+        assert!(session.plugin_companions("Cool - Patch.esp").is_empty());
+    }
 
     #[test]
     fn plugins_follow_the_active_mods() {
