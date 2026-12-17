@@ -159,13 +159,16 @@ fn profile_selector(ui: &mut Ui, session: &Session, profiles: &[String], actions
     let current = session.profile.name.as_str();
     let width = (ui.available_width() - 400.0).clamp(80.0, 520.0);
 
-    egui::ComboBox::from_id_salt("profile").selected_text(current).width(width).show_ui(ui, |ui| {
-        for profile in profiles {
-            if ui.selectable_label(profile == current, profile).clicked() && profile != current {
-                actions.push(Action::SwitchProfile(profile.clone()));
+    egui::ComboBox::from_id_salt("profile").selected_text(current).width(width).show_ui(
+        ui,
+        egui_glass::frost::menu_contents(|ui| {
+            for profile in profiles {
+                if ui.selectable_label(profile == current, profile).clicked() && profile != current {
+                    actions.push(Action::SwitchProfile(profile.clone()));
+                }
             }
-        }
-    });
+        }),
+    );
 
     if ui.add(icons::small(Icon::Profiles)).on_hover_text(t(k::mods::MANAGE_PROFILES)).clicked() {
         actions.push(Action::Open(crate::ui::dialogs::Dialog::Profiles { selected: None, options: None }));
@@ -239,17 +242,20 @@ fn order_like_profile(ui: &mut Ui, session: &Session, actions: &mut Vec<Action>)
         .collect();
 
     ui.add_enabled_ui(!others.is_empty(), |ui| {
-        ui.menu_button(t(k::mods::ORDER_LIKE_PROFILE), |ui| {
-            for name in others {
-                let response =
-                    ui.add(egui_glass::MenuItem::new(&name)).on_hover_text(t(k::mods::ORDER_LIKE_PROFILE_HINT));
+        ui.menu_button(
+            t(k::mods::ORDER_LIKE_PROFILE),
+            egui_glass::frost::menu_contents(|ui| {
+                for name in others {
+                    let response =
+                        ui.add(egui_glass::MenuItem::new(&name)).on_hover_text(t(k::mods::ORDER_LIKE_PROFILE_HINT));
 
-                if response.clicked() {
-                    actions.push(Action::Manage(Manage::OrderLike(name)));
-                    ui.close();
+                    if response.clicked() {
+                        actions.push(Action::Manage(Manage::OrderLike(name)));
+                        ui.close();
+                    }
                 }
-            }
-        });
+            }),
+        );
     });
 }
 

@@ -49,7 +49,7 @@ use egui_glass::Palette;
 use crate::app::App;
 
 impl App {
-    pub(crate) fn draw(&mut self, ui: &mut Ui) {
+    pub(crate) fn draw(&mut self, ui: &mut Ui, background: Option<(&egui::TextureHandle, f32)>) {
         self.title_bar(ui);
         self.status_bar(ui);
 
@@ -84,10 +84,10 @@ impl App {
         self.lua_ask_window();
         self.lua_mod_action_window();
         self.lua_permission_window();
-        self.theme_editor_window();
+        self.theme_editor_window(background);
         self.tool_window();
         self.gamebanana_window();
-        self.log_window();
+        self.log_window(background);
     }
 
     fn grid(&mut self, ui: &mut Ui) {

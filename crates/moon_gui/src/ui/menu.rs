@@ -126,7 +126,6 @@ impl App {
         if toolbar.changed() {
             self.actions.push(Action::SaveSettings);
         }
-        egui_glass::widgets::checkbox(ui, &mut self.log.open, t(k::menu::view::LOG));
     }
 
     fn tools_menu(&mut self, ui: &mut Ui) {

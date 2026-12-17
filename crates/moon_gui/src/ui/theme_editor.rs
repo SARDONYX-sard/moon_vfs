@@ -88,7 +88,7 @@ impl App {
 
     /// The editor in a window of its own (an OS window where the platform has them): moved
     /// anywhere, beside the main window, while the preview shows in the main window.
-    pub(super) fn theme_editor_window(&mut self) {
+    pub(super) fn theme_editor_window(&mut self, image: Option<(&egui::TextureHandle, f32)>) {
         let Some(mut ed) = self.theme_editor.take() else { return };
         let before = ed.editing;
         let mut open = true;
@@ -108,7 +108,7 @@ impl App {
             backdrop: if self.settings.backdrop.is_os() { Backdrop::Wallpaper } else { self.settings.backdrop },
             transparent: self.settings.transparent,
             custom_frame: false,
-            image: None,
+            image,
         };
         let id = egui::ViewportId::from_hash_of("theme_editor");
         self.ctx.clone().show_viewport_immediate(id, builder, |ui, _class| {

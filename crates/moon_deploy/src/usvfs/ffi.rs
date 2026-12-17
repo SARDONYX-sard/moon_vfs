@@ -31,6 +31,7 @@ pub(super) const LINKFLAG_RECURSIVE: u32 = 0x8;
 pub(super) const LOG_LEVEL_WARNING: u8 = 2;
 
 type Params = c_void;
+pub(super) type ReadLog = unsafe extern "system" fn(*mut c_char, usize, bool) -> bool;
 
 /// Function pointers of a loaded usvfs DLL.
 ///
@@ -42,6 +43,8 @@ pub(super) struct Api {
     pub free_parameters: unsafe extern "C" fn(*mut Params),
     pub set_instance_name: unsafe extern "C" fn(*mut Params, *const c_char),
     pub set_log_level: unsafe extern "C" fn(*mut Params, u8),
+    pub init_logging: Option<unsafe extern "system" fn(bool)>,
+    pub read_log: Option<ReadLog>,
     pub create_vfs: unsafe extern "system" fn(*const Params) -> BOOL,
     pub disconnect_vfs: unsafe extern "system" fn(),
     pub clear_virtual_mappings: unsafe extern "system" fn(),
@@ -100,6 +103,10 @@ impl Api {
             free_parameters: sym!("usvfsFreeParameters"),
             set_instance_name: sym!("usvfsSetInstanceName"),
             set_log_level: sym!("usvfsSetLogLevel"),
+            // SAFETY: optional exports with the signatures from usvfs.h.
+            init_logging: unsafe { lib.get(b"usvfsInitLogging") }.ok().map(|s| *s),
+            // SAFETY: as above.
+            read_log: unsafe { lib.get(b"usvfsGetLogMessages") }.ok().map(|s| *s),
             create_vfs: sym!("usvfsCreateVFS"),
             disconnect_vfs: sym!("usvfsDisconnectVFS"),
             clear_virtual_mappings: sym!("usvfsClearVirtualMappings"),
@@ -123,7 +130,7 @@ impl Api {
     }
 
     /// `usvfsCreateVFS` with a fresh parameter block for `instance`.
-    pub(super) fn create(&self, instance: &CStr) -> bool {
+    pub(super) fn create(&self, instance: &CStr, level: u8) -> bool {
         // SAFETY: the parameter block is created, used and freed within this call, and
         // `instance` is NUL-terminated.
         unsafe {
@@ -132,7 +139,7 @@ impl Api {
                 return false;
             }
             (self.set_instance_name)(params, instance.as_ptr());
-            (self.set_log_level)(params, LOG_LEVEL_WARNING);
+            (self.set_log_level)(params, level);
             let ok = (self.create_vfs)(params) != 0;
             (self.free_parameters)(params);
             ok

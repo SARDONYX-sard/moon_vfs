@@ -31,7 +31,6 @@
     },
     "view": {
       "absolute": "Absolute priorities",
-      "log": "Log",
       "toolbar": "Toolbar",
       "refresh": "Refresh",
       "relative": "Relative order (MO2)",
@@ -763,6 +762,7 @@
     "tab": "Archives"
   },
   "log": {
+    "level_hint": "Minimum level for the log window and daily files. The display filter changes immediately. USVFS collects at this level from the next launch.",
     "clear": "Clear",
     "copy": "Copy all",
     "empty": "No messages yet.",

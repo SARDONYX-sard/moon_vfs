@@ -11,6 +11,17 @@ use serde::{Deserialize, Serialize};
 /// Key of the settings in the store's settings namespace.
 const KEY: &str = "gui";
 
+/// Ordered as in the usvfs parameter block.
+#[repr(u8)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum LogLevel {
+    Debug = 0,
+    #[default]
+    Info = 1,
+    Warning = 2,
+    Error = 3,
+}
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum ModDoubleClick {
     #[default]
@@ -72,6 +83,7 @@ pub(crate) struct GuiSettings {
     pub view: ViewState,
     pub show_toolbar: bool,
     pub mod_double_click: ModDoubleClick,
+    pub log_level: LogLevel,
     pub toolbar_order: Vec<String>,
     pub toolbar_hidden: Vec<String>,
     /// Columns and sort of the side panel lists, by list id.
@@ -112,6 +124,7 @@ impl Default for GuiSettings {
             view: ViewState::new(),
             show_toolbar: true,
             mod_double_click: ModDoubleClick::default(),
+            log_level: LogLevel::default(),
             toolbar_order: Vec::new(),
             toolbar_hidden: Vec::new(),
             lists: moon_grid::ListViews::new(),
@@ -154,6 +167,8 @@ mod tests {
         let mut settings: GuiSettings = serde_json::from_str(r#"{"show_status_bar":false}"#).unwrap();
         assert!(settings.show_toolbar);
         assert_eq!(settings.mod_double_click, ModDoubleClick::Information);
+        assert_eq!(settings.log_level, LogLevel::Info);
+        settings.log_level = LogLevel::Warning;
         settings.mod_double_click = ModDoubleClick::OpenFolder;
         settings.show_toolbar = false;
         let saved = serde_json::to_string(&settings).unwrap();
@@ -161,5 +176,6 @@ mod tests {
         let loaded: GuiSettings = serde_json::from_str(&saved).unwrap();
         assert!(!loaded.show_toolbar);
         assert_eq!(loaded.mod_double_click, ModDoubleClick::OpenFolder);
+        assert_eq!(loaded.log_level, LogLevel::Warning);
     }
 }

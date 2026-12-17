@@ -12,7 +12,10 @@ use egui_glass::{
 use moon_core::session::ImportProgress;
 use moon_i18n::{k, t, tf};
 
-use crate::app::App;
+use crate::{
+    app::{Action, App},
+    settings::LogLevel,
+};
 
 /// Info and success messages stay this long, then fade; errors and work in progress stay.
 const LIFE: Duration = Duration::from_secs(10);
@@ -21,9 +24,8 @@ const FADE: Duration = Duration::from_secs(2);
 impl App {
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
         let p = Palette::get(&self.ctx);
-        let error = self.status.as_ref().is_some_and(|s| s.level == ToastLevel::Error);
         egui::Panel::bottom("status")
-            .exact_size(if error { 52.0 } else { 26.0 })
+            .exact_size(26.0)
             .show_separator_line(false)
             .frame(egui::Frame::NONE.inner_margin(Margin::symmetric(12, 0)))
             .show(ui, |ui| {
@@ -31,6 +33,7 @@ impl App {
                     egui::vec2(ui.available_width(), 26.0),
                     Layout::left_to_right(Align::Center),
                     |ui| {
+                        self.log_controls(ui);
                         if let Some(progress) = self.jobs.import_progress() {
                             show_import_progress(ui, &progress);
                             return;
@@ -119,15 +122,38 @@ impl App {
                         });
                     },
                 );
-                if error && self.status.is_some() {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add(egui_glass::Button::new(t(k::status::VIEW_LOG)).small()).clicked() {
-                            self.log.open = true;
-                            self.log.scroll_latest = true;
-                        }
-                    });
-                }
             });
+    }
+
+    fn log_controls(&mut self, ui: &mut egui::Ui) {
+        let level = &mut self.settings.log_level;
+        let before = *level;
+        let label = |value| match value {
+            LogLevel::Debug => "Debug",
+            LogLevel::Info => "Info",
+            LogLevel::Warning => "Warning",
+            LogLevel::Error => "Error",
+        };
+        egui::ComboBox::from_id_salt("log_level")
+            .width(84.0)
+            .selected_text(label(*level))
+            .show_ui(
+                ui,
+                egui_glass::frost::menu_contents(|ui| {
+                    for value in [LogLevel::Debug, LogLevel::Info, LogLevel::Warning, LogLevel::Error] {
+                        ui.selectable_value(level, value, label(value));
+                    }
+                }),
+            )
+            .response
+            .on_hover_text(t(k::log::LEVEL_HINT));
+        if *level != before {
+            self.actions.push(Action::SaveSettings);
+        }
+        if ui.add(egui_glass::Button::new(t(k::log::TITLE)).small()).on_hover_text(t(k::status::VIEW_LOG)).clicked() {
+            self.open_log();
+        }
+        ui.separator();
     }
 }
 

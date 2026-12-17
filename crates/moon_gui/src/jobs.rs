@@ -343,7 +343,14 @@ impl Jobs {
     /// The backend lives entirely on the job thread: usvfs keeps the VFS alive only while its
     /// controller is connected, and the link backend must clean the game directory only after
     /// the game has closed.
-    pub(crate) fn launch(&mut self, settings: &GuiSettings, launch: Launch, launched: std::sync::Arc<Launched>) {
+    pub(crate) fn launch(
+        &mut self,
+        settings: &GuiSettings,
+        launch: Launch,
+        launched: std::sync::Arc<Launched>,
+        sink: crate::ui::log_window::LogSink,
+    ) {
+        let log_level = settings.log_level;
         let (choice, link_mode, dll) = (settings.backend, settings.link_mode, settings.usvfs_dll.clone());
         self.spawn("launch", move || {
             let Launch {
@@ -383,7 +390,7 @@ impl Jobs {
                 // program is looked at; taken away when this closure returns, also on errors.
                 let mut root = moon_deploy::root::RootDeploy::new(state_dir.join("root"), link_mode);
                 root.mount(&game_dir, root_files, root_save, &plan.target).map_err(|e| e.to_string())?;
-                let mut backend = backend::make(choice, link_mode, dll, &state_dir)?;
+                let mut backend = backend::make(choice, link_mode, dll, &state_dir, log_level, sink)?;
                 backend_name = backend.name();
                 // The link backend leaves the documents folder alone: say so, the game would
                 // otherwise read other INIs than MO2 gives it, silently.

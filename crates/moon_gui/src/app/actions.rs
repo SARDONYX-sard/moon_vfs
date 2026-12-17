@@ -660,7 +660,7 @@ impl App {
         self.info(format!("Starting {}…", launch.title));
         let launched = std::sync::Arc::new(crate::jobs::Launched::default());
         self.running = Some((launch.title.clone(), launched.clone()));
-        self.jobs.launch(&self.settings, launch, launched);
+        self.jobs.launch(&self.settings, launch, launched, self.log.usvfs_sink());
     }
 
     fn import_mo2_games(&mut self) {

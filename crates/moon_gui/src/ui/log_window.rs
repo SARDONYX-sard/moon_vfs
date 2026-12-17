@@ -1,22 +1,73 @@
 //! The log: every status message of this run, newest last (MO2's log dock). The status bar
 //! shows one message for a few seconds; what scrolled by is here.
 
-use std::{collections::VecDeque, time::Instant};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex, PoisonError},
+    time::Instant,
+};
 
 use egui::{RichText, ScrollArea};
-use egui_glass::{Button, Palette, widgets::ToastLevel};
+use egui_glass::{Backdrop, Button, Palette, chrome, widgets::ToastLevel};
 use moon_i18n::{k, t};
 
 use crate::app::App;
+use crate::settings::LogLevel;
 
 mod writer;
+
+pub(crate) type LogSink = Box<dyn Fn(&str) + Send>;
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Kind {
+    Debug,
+    Info,
+    Busy,
+    Success,
+    Warning,
+    Error,
+    Usvfs,
+}
+
+impl Kind {
+    fn usvfs(line: &str) -> Self {
+        // The shared ring prefixes each message with its severity and PID.
+        let tag = line.trim_start().split_once(']').map(|(tag, _)| tag.trim_start_matches('['));
+        match tag.unwrap_or_default().to_ascii_lowercase().as_str() {
+            "d" | "debug" | "trace" => Self::Debug,
+            "w" | "warn" | "warning" => Self::Warning,
+            "e" | "error" | "critical" => Self::Error,
+            _ => Self::Info,
+        }
+    }
+
+    fn severity(self) -> LogLevel {
+        match self {
+            Self::Debug => LogLevel::Debug,
+            Self::Warning => LogLevel::Warning,
+            Self::Error => LogLevel::Error,
+            Self::Busy | Self::Info | Self::Success | Self::Usvfs => LogLevel::Info,
+        }
+    }
+}
+
+impl From<ToastLevel> for Kind {
+    fn from(level: ToastLevel) -> Self {
+        match level {
+            ToastLevel::Info => Self::Info,
+            ToastLevel::Success => Self::Success,
+            ToastLevel::Busy => Self::Busy,
+            ToastLevel::Error => Self::Error,
+        }
+    }
+}
 
 /// Lines kept: a long session with many installs stays small.
 const KEEP: usize = 2000;
 
 #[derive(Debug)]
 pub(crate) struct LogLine {
-    pub level: ToastLevel,
+    pub level: Kind,
     pub text: String,
     pub at: Instant,
 }
@@ -25,28 +76,63 @@ pub(crate) struct LogLine {
 #[derive(Debug)]
 pub(crate) struct Log {
     lines: VecDeque<LogLine>,
+    pending: Arc<Mutex<VecDeque<LogLine>>>,
     start: Instant,
-    pub open: bool,
-    pub scroll_latest: bool,
+    open: bool,
+    scroll_latest: bool,
     writer: Option<writer::Writer>,
 }
 
 impl Log {
     pub(crate) fn new(home: &moon_core::AppHome) -> Self {
+        Self::with_writer(writer::Writer::start(home.root().join("logs")))
+    }
+
+    fn with_writer(writer: Option<writer::Writer>) -> Self {
         Self {
             lines: VecDeque::new(),
+            pending: Arc::default(),
             start: Instant::now(),
             open: false,
             scroll_latest: false,
-            writer: writer::Writer::start(home.root().join("logs")),
+            writer,
         }
     }
 
-    pub(crate) fn push(&mut self, level: ToastLevel, text: &str) {
+    pub(crate) fn usvfs_sink(&self) -> LogSink {
+        let file = self.writer.as_ref().map(writer::Writer::usvfs_sink);
+        let pending = Arc::clone(&self.pending);
+        Box::new(move |text| {
+            if let Some(write) = &file {
+                write(text);
+            }
+            let line = LogLine { at: Instant::now(), level: Kind::usvfs(text), text: format!("[USVFS] {text}") };
+            let mut queue = pending.lock().unwrap_or_else(PoisonError::into_inner);
+            if queue.len() == KEEP {
+                queue.pop_front();
+            }
+            queue.push_back(line);
+        })
+    }
+
+    /// The launch job requests regular repaints, even with the log window closed.
+    /// The file sink already ran on the reader thread, so only update history here.
+    pub(crate) fn poll_usvfs(&mut self) {
+        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        if !pending.is_empty() {
+            let discard = (self.lines.len() + pending.len()).saturating_sub(KEEP);
+            self.lines.drain(..discard);
+            self.lines.append(&mut pending);
+        }
+    }
+
+    pub(crate) fn push(&mut self, level: Kind, text: &str, threshold: LogLevel) {
         if text.is_empty() {
             return;
         }
-        if let Some(writer) = &self.writer {
+        if level.severity() >= threshold
+            && let Some(writer) = &self.writer
+        {
             writer.push(level, text);
         }
         if self.lines.len() == KEEP {
@@ -65,51 +151,124 @@ impl Log {
         }
     }
 
-    fn text(&self) -> String {
-        self.lines.iter().map(|l| format!("{} {:?} {}\n", self.stamp(l.at), l.level, l.text)).collect()
+    fn visible(&self, threshold: LogLevel) -> impl Iterator<Item = &LogLine> {
+        self.lines.iter().filter(move |line| line.level.severity() >= threshold)
+    }
+
+    fn contents(&mut self, ui: &mut egui::Ui, threshold: LogLevel) {
+        let p = Palette::get(ui.ctx());
+        ui.horizontal(|ui| {
+            if ui.add(Button::new(t(k::log::COPY)).small()).clicked() {
+                ui.ctx().copy_text(
+                    self.visible(threshold)
+                        .map(|l| format!("{} {:?} {}\n", self.stamp(l.at), l.level, l.text))
+                        .collect(),
+                );
+            }
+            if ui.add(Button::new(t(k::log::CLEAR)).small().ghost()).clicked() {
+                self.lines.clear();
+            }
+        });
+        ui.add_space(4.0);
+        if self.visible(threshold).next().is_none() {
+            ui.label(RichText::new(t(k::log::EMPTY)).color(p.text3));
+            return;
+        }
+        let latest = std::mem::take(&mut self.scroll_latest);
+        ScrollArea::vertical().auto_shrink(false).stick_to_bottom(true).show(ui, |ui| {
+            for line in self.visible(threshold) {
+                let color = match line.level {
+                    Kind::Error => p.danger,
+                    Kind::Warning => p.warn,
+                    Kind::Debug | Kind::Busy => p.text2,
+                    _ => p.text,
+                };
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(self.stamp(line.at)).monospace().small().color(p.text3));
+                    ui.label(RichText::new(&line.text).color(color));
+                });
+            }
+            if latest {
+                ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
+            }
+        });
     }
 }
 
+fn viewport_id() -> egui::ViewportId {
+    egui::ViewportId::from_hash_of("log_window")
+}
+
 impl App {
-    pub(super) fn log_window(&mut self) {
+    pub(super) fn open_log(&mut self) {
+        if self.log.open {
+            self.ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Minimized(false));
+            self.ctx.send_viewport_cmd_to(viewport_id(), egui::ViewportCommand::Focus);
+        } else {
+            self.log.open = true;
+            self.log.scroll_latest = true;
+        }
+    }
+
+    pub(super) fn log_window(&mut self, image: Option<(&egui::TextureHandle, f32)>) {
         if !self.log.open {
             return;
         }
-        let mut open = true;
-        let log = &mut self.log;
-        egui_glass::GlassWindow::new("log", t(k::log::TITLE)).size(640.0, 320.0).show(&self.ctx, &mut open, |ui| {
-            let p = Palette::get(ui.ctx());
-            ui.horizontal(|ui| {
-                if ui.add(Button::new(t(k::log::COPY)).small()).clicked() {
-                    ui.ctx().copy_text(log.text());
-                }
-                if ui.add(Button::new(t(k::log::CLEAR)).small().ghost()).clicked() {
-                    log.lines.clear();
-                }
-            });
-            ui.add_space(4.0);
-            if log.lines.is_empty() {
-                ui.label(RichText::new(t(k::log::EMPTY)).color(p.text3));
+        let builder = egui::ViewportBuilder::default()
+            .with_title(format!("{} — {}", crate::APP_NAME, t(k::log::TITLE)))
+            .with_inner_size([720.0, 400.0])
+            .with_min_inner_size([320.0, 160.0])
+            .with_transparent(self.settings.transparent)
+            .with_resizable(true);
+        let surface = chrome::Surface {
+            backdrop: if self.settings.backdrop.is_os() { Backdrop::Wallpaper } else { self.settings.backdrop },
+            transparent: self.settings.transparent,
+            custom_frame: false,
+            image,
+        };
+        self.ctx.show_viewport_immediate(viewport_id(), builder, |ui, _class| {
+            if ui.input(|i| i.viewport().close_requested()) {
+                self.log.open = false;
                 return;
             }
-            let latest = std::mem::take(&mut log.scroll_latest);
-            ScrollArea::vertical().auto_shrink(false).stick_to_bottom(true).show(ui, |ui| {
-                for line in &log.lines {
-                    let color = match line.level {
-                        ToastLevel::Error => p.danger,
-                        ToastLevel::Busy => p.text2,
-                        _ => p.text,
-                    };
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(log.stamp(line.at)).monospace().small().color(p.text3));
-                        ui.label(RichText::new(&line.text).color(color));
-                    });
-                }
-                if latest {
-                    ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
-                }
+            chrome::paint_window(ui.ctx(), &surface);
+            egui::CentralPanel::no_frame().show(ui, |ui| {
+                egui::Frame::NONE.inner_margin(12).show(ui, |ui| self.log.contents(ui, self.settings.log_level));
             });
         });
-        self.log.open = open;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_usvfs_is_filterable_without_a_file_writer() {
+        let mut log = Log::with_writer(None);
+        let sink = log.usvfs_sink();
+        for text in ["[D] <12> debug", "[I] <12> info", "[W] <12> warning", "[E] <12> error"] {
+            sink(text);
+        }
+        log.poll_usvfs();
+        log.poll_usvfs();
+        assert_eq!(log.visible(LogLevel::Debug).count(), 4);
+        assert_eq!(log.visible(LogLevel::Info).count(), 3);
+        assert_eq!(log.visible(LogLevel::Warning).count(), 2);
+        assert_eq!(log.visible(LogLevel::Error).next().unwrap().text, "[USVFS] [E] <12> error");
+    }
+
+    #[test]
+    fn bursts_keep_the_newest_messages() {
+        let mut log = Log::with_writer(None);
+        log.push(Kind::Info, "old", LogLevel::Info);
+        let sink = log.usvfs_sink();
+        for _ in 0..KEEP {
+            sink("[D] repeated");
+        }
+        sink("[E] final");
+        log.poll_usvfs();
+        assert_eq!(log.lines.len(), KEEP);
+        assert_eq!(log.lines.back().unwrap().text, "[USVFS] [E] final");
     }
 }

@@ -24,7 +24,7 @@ for proposed work and changes to MO2's interactions.
 - [x] View › Toolbar toggle, saved across restarts
 - [ ] Status bar toggle deferred. The status bar stays visible.
 - [ ] View: menu bar toggle, toolbar icon sizes, icons/text/both
-- [x] View › Log
+- [x] Log button and level selector on the status bar
 - [x] Run: the executables
 - [x] Help: project page
 
@@ -144,7 +144,8 @@ for proposed work and changes to MO2's interactions.
 ### Status bar and log
 
 - [x] Status line
-- [x] Log window (View → Log): every message of the run, copy, clear
+- [x] Separate resizable log window with level filtering, copy and clear
+- [x] Live USVFS messages in the log window and daily files when the DLL supports logging
 
 ## Dialogs
 
@@ -162,7 +163,8 @@ for proposed work and changes to MO2's interactions.
       `nxm://` handler registration
 - [x] Plugins: enable, disable, configure and reload Lua plugins
 - [ ] Workarounds settings: force load libraries, lock GUI while running, archive invalidation
-- [ ] Diagnostics: log level, crash dumps
+- [x] Diagnostics: persistent log level (Debug, Info, Warning, Error)
+- [ ] Diagnostics: crash dumps
 
 ### Executables (editor)
 

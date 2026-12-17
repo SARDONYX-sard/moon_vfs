@@ -13,6 +13,7 @@
 //! usvfs replacement); MO2's own `usvfs_x64.dll` works too.
 
 mod ffi;
+mod logging;
 mod process;
 
 use std::{
@@ -57,6 +58,8 @@ pub struct UsvfsBackend {
     api: Api,
     instance: CString,
     connected: bool,
+    log_level: u8,
+    reader: Option<logging::Reader>,
 }
 
 impl UsvfsBackend {
@@ -68,7 +71,16 @@ impl UsvfsBackend {
     pub fn load(dll: &Path, instance: &str) -> Result<Self> {
         let api = Api::load(dll)?;
         let instance = CString::new(instance.replace('\0', "")).unwrap_or_default();
-        Ok(Self { api, instance, connected: false })
+        Ok(Self { api, instance, connected: false, log_level: ffi::LOG_LEVEL_WARNING, reader: None })
+    }
+
+    /// Forward shared log records until the backend is dropped. Levels follow
+    /// usvfs (debug 0, info 1, warning 2, error 3). Older DLLs may omit logging.
+    pub fn capture_logs(&mut self, level: u8, sink: impl Fn(&str) + Send + 'static) {
+        self.log_level = level.min(3);
+        if self.reader.is_none() {
+            self.reader = logging::Reader::start(&self.api, sink);
+        }
     }
 
     /// Prefer the packaged DLL and support older portable installations.
@@ -136,7 +148,7 @@ impl Backend for UsvfsBackend {
 
     fn mount(&mut self, plan: &MountPlan, _overlay: &Overlay) -> Result<()> {
         if !self.connected {
-            if !self.api.create(&self.instance) {
+            if !self.api.create(&self.instance, self.log_level) {
                 return Err(last_error("usvfsCreateVFS"));
             }
             self.connected = true;

@@ -11,8 +11,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use super::Kind;
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, TrySendError, bounded};
-use egui_glass::widgets::ToastLevel;
 use jiff::{Timestamp, tz::TimeZone};
 
 const CAPACITY: usize = 4096;
@@ -22,13 +22,13 @@ const RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 #[derive(Debug)]
 struct Entry {
     at: Timestamp,
-    level: ToastLevel,
+    level: Kind,
     text: String,
 }
 
 #[derive(Debug)]
 pub(super) struct Writer {
-    tx: Option<Sender<Entry>>,
+    tx: Option<Arc<Sender<Entry>>>,
     dropped: Arc<AtomicUsize>,
     worker: Option<JoinHandle<()>>,
 }
@@ -39,7 +39,7 @@ impl Writer {
         let dropped = Arc::new(AtomicUsize::new(0));
         let count = Arc::clone(&dropped);
         match thread::Builder::new().name("moon-log-writer".into()).spawn(move || run(&dir, &rx, &count)) {
-            Ok(worker) => Some(Self { tx: Some(tx), dropped, worker: Some(worker) }),
+            Ok(worker) => Some(Self { tx: Some(Arc::new(tx)), dropped, worker: Some(worker) }),
             Err(err) => {
                 report(&err);
                 None
@@ -47,13 +47,28 @@ impl Writer {
         }
     }
 
-    pub(super) fn push(&self, level: ToastLevel, text: &str) {
+    pub(super) fn push(&self, level: Kind, text: &str) {
         if let Some(tx) = &self.tx {
-            let entry = Entry { at: Timestamp::now(), level, text: text.to_owned() };
-            if let Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) = tx.try_send(entry) {
-                self.dropped.fetch_add(1, Ordering::Relaxed);
-            }
+            enqueue(tx, &self.dropped, level, text);
         }
+    }
+
+    // A running game must not keep the writer's channel open during GUI shutdown.
+    pub(super) fn usvfs_sink(&self) -> super::LogSink {
+        let weak = self.tx.as_ref().map(Arc::downgrade).unwrap_or_default();
+        let dropped = Arc::clone(&self.dropped);
+        Box::new(move |line| {
+            if let Some(tx) = weak.upgrade() {
+                enqueue(&tx, &dropped, Kind::Usvfs, line);
+            }
+        })
+    }
+}
+
+fn enqueue(tx: &Sender<Entry>, dropped: &AtomicUsize, level: Kind, text: &str) {
+    let entry = Entry { at: Timestamp::now(), level, text: text.to_owned() };
+    if let Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) = tx.try_send(entry) {
+        dropped.fetch_add(1, Ordering::Relaxed);
     }
 }
 
@@ -87,10 +102,13 @@ impl Output {
             self.file = Some((day, BufWriter::new(file)));
         }
         let level = match entry.level {
-            ToastLevel::Info => "INFO",
-            ToastLevel::Success => "SUCCESS",
-            ToastLevel::Error => "ERROR",
-            ToastLevel::Busy => "BUSY",
+            Kind::Debug => "DEBUG",
+            Kind::Info => "INFO",
+            Kind::Success => "SUCCESS",
+            Kind::Error => "ERROR",
+            Kind::Busy => "BUSY",
+            Kind::Warning => "WARN",
+            Kind::Usvfs => "USVFS",
         };
         let text = entry.text.replace('\r', "\\r").replace('\n', "\\n");
         if let Some((_, file)) = &mut self.file {
@@ -134,7 +152,7 @@ fn run(dir: &Path, rx: &Receiver<Entry>, dropped: &AtomicUsize) {
             }
             let count = dropped.swap(0, Ordering::Relaxed);
             if count != 0 {
-                let entry = Entry { at: now, level: ToastLevel::Error, text: format!("{count} log entries dropped") };
+                let entry = Entry { at: now, level: Kind::Error, text: format!("{count} log entries dropped") };
                 if let Err(err) = output.write(dir, &zone, &entry) {
                     report(&err);
                     dropped.fetch_add(count, Ordering::Relaxed);
@@ -177,12 +195,54 @@ fn cleanup(dir: &Path) {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "set MOON_TEST_USVFS_DLL to a log-enabled SARDONYX-sard/vfs DLL"]
+    fn shared_log_reaches_daily_file() {
+        use moon_deploy::{Backend as _, usvfs::UsvfsBackend};
+        use moon_overlay::{MountPlan, Overlay};
+
+        let dll = PathBuf::from(std::env::var_os("MOON_TEST_USVFS_DLL").unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let mut log = super::super::Log::with_writer(Writer::start(dir.path().to_owned()));
+        let instance = format!("moon_log_test_{}", std::process::id());
+        let mut backend = UsvfsBackend::load(&dll, &instance).unwrap();
+        backend.capture_logs(0, log.usvfs_sink());
+        let plan = MountPlan { target: dir.path().to_owned(), ..MountPlan::default() };
+        backend.mount(&plan, &Overlay::default()).unwrap();
+        drop(backend);
+        log.poll_usvfs();
+        assert!(log.lines.iter().any(|line| line.text.contains("[USVFS]") && line.text.contains(&instance)));
+        assert!(log.lines.iter().any(|line| line.text.contains("vfs disconnected")));
+        drop(log);
+        let text = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|file| fs::read_to_string(file.unwrap().path()).unwrap())
+            .collect::<String>();
+        assert!(text.lines().any(|line| line.contains("[USVFS]") && line.contains(&instance)));
+        assert!(text.contains("vfs disconnected"));
+    }
+
+    #[test]
+    fn sink_does_not_hold_writer_open_and_preserves_dll_tags() {
+        let dir = tempfile::tempdir().unwrap();
+        let writer = Writer::start(dir.path().to_owned()).unwrap();
+        let sink = writer.usvfs_sink();
+        sink("[W] <42> first\nsecond");
+        drop(writer);
+        sink("late");
+        let path = fs::read_dir(dir.path()).unwrap().next().unwrap().unwrap().path();
+        let text = fs::read_to_string(path).unwrap();
+        assert_eq!(text.lines().count(), 1);
+        assert!(text.contains("[USVFS] [W] <42> first\\nsecond"));
+    }
+
     #[test]
     fn drains_on_drop_and_appends() {
         let dir = tempfile::tempdir().unwrap();
         for text in ["first", "second"] {
             let writer = Writer::start(dir.path().to_owned()).unwrap();
-            writer.push(ToastLevel::Info, text);
+            writer.push(Kind::Info, text);
             drop(writer);
         }
         let text: String = fs::read_dir(dir.path())
@@ -203,7 +263,7 @@ mod tests {
                 .write(
                     dir.path(),
                     &TimeZone::UTC,
-                    &Entry { at: at.parse().unwrap(), level: ToastLevel::Info, text: "test".into() },
+                    &Entry { at: at.parse().unwrap(), level: Kind::Info, text: "test".into() },
                 )
                 .unwrap();
         }

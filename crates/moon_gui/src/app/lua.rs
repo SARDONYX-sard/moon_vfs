@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use egui_glass::widgets::ToastLevel;
+use crate::ui::log_window::Kind;
 use moon_core::{ModKind, Session, home::ns};
 use moon_lua::{Effect, Event, Host, Level, Message, Plugin, Snapshot, Values, snapshot};
 use serde::{Deserialize, Serialize};
@@ -131,11 +131,11 @@ impl App {
         match effect {
             Effect::Log(level, text) => {
                 let level = match level {
-                    Level::Info => ToastLevel::Info,
-                    // The log has no warning color: a warning reads like an error there.
-                    Level::Warn | Level::Error => ToastLevel::Error,
+                    Level::Info => Kind::Info,
+                    Level::Warn => Kind::Warning,
+                    Level::Error => Kind::Error,
                 };
-                self.log.push(level, &format!("[{plugin}] {text}"));
+                self.log.push(level, &format!("[{plugin}] {text}"), self.settings.log_level);
             }
             Effect::Notify(text) => self.info(format!("{plugin}: {text}")),
             Effect::SetEnabled(names, on) => {

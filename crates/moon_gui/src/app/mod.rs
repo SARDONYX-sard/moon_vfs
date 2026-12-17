@@ -248,7 +248,7 @@ impl App {
     /// Show a message in the status bar. Not a toast: scans and installs report often, and
     /// cards popping over the list for each would get in the way.
     pub(crate) fn notify(&mut self, level: ToastLevel, text: String) {
-        self.log.push(level, &text);
+        self.log.push(level.into(), &text, self.settings.log_level);
         self.status = Some(Status { text, level, at: Instant::now() });
     }
 
@@ -297,6 +297,7 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.apply_display(frame);
+        self.log.poll_usvfs();
         self.poll_jobs();
         self.poll_links();
 
@@ -313,16 +314,17 @@ impl eframe::App for App {
                 })
             }),
         );
+        let image = background.as_ref().map(|t| (t, self.settings.background_opacity));
         let rect = chrome::paint_window(
             &self.ctx,
             &chrome::Surface {
                 backdrop: self.settings.backdrop,
                 transparent: self.settings.transparent,
                 custom_frame: self.settings.custom_title_bar,
-                image: background.as_ref().map(|t| (t, self.settings.background_opacity)),
+                image,
             },
         );
-        self.draw(ui);
+        self.draw(ui, image);
         if self.settings.custom_title_bar {
             chrome::resize_edges(ui, rect);
         }

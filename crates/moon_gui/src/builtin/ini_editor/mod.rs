@@ -153,6 +153,7 @@ impl Tool for IniEditor {
                                 CodeEditor::new("ini_editor", &mut self.text)
                                     .language(&language::Ini)
                                     .keymap(keymap)
+                                    .minimap(true)
                                     .show(ui, &mut self.state)
                             })
                             .inner
