@@ -665,6 +665,7 @@ impl App {
             root,
             flagrum: session.flagrum_run(),
         };
+        self.run_window = super::RunWindow::new(exe.minimize_while_running);
         self.info(format!("Starting {}…", launch.title));
         let launched = std::sync::Arc::new(crate::jobs::Launched::default());
         self.running = Some((launch.title.clone(), launched.clone()));

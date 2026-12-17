@@ -50,6 +50,9 @@ pub struct Executable {
     /// Left out of the run list (kept for MO2 round trips).
     #[serde(default)]
     pub hidden: bool,
+    /// Minimize the manager after this program starts, until the run ends.
+    #[serde(default)]
+    pub minimize_while_running: bool,
     /// Logical CPUs the program may use (bit `n` = CPU `n`); `None` = all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cpu_affinity: Option<u64>,
@@ -266,6 +269,18 @@ impl InstanceConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn minimizing_is_opt_in_per_program() {
+        let mut exe: Executable = toml::from_str(
+            "title = 'Tool'
+binary = 'tool.exe'",
+        )
+        .unwrap();
+        assert!(!exe.minimize_while_running);
+        exe.minimize_while_running = true;
+        assert_eq!(toml::from_str::<Executable>(&toml::to_string(&exe).unwrap()).unwrap(), exe);
+    }
 
     #[test]
     fn existing_pins_default_to_right_and_left_pins_round_trip() {

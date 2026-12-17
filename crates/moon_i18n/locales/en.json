@@ -496,6 +496,7 @@
     "create_files_in_mod_instead_of_overwrite": "Create files in mod instead of overwrite",
     "executables": "Executables",
     "game_default": "game default",
+    "minimize_while_running": "Minimize the manager while running",
     "hide_from_the_run_list": "Hide from the run list",
     "limit_cpus": "Use only these CPUs",
     "limit_cpus_hint": "Some older games run better on fewer cores. Processes it starts (a launcher's game) get the same CPUs.",

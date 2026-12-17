@@ -172,7 +172,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Title, binary, start in, arguments, Steam App ID, create files in mod, hide
 - [ ] Reset to the game's defaults
 - [~] Game definitions support force loading libraries. The executable editor has no per-program controls
-- [ ] Minimize while running (optional, off by default)
+- [x] Minimize after a successful launch and restore on exit (per executable, off by default)
 
 ### Profiles
 

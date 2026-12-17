@@ -494,6 +494,7 @@
     "create_files_in_mod_instead_of_overwrite": "overwrite の代わりに Mod にファイルを作成",
     "executables": "実行ファイル",
     "game_default": "ゲームの既定",
+    "minimize_while_running": "実行中はマネージャーを最小化",
     "hide_from_the_run_list": "実行リストから隠す",
     "limit_cpus": "使うCPUを限定",
     "limit_cpus_hint": "古いゲームはコア数を減らすと安定する場合がある。このプログラムが起動するプロセス (ランチャーのゲーム) にも同じCPUが適用される。",

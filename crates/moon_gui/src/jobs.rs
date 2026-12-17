@@ -166,6 +166,11 @@ impl Launched {
         *self.pids.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = pids;
     }
 
+    /// The backend has successfully launched the program.
+    pub(crate) fn started(&self) -> bool {
+        !self.pids.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty()
+    }
+
     /// Whether `pid` is one of the programs running: what a plugin may change.
     pub(crate) fn has(&self, pid: u32) -> bool {
         self.pids.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&pid)

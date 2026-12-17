@@ -180,6 +180,7 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Executable>, selected: &mut usize, 
                     ui.selectable_value(&mut exe.toolbar_side, ToolbarSide::Right, t(k::executables::TOOLBAR_RIGHT));
                 }
             });
+            ui.add(Switch::new(&mut exe.minimize_while_running, t(k::executables::MINIMIZE_WHILE_RUNNING)));
             ui.add(Switch::new(&mut exe.hidden, t(k::executables::HIDE_FROM_THE_RUN_LIST)));
         });
     });

@@ -21,12 +21,14 @@ pub(crate) mod nexus_info;
 pub(crate) mod nxm_ipc;
 mod plugin_games;
 pub(crate) mod reveal;
+mod run_window;
 pub(crate) mod shortcut;
 pub(crate) mod translate;
 mod updates;
 
 use std::time::{Duration, Instant};
 
+use self::run_window::RunWindow;
 use crate::plugin_api::Registry;
 use egui_glass::{Palette, chrome};
 use moon_core::{AppHome, GameRegistry, ModId, Session};
@@ -97,6 +99,7 @@ pub(crate) struct App {
     pub log: crate::ui::log_window::Log,
     /// The program started by Run, while it runs: its title and handle (for Stop).
     pub running: Option<(String, std::sync::Arc<crate::jobs::Launched>)>,
+    run_window: RunWindow,
     /// The FOMOD wizard of an archive being installed.
     pub fomod: Option<Box<crate::ui::fomod::FomodWindow>>,
     /// The open "where do these files go" question of an install.
@@ -201,6 +204,7 @@ impl App {
             tool: None,
             gamebanana: None,
             running: None,
+            run_window: RunWindow::Idle,
             new_game: None,
             instance_manager: None,
             show_settings: false,
@@ -295,10 +299,21 @@ impl App {
 }
 
 impl eframe::App for App {
+    // A minimized window receives logic calls on job completion even when no UI is drawn.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_jobs();
+        if self.run_window != RunWindow::Idle {
+            let running = self.running.as_ref().map(|(_, launch)| launch.started());
+            let minimized = ctx.input(|i| i.viewport().minimized);
+            if let Some(value) = self.run_window.update(running, minimized) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(value));
+            }
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.apply_display(frame);
         self.log.poll_usvfs();
-        self.poll_jobs();
         self.poll_links();
 
         let background = self.background_texture();
