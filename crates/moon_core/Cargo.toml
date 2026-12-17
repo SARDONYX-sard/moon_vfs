@@ -9,27 +9,27 @@ license.workspace      = true
 repository.workspace   = true
 
 [dependencies]
-moon_game_db.workspace = true
-moon_archive.workspace = true
-moon_fomod.workspace   = true
-dirs.workspace         = true
-serde_json.workspace   = true
-moon_overlay.workspace = true
+moon_game_db.workspace  = true
+moon_archive.workspace  = true
+moon_fomod.workspace    = true
+dirs.workspace          = true
+serde_json.workspace    = true
+moon_overlay.workspace  = true
 moon_reloaded.workspace = true
-moon_flagrum.workspace = true
-moon_steam.workspace   = true
-moon_store.workspace   = true
-rayon.workspace        = true
-trash.workspace        = true
-rustc-hash.workspace   = true
-serde.workspace        = true
-thiserror.workspace    = true
-tempfile.workspace     = true
-toml.workspace         = true
+moon_flagrum.workspace  = true
+moon_steam.workspace    = true
+moon_store.workspace    = true
+rayon.workspace         = true
+trash.workspace         = true
+rustc-hash.workspace    = true
+serde.workspace         = true
+thiserror.workspace     = true
+tempfile.workspace      = true
+toml.workspace          = true
 
 [dev-dependencies]
 zstd.workspace = true
-zip = { workspace = true, features = ["deflate"] }
+zip            = { workspace = true, features = ["deflate"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 moon_deploy.workspace = true

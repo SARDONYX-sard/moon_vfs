@@ -2,7 +2,7 @@
 resolver = "3"
 # `cargo run` starts the GUI; the CLI is `cargo run -p moon_cli`.
 default-members = ["crates/moon_gui"]
-members         = ["crates/moon_core", "crates/moon_deploy", "crates/moon_grid", "crates/moon_gui", "crates/moon_overlay", "crates/moon_steam", "crates/moon_store", "crates/moon_archive", "crates/exe_icon", "crates/moon_i18n", "crates/bethesda_save", "crates/moon_loot", "crates/moon_nexus", "crates/moon_fomod", "crates/moon_game_db", "crates/moon_lua", "crates/moon_reloaded", "crates/moon_reloaded_boot", "crates/moon_flagrum", "crates/xtask"]
+members         = ["crates/moon_core", "crates/moon_deploy", "crates/moon_grid", "crates/moon_gui", "crates/moon_overlay", "crates/moon_steam", "crates/moon_store", "crates/moon_archive", "crates/exe_icon", "crates/moon_i18n", "crates/bethesda_save", "crates/moon_loot", "crates/moon_nexus", "crates/moon_fomod", "crates/moon_game_db", "crates/moon_glob", "crates/moon_lua", "crates/moon_reloaded", "crates/moon_reloaded_boot", "crates/moon_flagrum", "crates/xtask"]
 
 [workspace.package]
 version      = "0.3.1"
@@ -33,11 +33,13 @@ moon_reloaded = { path = "crates/moon_reloaded" }
 moon_steam    = { path = "crates/moon_steam" }
 moon_store    = { path = "crates/moon_store" }
 
-eframe = { version = "0.38.0", default-features = false }
-egui   = { version = "0.38.0", features = ["monochrome_emoji_fonts"] }
+eframe = { version = "0.38.1", default-features = false }
+egui   = { version = "0.38.1", features = ["monochrome_emoji_fonts"] }
 # SVG icons (and user icon files) through egui's image loaders.
-egui_extras = { version = "0.38.0", default-features = false, features = ["file", "image", "svg"] }
+egui_extras = { version = "0.38.1", default-features = false, features = ["file", "image", "svg"] }
 
+# Lists and reads Bethesda BSA and BA2 archives.
+ba2               = "3.0.1"
 chardetng         = "1.0.0"
 crossbeam-channel = "0.5.17"
 dirs              = "7.0.0"
@@ -57,30 +59,30 @@ lz4_flex = { version = "0.14.2", default-features = false, features = ["safe-dec
 # Checks the downloaded usvfs release of `cargo xtask dist`.
 md-5 = "0.11.0"
 # Lua plugins; vendored: no system Lua needed on any platform.
-mlua            = { version = "0.12.3", features = ["lua54", "vendored"] }
-mslnk           = "0.1.8"
-open            = "5.4.5"
-parking_lot     = "0.13.0"
-rayon           = "1.12.0"
-rfd             = "0.18.0"
-rmp-serde       = "1.3.1"
-roxmltree       = "0.21.2"
-rusqlite        = { version = "0.44.0", features = ["bundled"] }
-rustc-hash      = "2.1.4"
-serde           = { version = "1.0.230", features = ["derive"] }
-serde_json      = "1.0.157"
-sevenz-rust2    = { version = "0.27.0", default-features = false, features = ["aes256", "bzip2", "ppmd", "util"] }
-sha2            = "0.11.3"
-smallvec        = "2.0.0-rc.1"
-sys-locale      = "0.3.2"
-sysinfo         = { version = "0.40.5", default-features = false, features = ["system"] }
-tempfile        = "3.27.0"
-thiserror       = "2.0.21"
-toml            = "1.2.3"
-trash           = "5.4.0"
-zstd            = { version = "0.14.5", default-features = false }
-unrar           = "0.5.8"
-ureq            = { version = "3.6.0", features = ["json"] }
+mlua         = { version = "0.12.3", features = ["lua54", "vendored"] }
+mslnk        = "0.1.8"
+open         = "5.4.5"
+parking_lot  = "0.13.0"
+rayon        = "1.12.0"
+rfd          = "0.18.0"
+rmp-serde    = "1.3.1"
+roxmltree    = "0.21.3"
+rusqlite     = { version = "0.44.0", features = ["bundled"] }
+rustc-hash   = "2.1.5"
+serde        = { version = "1.0.230", features = ["derive"] }
+serde_json   = "1.0.157"
+sevenz-rust2 = { version = "0.28.0", default-features = false, features = ["aes256", "bzip2", "ppmd", "util"] }
+sha2         = "0.11.3"
+smallvec     = "2.0.0-rc.2"
+sys-locale   = "0.3.2"
+sysinfo      = { version = "0.40.5", default-features = false, features = ["system"] }
+tempfile     = "3.27.0"
+thiserror    = "2.0.21"
+toml         = "1.2.3"
+trash        = "5.4.2"
+zstd         = { version = "0.14.5", default-features = false }
+unrar        = "0.5.8"
+ureq         = { version = "3.6.0", features = ["json"] }
 windows-sys = { version = "0.101.0", features = [
   "Win32_Foundation",
   "Win32_Security",
