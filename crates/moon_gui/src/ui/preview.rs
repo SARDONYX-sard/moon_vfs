@@ -7,8 +7,10 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
+use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use egui::{Context, ScrollArea, TextureHandle};
 use egui_glass::{GlassWindow, Palette};
+use encoding_rs::Encoding;
 use image::{ImageFormat, ImageReader};
 use moon_i18n::{k, t};
 
@@ -38,20 +40,21 @@ pub(crate) fn supported(path: &Path) -> bool {
 }
 
 enum Content {
-    Text { text: String, truncated: bool },
+    Text { bytes: Vec<u8>, detected: &'static Encoding, text: String, truncated: bool },
     Image { texture: TextureHandle, dimensions: String },
 }
 
 pub(crate) struct Preview {
     path: PathBuf,
     raise: bool,
+    manual: Option<(&'static Encoding, String)>,
     result: Arc<OnceLock<Result<Content, String>>>,
 }
 
 impl Preview {
     pub(crate) fn open(ctx: &Context, path: PathBuf) -> Self {
         // Closing a preview drops its result slot. Late results cannot replace a newer one.
-        let preview = Self { path: path.clone(), raise: true, result: Arc::default() };
+        let preview = Self { path: path.clone(), raise: true, manual: None, result: Arc::default() };
         let result = Arc::downgrade(&preview.result);
         let ctx = ctx.clone();
         let worker = std::thread::Builder::new().name("file_preview".into()).spawn(move || {
@@ -83,7 +86,14 @@ impl Preview {
                 Some(Err(message)) => {
                     ui.colored_label(Palette::get(ctx).warn, message);
                 }
-                Some(Ok(Content::Text { text, truncated })) => {
+                Some(Ok(Content::Text { bytes, detected, text, truncated })) => {
+                    let previous = self.manual.as_ref().map(|(encoding, _)| *encoding);
+                    let selected = encoding_picker(ui, detected, previous);
+                    if previous != selected {
+                        self.manual =
+                            selected.map(|encoding| (encoding, encoding.decode_with_bom_removal(bytes).0.into_owned()));
+                    }
+                    let text = self.manual.as_ref().map_or(text, |(_, decoded)| decoded);
                     if *truncated {
                         ui.label(t(k::mod_info::PREVIEW_TRUNCATED));
                     }
@@ -127,27 +137,58 @@ fn load(ctx: &Context, path: &Path) -> Result<Content, String> {
     }
 }
 
+fn encoding_picker(
+    ui: &mut egui::Ui,
+    detected: &'static Encoding,
+    mut selected: Option<&'static Encoding>,
+) -> Option<&'static Encoding> {
+    let auto = format!("{} ({})", t(k::mod_info::PREVIEW_AUTO), detected.name());
+    ui.horizontal(|ui| {
+        ui.label(t(k::mod_info::PREVIEW_ENCODING));
+        egui::ComboBox::from_id_salt("preview_encoding")
+            .selected_text(selected.map(Encoding::name).unwrap_or(&auto))
+            .show_ui(
+                ui,
+                egui_glass::frost::menu_contents(|ui| {
+                    ui.selectable_value(&mut selected, None, &auto);
+                    for encoding in [
+                        encoding_rs::UTF_8,
+                        encoding_rs::UTF_16LE,
+                        encoding_rs::UTF_16BE,
+                        encoding_rs::WINDOWS_1252,
+                        encoding_rs::WINDOWS_1250,
+                        encoding_rs::WINDOWS_1251,
+                        encoding_rs::SHIFT_JIS,
+                        encoding_rs::EUC_JP,
+                        encoding_rs::GBK,
+                        encoding_rs::BIG5,
+                        encoding_rs::EUC_KR,
+                    ] {
+                        ui.selectable_value(&mut selected, Some(encoding), encoding.name());
+                    }
+                }),
+            );
+    });
+    selected
+}
+
 fn read_text(file: impl Read) -> Result<Content, String> {
     let mut bytes = Vec::new();
     file.take(TEXT_LIMIT as u64 + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
     let truncated = bytes.len() > TEXT_LIMIT;
     bytes.truncate(TEXT_LIMIT);
-    let encoding = encoding_rs::Encoding::for_bom(&bytes).map_or_else(
-        || {
-            // A truncated UTF-8 character at the boundary does not indicate a legacy file.
-            if std::str::from_utf8(&bytes).is_err_and(|e| e.error_len().is_some()) {
-                encoding_rs::SHIFT_JIS
-            } else {
-                encoding_rs::UTF_8
-            }
-        },
-        |(encoding, _)| encoding,
-    );
-    let (text, _, _) = encoding.decode(&bytes);
+    let detected = if let Some((encoding, _)) = Encoding::for_bom(&bytes) {
+        encoding
+    } else {
+        let mut detector = EncodingDetector::new(Iso2022JpDetection::Deny);
+        detector.feed(&bytes, !truncated);
+        detector.guess(None, Utf8Detection::Allow)
+    };
+    let text = detected.decode_with_bom_removal(&bytes).0.into_owned();
     if text.contains('\0') {
         return Err(t(k::mod_info::PREVIEW_BINARY).into());
     }
-    Ok(Content::Text { text: text.into_owned(), truncated })
+    Ok(Content::Text { bytes, detected, text, truncated })
 }
 
 #[cfg(test)]
@@ -168,16 +209,25 @@ mod tests {
             std::iter::once(0xfeff).chain(expected.encode_utf16()).flat_map(u16::to_le_bytes).collect();
         let (sjis, _, _) = encoding_rs::SHIFT_JIS.encode(expected);
         for bytes in [expected.as_bytes(), utf16.as_slice(), sjis.as_ref()] {
-            let Content::Text { text, truncated } = read_text(bytes).unwrap() else { panic!() };
+            let Content::Text { text, truncated, .. } = read_text(bytes).unwrap() else { panic!() };
             assert_eq!(text, expected);
             assert!(!truncated);
         }
     }
 
     #[test]
+    fn detects_windows_english_punctuation_and_accents() {
+        let expected = "Readme – “Install the mod” before launching. It’s a café.";
+        let (bytes, _, _) = encoding_rs::WINDOWS_1252.encode(expected);
+        let Content::Text { text, detected, .. } = read_text(bytes.as_ref()).unwrap() else { panic!() };
+        assert_eq!(detected, encoding_rs::WINDOWS_1252);
+        assert_eq!(text, expected);
+    }
+
+    #[test]
     fn bounds_text_and_rejects_binary_content() {
         let input = vec![b'a'; TEXT_LIMIT + 50];
-        let Content::Text { text, truncated } = read_text(input.as_slice()).unwrap() else { panic!() };
+        let Content::Text { text, truncated, .. } = read_text(input.as_slice()).unwrap() else { panic!() };
         assert_eq!(text.len(), TEXT_LIMIT);
         assert!(truncated);
         assert!(read_text(&b"abc\0xyz"[..]).is_err());

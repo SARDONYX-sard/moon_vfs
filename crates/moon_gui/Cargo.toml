@@ -19,6 +19,7 @@ winresource.workspace = true
 
 [dependencies]
 bethesda_save.workspace     = true
+chardetng.workspace         = true
 crossbeam-channel.workspace = true
 dirs.workspace              = true
 eframe                      = { workspace = true, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }

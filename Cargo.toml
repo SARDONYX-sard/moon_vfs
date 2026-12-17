@@ -38,6 +38,7 @@ egui   = { version = "0.38.0", features = ["monochrome_emoji_fonts"] }
 # SVG icons (and user icon files) through egui's image loaders.
 egui_extras = { version = "0.38.0", default-features = false, features = ["file", "image", "svg"] }
 
+chardetng         = "1.0.0"
 crossbeam-channel = "0.5.17"
 dirs              = "7.0.0"
 # Pin both crates together so the INI editor and the app share one egui_glass.

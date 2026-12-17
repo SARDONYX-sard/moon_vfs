@@ -734,6 +734,8 @@
     "wins_over": "優先する相手"
   },
   "mod_info": {
+    "preview_auto": "自動",
+    "preview_encoding": "文字コード",
     "preview": "プレビュー",
     "preview_truncated": "先頭の 128 KiB のみ表示しています。",
     "preview_binary": "このファイルはテキストとして表示できません。",
