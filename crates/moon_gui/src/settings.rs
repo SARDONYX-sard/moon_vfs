@@ -92,6 +92,8 @@ pub(crate) struct GuiSettings {
     pub last_instance: Option<String>,
     /// Id of the side panel tab shown last (ids survive tabs being added or reordered).
     pub side_tab: String,
+    /// Width of the right pane in logical points. The mod list fills the rest.
+    pub side_width: Option<f32>,
     /// Ids of side panel tabs the user hid (right-click on the tabs).
     pub hidden_tabs: Vec<String>,
     /// Optional Files tab in the mod information window.
@@ -134,6 +136,7 @@ impl Default for GuiSettings {
             lists: moon_grid::ListViews::new(),
             last_instance: None,
             side_tab: String::new(),
+            side_width: None,
             hidden_tabs: Vec::new(),
             mod_info_files: false,
             backend: BackendChoice::Auto,
@@ -178,6 +181,15 @@ impl GuiSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn side_width_survives_restart_and_defaults_for_old_settings() {
+        let mut settings: GuiSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings.side_width, None);
+        settings.side_width = Some(513.5);
+        let loaded: GuiSettings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert_eq!(loaded.side_width, Some(513.5));
+    }
 
     #[test]
     fn mod_info_files_is_opt_in_and_persists() {

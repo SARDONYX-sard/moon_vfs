@@ -128,10 +128,8 @@ impl App {
         if let Some(session) = &self.session {
             let pins = session.instance.config.executables.iter().filter(|e| e.toolbar);
             if pins.clone().any(|e| e.toolbar_side == ToolbarSide::Left) {
-                let pane = self
-                    .ctx
-                    .data_mut(|d| d.get_persisted::<f32>(super::loading::side_width_key()))
-                    .unwrap_or(ui.ctx().content_rect().width() * 0.38);
+                let window = ui.ctx().content_rect().width();
+                let pane = self.settings.side_width.unwrap_or(window * 0.38).min(window * 0.6);
                 let free = ui.available_width();
                 let reserved = pins.count() as f32 * (40.0 + ui.spacing().item_spacing.x);
                 // Toolbar margins are 12 on each side, the pane has a 10 point inset.
