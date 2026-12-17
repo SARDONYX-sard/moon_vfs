@@ -85,7 +85,7 @@ impl Dialog {
                 ui.label(t(title));
                 egui::ComboBox::from_id_salt(id).width(174.0).selected_text(&self.folders[*at].0).show_ui(
                     ui,
-                    crate::ui::combo_contents(|ui| {
+                    egui_glass::frost::menu_contents(|ui| {
                         for (i, (label, dir)) in self.folders.iter().enumerate() {
                             ui.selectable_value(at, i, label).on_hover_text(dir.display().to_string());
                         }

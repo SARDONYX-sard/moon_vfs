@@ -87,7 +87,7 @@ impl Editor {
                 ui.add_enabled_ui(!dirty, |ui| {
                     egui::ComboBox::from_id_salt("settings_file").selected_text(&page.title).width(300.0).show_ui(
                         ui,
-                        crate::ui::combo_contents(|ui| {
+                        egui_glass::frost::menu_contents(|ui| {
                             for (i, file) in self.pages.iter().enumerate() {
                                 ui.selectable_value(&mut selected, i, &file.title);
                             }

@@ -3,8 +3,6 @@
 //! instance the mod pane shows the welcome screen instead, and placeholders while one opens.
 
 pub(crate) mod backups;
-mod combo;
-pub(crate) use combo::combo_contents;
 pub(crate) mod dialogs;
 pub(crate) mod drag_scroll;
 pub(crate) mod exe_icons;

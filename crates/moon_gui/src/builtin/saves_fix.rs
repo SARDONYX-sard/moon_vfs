@@ -95,7 +95,7 @@ impl FixMods {
                             .selected_text(name(row.mods[row.chosen]))
                             .show_ui(
                                 ui,
-                                crate::ui::combo_contents(|ui| {
+                                egui_glass::frost::menu_contents(|ui| {
                                     for (at, &id) in row.mods.iter().enumerate() {
                                         ui.selectable_value(&mut row.chosen, at, name(id));
                                     }

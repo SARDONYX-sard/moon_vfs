@@ -162,7 +162,7 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Executable>, selected: &mut usize, 
                     };
                     ComboBox::from_id_salt("output_mod").selected_text(shown).width(180.0).show_ui(
                         ui,
-                        crate::ui::combo_contents(|ui| {
+                        egui_glass::frost::menu_contents(|ui| {
                             for name in env.mods {
                                 if ui.selectable_label(exe.output_mod == *name, name.as_str()).clicked() {
                                     exe.output_mod.clone_from(name);
@@ -230,7 +230,7 @@ fn cpu_options(ui: &mut Ui, exe: &mut Executable) {
         ui.label(t(k::executables::PRIORITY));
         ComboBox::from_id_salt("priority").selected_text(name(exe.priority)).width(140.0).show_ui(
             ui,
-            crate::ui::combo_contents(|ui| {
+            egui_glass::frost::menu_contents(|ui| {
                 for p in std::iter::once(None).chain(P::ALL.map(Some)) {
                     ui.selectable_value(&mut exe.priority, p, name(p));
                 }
