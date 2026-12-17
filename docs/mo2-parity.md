@@ -145,6 +145,8 @@ for proposed work and changes to MO2's interactions.
 
 - [x] Status line
 - [x] Separate resizable log window with level filtering, copy and clear
+- [x] Changing the level filters current history and applies to new application log file entries
+- [x] USVFS uses the selected capture level on the next launch
 - [x] Live USVFS messages in the log window and daily files when the DLL supports logging
 
 ## Dialogs

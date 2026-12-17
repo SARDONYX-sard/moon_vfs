@@ -244,6 +244,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn level_changes_refilter_history_and_only_affect_future_file_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut log = Log::with_writer(writer::Writer::start(dir.path().to_owned()));
+        log.push(Kind::Info, "before", LogLevel::Warning);
+        log.push(Kind::Warning, "warning", LogLevel::Warning);
+        assert_eq!(log.visible(LogLevel::Warning).count(), 1);
+        log.push(Kind::Info, "after", LogLevel::Info);
+        log.push(Kind::Debug, "details", LogLevel::Info);
+        assert_eq!(log.visible(LogLevel::Info).count(), 3);
+        assert_eq!(log.visible(LogLevel::Debug).count(), 4);
+        drop(log);
+
+        let saved: String = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
+        assert!(saved.contains("[WARN] warning"));
+        assert!(saved.contains("[INFO] after"));
+        assert!(!saved.contains("before"));
+        assert!(!saved.contains("details"));
+    }
+
+    #[test]
     fn live_usvfs_is_filterable_without_a_file_writer() {
         let mut log = Log::with_writer(None);
         let sink = log.usvfs_sink();
