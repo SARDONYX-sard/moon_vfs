@@ -7,7 +7,7 @@ use egui::Color32;
 use egui_code_editor::{Comment, Language, languages::Palette};
 
 #[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Ini;
+pub(crate) struct Ini;
 
 impl Language for Ini {
     fn comment(&self) -> Option<Comment> {

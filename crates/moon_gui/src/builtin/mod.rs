@@ -8,6 +8,7 @@ mod columns;
 mod data;
 mod downloads;
 mod ini_editor;
+pub(crate) use ini_editor::Ini;
 mod list;
 pub(crate) mod mod_files;
 mod plugins;

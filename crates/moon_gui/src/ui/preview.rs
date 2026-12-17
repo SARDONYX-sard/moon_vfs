@@ -9,6 +9,7 @@ use std::{
 
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use egui::{Context, ScrollArea, TextureHandle};
+use egui_code_editor::{CodeEditor, CodeEditorState, languages::Xml};
 use egui_glass::{GlassWindow, Palette};
 use encoding_rs::Encoding;
 use image::{ImageFormat, ImageReader};
@@ -22,9 +23,13 @@ enum Kind {
     Image(ImageFormat),
 }
 
-fn kind(path: &Path) -> Option<Kind> {
+fn extension(path: &Path) -> Option<String> {
     let path = if path.extension()?.eq_ignore_ascii_case("mohidden") { Path::new(path.file_stem()?) } else { path };
-    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    Some(path.extension()?.to_str()?.to_ascii_lowercase())
+}
+
+fn kind(path: &Path) -> Option<Kind> {
+    let ext = extension(path)?;
     match ext.as_str() {
         "txt" | "ini" | "cfg" | "conf" | "log" | "md" | "json" | "xml" | "toml" | "yaml" | "yml" | "csv" | "lua"
         | "psc" => Some(Kind::Text),
@@ -47,14 +52,14 @@ enum Content {
 pub(crate) struct Preview {
     path: PathBuf,
     raise: bool,
-    manual: Option<(&'static Encoding, String)>,
+    editor: Option<Box<TextPreview>>,
     result: Arc<OnceLock<Result<Content, String>>>,
 }
 
 impl Preview {
     pub(crate) fn open(ctx: &Context, path: PathBuf) -> Self {
         // Closing a preview drops its result slot. Late results cannot replace a newer one.
-        let preview = Self { path: path.clone(), raise: true, manual: None, result: Arc::default() };
+        let preview = Self { path: path.clone(), raise: true, editor: None, result: Arc::default() };
         let result = Arc::downgrade(&preview.result);
         let ctx = ctx.clone();
         let worker = std::thread::Builder::new().name("file_preview".into()).spawn(move || {
@@ -87,19 +92,13 @@ impl Preview {
                     ui.colored_label(Palette::get(ctx).warn, message);
                 }
                 Some(Ok(Content::Text { bytes, detected, text, truncated })) => {
-                    let previous = self.manual.as_ref().map(|(encoding, _)| *encoding);
-                    let selected = encoding_picker(ui, detected, previous);
-                    if previous != selected {
-                        self.manual =
-                            selected.map(|encoding| (encoding, encoding.decode_with_bom_removal(bytes).0.into_owned()));
-                    }
-                    let text = self.manual.as_ref().map_or(text, |(_, decoded)| decoded);
+                    let editor = self.editor.get_or_insert_with(|| Box::new(TextPreview::new(text.clone())));
+                    let selected = encoding_picker(ui, detected, editor.encoding);
+                    editor.set_encoding(selected, bytes, text);
                     if *truncated {
                         ui.label(t(k::mod_info::PREVIEW_TRUNCATED));
                     }
-                    ScrollArea::both().id_salt(&self.path).auto_shrink(false).show(ui, |ui| {
-                        ui.add(egui::Label::new(egui::RichText::new(text).monospace()).extend().selectable(true));
-                    });
+                    editor.show(ui, &self.path);
                 }
                 Some(Ok(Content::Image { texture, dimensions })) => {
                     ui.label(dimensions);
@@ -110,6 +109,41 @@ impl Preview {
             }
         });
         open
+    }
+}
+
+struct TextPreview {
+    encoding: Option<&'static Encoding>,
+    text: String,
+    state: CodeEditorState,
+}
+
+impl TextPreview {
+    fn new(text: String) -> Self {
+        Self { encoding: None, text, state: CodeEditorState::default() }
+    }
+
+    fn set_encoding(&mut self, selected: Option<&'static Encoding>, bytes: &[u8], auto: &str) {
+        if self.encoding != selected {
+            self.encoding = selected;
+            self.text =
+                selected.map_or_else(|| auto.to_owned(), |enc| enc.decode_with_bom_removal(bytes).0.into_owned());
+            self.state = CodeEditorState::default();
+        }
+    }
+
+    fn show(&mut self, ui: &mut egui::Ui, path: &Path) {
+        // Cursor and search offsets belong to a particular decoding of the document.
+        let id = ("file_preview", path, self.encoding.map(Encoding::name));
+        ScrollArea::both().id_salt(id).auto_shrink(false).show(ui, |ui| {
+            let editor = CodeEditor::new(id, &mut self.text).read_only(true).whitespace(false).minimap(true);
+            let editor = match extension(path).as_deref() {
+                Some("ini" | "cfg" | "conf") => editor.language(&crate::builtin::Ini),
+                Some("xml") => editor.language(&Xml),
+                _ => editor,
+            };
+            editor.show(ui, &mut self.state);
+        });
     }
 }
 
@@ -194,6 +228,38 @@ fn read_text(file: impl Read) -> Result<Content, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_editor_has_a_minimap_and_ignores_typed_edits() {
+        let ctx = Context::default();
+        let path = Path::new("settings.ini.mohidden");
+        let id = egui_code_editor::editor_id(("file_preview", path, None::<&str>));
+        let original = "[Display]\niSize W=1920\n".repeat(60);
+        let mut editor = TextPreview::new(original.clone());
+        let mut frame = |events| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(640.0, 320.0))),
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| editor.show(ui, path)).drop_without_applying_deltas();
+        };
+        frame(vec![]);
+        assert!(ctx.read_response(id.with("minimap")).is_some());
+        egui_code_editor::set_cursor(&ctx, id, 0);
+        frame(vec![egui::Event::Text("edit".into())]);
+        assert_eq!(editor.text, original);
+    }
+
+    #[test]
+    fn switching_back_to_auto_restores_the_original_preview() {
+        let mut editor = TextPreview::new("café".into());
+        let bytes = b"caf\xe9";
+        editor.set_encoding(Some(encoding_rs::UTF_8), bytes, "café");
+        assert_ne!(editor.text, "café");
+        editor.set_encoding(None, bytes, "café");
+        assert_eq!(editor.text, "café");
+    }
 
     #[test]
     fn recognizes_the_original_extension_of_hidden_files() {

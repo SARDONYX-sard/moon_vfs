@@ -7,6 +7,7 @@
 //! The text area is `egui_code_editor`'s: INI highlighting, line numbers, find; `Ctrl+S` saves.
 
 mod language;
+pub(crate) use language::Ini;
 
 use std::path::PathBuf;
 
@@ -151,7 +152,7 @@ impl Tool for IniEditor {
                             .max_width(rect.width())
                             .show(ui, |ui| {
                                 CodeEditor::new("ini_editor", &mut self.text)
-                                    .language(&language::Ini)
+                                    .language(&Ini)
                                     .keymap(keymap)
                                     .minimap(true)
                                     .show(ui, &mut self.state)

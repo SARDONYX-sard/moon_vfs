@@ -190,6 +190,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Nexus tab with local metadata, page link and on-demand version, author and summary
 - [x] Optional File tree tab (enable from the tab menu), with its own layout, search and file actions
 - [x] Read-only text, INI and image previews from file menus in Conflicts, Hidden files and File tree
+- [x] Text preview with encoding detection and override, line numbers, search, minimap and INI/XML highlighting
 - [ ] Tabs: optional plugins, categories
 
 ### Instances
