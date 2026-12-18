@@ -117,6 +117,10 @@ impl ViewState {
         self.clear_details();
     }
 
+    pub(crate) fn drags_group(&self, ids: &[ModId]) -> bool {
+        ids.iter().any(|id| self.collapsed.contains(id))
+    }
+
     pub fn toggle_collapsed(&mut self, separator: ModId) {
         if !self.collapsed.remove(&separator) {
             self.collapsed.insert(separator);

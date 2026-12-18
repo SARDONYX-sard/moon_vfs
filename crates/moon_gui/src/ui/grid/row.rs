@@ -72,7 +72,9 @@ impl Row<'_> {
         } else if resp.clicked() {
             let m = ui.input(|i| i.modifiers);
             selection.click(id, m.command, m.shift, visible);
-            if resp.double_clicked() && m.is_none() && entry.kind == ModKind::Regular {
+            if entry.kind == ModKind::Separator && m.is_none() && drag.is_none() {
+                out.action = Some(Action::ToggleCollapsed(id));
+            } else if resp.double_clicked() && m.is_none() && entry.kind == ModKind::Regular {
                 out.action = match self.double_click {
                     ModDoubleClick::Information => Some(Action::ModInfo(id)),
                     ModDoubleClick::OpenFolder => {
@@ -93,7 +95,7 @@ impl Row<'_> {
             if !selection.contains(id) {
                 selection.click(id, false, false, visible);
             }
-            *drag = Some(Drag { ids: selection.drag_set(id, list), target: None, hover: None });
+            *drag = Some(Drag { ids: selection.drag_rows(id, list, self.view), target: None, hover: None });
         }
         if let Some(state) = drag.as_mut()
             && let Some(pos) = ui.ctx().pointer_latest_pos()
@@ -101,12 +103,10 @@ impl Row<'_> {
             && pos.y < rect.bottom()
         {
             let side = drop_side(pos.y, rect.top(), rect.bottom());
-            state.target = Some(DropTarget { row: id, side });
+            let target = DropTarget { row: id, side };
+            state.target = Some(target);
             out.drop_line = Some(if side == moon_core::Side::Before { rect.top() } else { rect.bottom() });
-            // A drag held on a collapsed separator opens it, so its mods can be dropped among.
-            let closed =
-                entry.kind == ModKind::Separator && self.view.collapsed.contains(&id) && !state.ids.contains(&id);
-            if closed {
+            if entry.kind == ModKind::Separator && target.can_expand(self.view, &state.ids) {
                 let now = ui.input(|i| i.time);
                 match state.hover {
                     Some((on, since)) if on == id => {
@@ -173,14 +173,14 @@ impl Row<'_> {
 
         if separator {
             let band = Rect::from_min_max(rect.min, pos2(band_end, rect.bottom()));
-            out.action = out.action.or(super::separator::show(
+            super::separator::show(
                 ui,
                 band,
                 entry,
                 !row_ctx.collapsed,
                 crate::ui::mod_menu::color_preview(ui.ctx(), id)
                     .or_else(|| self.session.meta(id).and_then(|m| m.color)),
-            ));
+            );
         }
         resp.context_menu(|ui| {
             egui_glass::frost::menu(ui, |ui| {

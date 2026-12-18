@@ -5,6 +5,9 @@
 //! of priorities that may include hidden mods.
 
 use moon_core::{ModId, ModList};
+use rustc_hash::FxHashSet;
+
+use crate::ViewState;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Selection {
@@ -81,6 +84,23 @@ impl Selection {
             return vec![id];
         }
         list.entries().iter().map(|e| e.id).filter(|e| self.contains(*e)).collect()
+    }
+
+    /// Include the contents of each dragged folded separator without selecting hidden rows.
+    pub fn drag_rows(&self, id: ModId, list: &ModList, view: &ViewState) -> Vec<ModId> {
+        let ids = self.drag_set(id, list);
+        if !view.drags_group(&ids) {
+            return ids;
+        }
+        let mut moving: FxHashSet<_> = ids.iter().copied().collect();
+        for separator in ids {
+            if view.collapsed.contains(&separator)
+                && let Some(group) = list.separator_group(separator)
+            {
+                moving.extend(list.entries()[group].iter().map(|entry| entry.id));
+            }
+        }
+        list.entries().iter().map(|entry| entry.id).filter(|id| moving.contains(id)).collect()
     }
 
     /// Forget ids that are no longer in the list (after a refresh).

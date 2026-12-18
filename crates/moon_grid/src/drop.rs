@@ -31,6 +31,11 @@ pub fn drop_side(pointer_y: f32, row_top: f32, row_bottom: f32) -> Side {
 }
 
 impl DropTarget {
+    /// Only individual rows can enter a folded group by hovering over its separator.
+    pub fn can_expand(self, view: &ViewState, dragged: &[ModId]) -> bool {
+        view.collapsed.contains(&self.row) && !view.drags_group(dragged)
+    }
+
     /// The side in priority order: the screen side, flipped in a descending view.
     pub const fn list_side(self, view: &ViewState) -> Side {
         match (view.ascending, self.side) {
@@ -46,14 +51,24 @@ impl DropTarget {
     /// one, so the side is flipped for descending views. In absolute mode the drop is turned
     /// into a target priority, which is the same move expressed the way that mode thinks.
     pub fn apply(self, list: &mut ModList, view: &ViewState, dragged: &[ModId]) -> bool {
-        if !can_drag(view) {
+        if !can_drag(view) || dragged.contains(&self.row) {
             return false;
         }
         let side = self.list_side(view);
+        // A group dropped after another folded group belongs after its hidden rows.
+        let target = if side == Side::After
+            && view.collapsed.contains(&self.row)
+            && view.drags_group(dragged)
+            && let Some(last) = list.separator_group(self.row).and_then(|group| group.last())
+        {
+            list.entries()[last].id
+        } else {
+            self.row
+        };
         match view.mode {
-            GridMode::Relative => list.move_relative(dragged, self.row, side),
+            GridMode::Relative => list.move_relative(dragged, target, side),
             GridMode::Absolute => {
-                let Some(at) = list.position(self.row) else { return false };
+                let Some(at) = list.position(target) else { return false };
                 // Rows above the target that move away shift the target up by one each.
                 let moved_above = dragged.iter().filter_map(|id| list.position(*id)).filter(|&p| p < at).count();
                 let at = at - moved_above + usize::from(side == Side::After);
@@ -100,6 +115,43 @@ mod tests {
             assert_eq!(names(&l), "cabd", "{mode:?}");
             assert!(DropTarget { row: id[2], side: Side::Before }.apply(&mut l, &view, &[id[3]]));
             assert_eq!(names(&l), "dcab", "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn hovering_opens_groups_only_for_row_moves() {
+        let (_, ids) = list();
+        let mut view = ViewState::new();
+        view.toggle_collapsed(ids[0]);
+        view.toggle_collapsed(ids[2]);
+        let target = DropTarget { row: ids[2], side: Side::After };
+        assert!(target.can_expand(&view, &[ids[1]]));
+        assert!(!target.can_expand(&view, &[ids[0], ids[1]]));
+        assert!(!target.can_expand(&view, &[ids[1], ids[2]]));
+    }
+
+    #[test]
+    fn folded_groups_move_intact_in_priority_order() {
+        for (mode, ascending) in [(GridMode::Relative, true), (GridMode::Relative, false), (GridMode::Absolute, true)] {
+            let mut list = ModList::new();
+            let a = list.push("A", false, ModKind::Separator);
+            let x = list.push("x", true, ModKind::Regular);
+            let y = list.push("y", false, ModKind::Regular);
+            let b = list.push("B", false, ModKind::Separator);
+            list.push("z", true, ModKind::Regular);
+            let mut view = ViewState { mode, ascending, ..ViewState::new() };
+            let mut selection = crate::Selection::default();
+            selection.select_all(&[a, y]);
+            assert_eq!(selection.drag_rows(a, &list, &view), [a, y]);
+            view.toggle_collapsed(a);
+            view.toggle_collapsed(b);
+            let rows = selection.drag_rows(a, &list, &view);
+            assert_eq!(rows, [a, x, y]);
+            let side = if ascending { Side::After } else { Side::Before };
+            assert!(!DropTarget { row: a, side }.apply(&mut list, &view, &rows));
+            assert!(DropTarget { row: b, side }.apply(&mut list, &view, &rows));
+            assert_eq!(names(&list), "BzAxy");
+            assert_eq!(selection.drag_rows(a, &list, &view), [a, x, y]);
         }
     }
 
