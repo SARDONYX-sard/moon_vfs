@@ -7,11 +7,29 @@
 
 use crate::{Result, output, root, run as cmd};
 
-pub(crate) fn run(version: &str) -> Result<()> {
-    // `v0.1.0` given for `0.1.0`: the tag's spelling, accepted as the version.
-    let version = version.strip_prefix('v').unwrap_or(version);
+fn resolve_version(args: &[&str], current: &str) -> Result<String> {
+    use semver::Version;
+
+    let v = Version::parse(current).map_err(|e| format!("invalid workspace version {current}: {e}"))?;
+    let next = |n: u64| n.checked_add(1).ok_or("version component overflow");
+    let version = match args {
+        ["--current"] => return Ok(current.to_owned()),
+        ["--major"] => Version::new(next(v.major)?, 0, 0),
+        ["--minor"] => Version::new(v.major, next(v.minor)?, 0),
+        ["--patch"] => Version::new(v.major, v.minor, next(v.patch)?),
+        [version] if !version.starts_with('-') => return Ok(version.strip_prefix('v').unwrap_or(version).to_owned()),
+        _ => return Err("usage: cargo release <version> | --major | --minor | --patch | --current".into()),
+    };
+    Ok(version.to_string())
+}
+
+pub(crate) fn run(args: &[&str]) -> Result<()> {
+    let path = root().join("Cargo.toml");
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("Cargo.toml: {e}"))?;
+    let (_, current) = find_version(&text).ok_or("no workspace version in Cargo.toml")?;
+    let version = resolve_version(args, current)?;
     let tag = format!("v{version}");
-    if !is_version(version) {
+    if !is_version(&version) {
         return Err(format!("`{version}` is not a version like 0.1.0 or 1.0.0-beta.1"));
     }
     if !output("git", &["status", "--porcelain", "--untracked-files=no"])?.trim().is_empty() {
@@ -21,9 +39,7 @@ pub(crate) fn run(version: &str) -> Result<()> {
         return Err(format!("tag {tag} exists already"));
     }
 
-    let path = root().join("Cargo.toml");
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("Cargo.toml: {e}"))?;
-    let new = set_version(&text, version).ok_or("no workspace version in Cargo.toml")?;
+    let new = set_version(&text, &version).ok_or("no workspace version in Cargo.toml")?;
     let bumped = new != text;
     if bumped {
         std::fs::write(&path, new).map_err(|e| format!("Cargo.toml: {e}"))?;
@@ -83,6 +99,20 @@ mod tests {
     use super::*;
 
     const TOML: &str = "[package]\nversion = \"9.9.9\"\n\n[workspace.package]\nname = \"x\"\nversion = \"0.1.0\"\n\n[deps]\nversion = \"1\"\n";
+
+    #[test]
+    fn release_versions() {
+        for (level, expected) in [("--major", "2.0.0"), ("--minor", "1.3.0"), ("--patch", "1.2.4")] {
+            assert_eq!(resolve_version(&[level], "1.2.3").unwrap(), expected);
+        }
+        assert_eq!(resolve_version(&["--patch"], "0.3.1-beta.1").unwrap(), "0.3.2");
+        assert_eq!(resolve_version(&["--current"], "0.3.1-beta.1").unwrap(), "0.3.1-beta.1");
+        assert_eq!(resolve_version(&["v1.2.3"], "0.3.1").unwrap(), "1.2.3");
+        assert!(resolve_version(&[], "0.3.1").is_err());
+        assert!(resolve_version(&["--other"], "0.3.1").is_err());
+        assert!(resolve_version(&["--minor", "--patch"], "0.3.1").is_err());
+        assert!(resolve_version(&["--major"], "18446744073709551615.0.0").is_err());
+    }
 
     #[test]
     fn versions() {

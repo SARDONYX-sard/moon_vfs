@@ -45,6 +45,8 @@ Windows packages include the pinned usvfs DLLs and proxies. Append `--usvfs-dir 
 
 Run the checks above and start with a clean working tree. **`cargo xtask release <version>` pushes the commit and tag to origin.** It updates the workspace version and lockfile, commits any version change, and creates the annotated tag `v<version>`. The [release workflow](../.github/workflows/release.yaml) builds and publishes the packages.
 
+Use `cargo release --minor` (equivalent to `cargo xtask release --minor`) to calculate the next release from `[workspace.package].version`. This also commits, tags and pushes. Starting from `0.3.1`, `--patch` releases `0.3.2`, `--minor` releases `0.4.0` and `--major` releases `1.0.0`. A bump removes any prerelease suffix. Use `cargo release --current` to tag and push the current version unchanged.
+
 `moon_gui` and `moon_lua` use the workspace version for the app and generated LuaLS header. Other local crates stay at `0.0.0`.
 
 ## Workspace

@@ -6052,6 +6052,7 @@ name = "xtask"
 version = "0.0.0"
 dependencies = [
  "moon_lua",
+ "semver",
  "sevenz-rust2",
  "sha2",
  "sysinfo",

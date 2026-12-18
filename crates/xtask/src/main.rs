@@ -4,7 +4,7 @@
 //!   files into `target/dist/moon_vfs-<version>[-dev]-<os>-<arch>.zip`. Without `--release` it
 //!   is a development build (profile `release-no-lto`, `-dev` in the name): what untagged
 //!   commits get.
-//! - `release <version>`: set the workspace version, commit, tag `v<version>` and push both;
+//! - `release <version>` or `release --minor`: set the workspace version, commit, tag and push both;
 //!   CI tests the commit, the Release workflow builds and publishes the tag.
 //! - `dev-files [dir]`: put `usvfs/` and `reloaded/` in `<dir>` (default `target/debug`).
 //! - `lua-types`: write the LuaLS definitions of the plugin API into `examples/plugins`.
@@ -38,6 +38,10 @@ Tasks:
                              The usvfs files come from the pinned vfs release, or from <dir>.
   release <version>          Set the workspace version (e.g. 0.1.0), commit, tag v<version>
                              and push them; CI tests, the Release workflow builds and publishes.
+  release --major | --minor | --patch
+                             Bump the workspace version and run the same release process.
+                             Shortcut: cargo release --minor
+  release --current          Tag and push the current workspace version without bumping it.
   dev-files [dir]            Put the files a run needs next to the program in <dir> (default
                              target/debug): usvfs/, and reloaded/ (moon_vfs's Reloaded-II
                              bootstrapper, the pinned loader release, the hooks library).
@@ -49,7 +53,11 @@ fn main() -> ExitCode {
     let result = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["dist", rest @ ..] => dist::Options::parse(rest).and_then(|o| dist::run(&o)),
         ["install-bin", rest @ ..] => install_bin::run(rest),
-        ["release", version] => release::run(version),
+        ["release", "-h" | "--help"] => {
+            println!("{HELP}");
+            Ok(())
+        }
+        ["release", rest @ ..] => release::run(rest),
         ["dev-files", dir] => dev_files(Path::new(dir)),
         ["dev-files"] => dev_files(&target_dir().join("debug")),
         ["test-plugin"] => report_plugin_tests(&moon_lua::testing::run_all(&root().join("examples/plugins"))),

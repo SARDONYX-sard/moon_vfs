@@ -1,6 +1,7 @@
 [alias]
 # Project tasks: `cargo xtask dist`, `cargo xtask release 0.1.0`.
 xtask       = "run -q -p xtask --"
+release     = "run -q -p xtask -- release"
 install-bin = "run -q -p xtask -- install-bin"
 
 # Link the MSVC CRT statically so the binaries run without the VC++ redistributable.
