@@ -17,6 +17,29 @@
 
 Working examples, comments, and tests are kept together in [examples/plugins](../examples/plugins).
 
+## Skyrim SE INI redirect
+
+Install [skyrim_ini_redirect](../examples/plugins/skyrim_ini_redirect), grant `ini_redirect` and use the usvfs backend.
+For programs started in a `skyrimse` instance, the plugin maps
+`%DOCUMENTS%\My Games\Skyrim.INI` to
+`%DOCUMENTS%\My Games\Skyrim Special Edition\SKSE\Skyrim.INI`.
+It creates the destination folder if needed. It leaves existing files in place and does not copy their contents.
+Disabling the plugin removes the mapping on the next launch.
+
+In `before_run`, set `run.ini_redirects["Skyrim.INI"] = "SKSE"`.
+The key is an INI filename directly under `Documents/My Games`.
+The value names one subfolder of the current game's documents directory under `My Games`.
+Use ASCII letters, digits, underscores and hyphens for the filename stem and folder name.
+The host ignores changes without the declared and granted permission.
+The link backend cannot apply a redirect and stops the launch if one was requested.
+
+## Editor setup
+
+- Open the plugins root in a LuaLS-enabled editor. Use completion and hover for the manifest, callbacks, and API.
+- Annotate the manifest as `moon.Plugin` or `moon.Plugin<YourSettings>`. Let LuaLS infer types where it can.
+- Declare named constants as `local UPPER_SNAKE_CASE <const> = ...`. Keep clear literals inline.
+- `cargo xtask lua-types` regenerates the checked-in definitions from the Rust bindings.
+
 ## Migrating process settings
 
 Set CPU affinity and priority in the executable editor. Remove the old `process` permission and `ctx.unsafe.process` calls from existing plugins before reloading them. The `started` event still reports the program and PID, including hooked children. The executable settings apply to the launched program. They are not reapplied to each child.

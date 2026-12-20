@@ -157,11 +157,13 @@ impl Info {
             })
             .transpose()?;
         if (mod_action.is_some()
-            || permissions.iter().any(|p| [crate::MOD_FILES_READ, crate::MOD_FILES_WRITE].contains(&p.as_str())))
+            || permissions
+                .iter()
+                .any(|p| [crate::INI_REDIRECT, crate::MOD_FILES_READ, crate::MOD_FILES_WRITE].contains(&p.as_str())))
             && id != folder
         {
             return Err(mlua::Error::runtime(
-                "mod actions and mod-file permissions require the plugin id to match its folder name",
+                "mod actions and file permissions require the plugin id to match its folder name",
             ));
         }
         let mut events = Vec::new();

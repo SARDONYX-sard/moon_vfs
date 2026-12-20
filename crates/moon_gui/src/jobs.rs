@@ -20,6 +20,7 @@ use moon_overlay::{MountPlan, Overlay};
 mod backend;
 mod dotnet;
 mod early;
+mod ini_redirect;
 mod install;
 mod loader;
 
@@ -368,7 +369,7 @@ impl Jobs {
             let Launch {
                 title,
                 mut spec,
-                plan,
+                mut plan,
                 overlay,
                 state_dir,
                 load_order,
@@ -385,10 +386,24 @@ impl Jobs {
             let mut tune_error = None;
             let mut exit = None;
             let result = (|| {
+                let mut redirects = Vec::new();
                 // First, so a plugin that cancels leaves nothing mounted or written.
                 if let Some((host, snap)) = &lua {
                     let run = host.before_run(lua_run(&spec), snap.clone()).ok_or("cancelled by a plugin")?;
+                    if !run.ini_redirects.is_empty() {
+                        let docs = dirs::document_dir().ok_or("Cannot locate Documents for INI redirection")?;
+                        redirects = ini_redirect::links(&docs, Path::new(&snap.game.documents_dir), &run.ini_redirects)?;
+                    }
                     apply_run(&mut spec, run);
+                }
+                let mut backend = backend::make(choice, link_mode, dll, &state_dir, log_level, sink)?;
+                backend_name = backend.name();
+                if !redirects.is_empty() {
+                    if backend_name != "usvfs" {
+                        return Err("INI redirection requires usvfs. Select usvfs or disable the INI redirect plugin.".into());
+                    }
+                    ini_redirect::prepare(&redirects)?;
+                    plan.extra.extend(redirects);
                 }
                 // Reloaded-II's loader runs on .NET: installed first when missing.
                 let libraries: Vec<String> = force_load.iter().flat_map(|r| r.libraries.iter().cloned()).collect();
@@ -402,8 +417,6 @@ impl Jobs {
                 // program is looked at; taken away when this closure returns, also on errors.
                 let mut root = moon_deploy::root::RootDeploy::new(state_dir.join("root"), link_mode);
                 root.mount(&game_dir, root_files, root_save, &plan.target).map_err(|e| e.to_string())?;
-                let mut backend = backend::make(choice, link_mode, dll, &state_dir, log_level, sink)?;
-                backend_name = backend.name();
                 // The link backend leaves the documents folder alone: say so, the game would
                 // otherwise read other INIs than MO2 gives it, silently.
                 let skipped = backend.name() == "link" && !plan.extra.is_empty();
@@ -495,6 +508,7 @@ impl Jobs {
 fn lua_run(spec: &LaunchSpec) -> moon_lua::Run {
     let text = |s: &std::ffi::OsStr| s.to_string_lossy().into_owned();
     moon_lua::Run {
+        ini_redirects: Default::default(),
         program: text(spec.program.as_os_str()),
         args: spec.args.iter().map(|a| text(a)).collect(),
         env: spec.env.iter().map(|(k, v)| (text(k), text(v))).collect(),

@@ -66,4 +66,6 @@ pub struct Run {
     pub env: Vec<(String, String)>,
     /// Empty: the program's folder.
     pub cwd: String,
+    /// INI basename under Documents/My Games -> subfolder of this game's documents.
+    pub ini_redirects: std::collections::BTreeMap<String, String>,
 }

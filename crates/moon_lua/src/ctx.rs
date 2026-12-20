@@ -164,15 +164,17 @@ pub(crate) fn run_table(lua: &Lua, run: &Run) -> mlua::Result<Table> {
     }
     t.set("env", env)?;
     t.set("cwd", run.cwd.as_str())?;
+    t.set("ini_redirects", run.ini_redirects.clone())?;
     Ok(t)
 }
 
 /// The run after `before_run`: the program stays what the user chose.
-pub(crate) fn read_run(t: &Table, before: &Run) -> mlua::Result<Run> {
+pub(crate) fn read_run(t: &Table, before: &Run, can_redirect: bool) -> mlua::Result<Run> {
     let mut env: Vec<(String, String)> =
         t.get::<Table>("env")?.pairs::<String, String>().collect::<mlua::Result<_>>()?;
     env.sort();
-    Ok(Run { program: before.program.clone(), args: t.get("args")?, env, cwd: t.get("cwd")? })
+    let ini_redirects = if can_redirect { t.get("ini_redirects")? } else { before.ini_redirects.clone() };
+    Ok(Run { ini_redirects, program: before.program.clone(), args: t.get("args")?, env, cwd: t.get("cwd")? })
 }
 
 #[cfg(test)]
@@ -212,7 +214,7 @@ mod tests {
         let t = run_table(&lua, &run).unwrap();
         lua.globals().set("run", &t).unwrap();
         lua.load(r#"run.program = "evil.exe"; run.args[#run.args + 1] = "-b"; run.env.X = "1""#).exec().unwrap();
-        let after = read_run(&t, &run).unwrap();
+        let after = read_run(&t, &run, false).unwrap();
         assert_eq!(after.program, "game.exe");
         assert_eq!(after.args, ["-a", "-b"]);
         assert_eq!(after.env, [("X".to_owned(), "1".to_owned())]);

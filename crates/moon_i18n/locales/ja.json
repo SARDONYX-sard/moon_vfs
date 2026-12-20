@@ -176,6 +176,7 @@
     "open_folder": "プラグインフォルダーを開く",
     "open_game_data": "ゲームの Data フォルダを開く",
     "open_origin": "元の Mod をエクスプローラで開く",
+    "perm_ini_redirect": "起動中に「ドキュメント/My Games」直下の INI をゲームのドキュメント内のサブフォルダーへ転送",
     "perm_mod_files_read": "右クリックメニューから開いた MOD のファイル一覧の読み取り",
     "perm_mod_files_write": "右クリックメニューから開いた MOD のファイル名と内容の変更",
     "permission_hint": "サンドボックスの外で動きます。このプラグインに期待することだけ許可してください。設定 › プラグイン で変更できます。",

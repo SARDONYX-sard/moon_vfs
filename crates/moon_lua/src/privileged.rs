@@ -6,9 +6,15 @@ use mlua::{Lua, Table};
 
 /// Every permission a manifest may ask for, with what it allows.
 pub const PERMISSIONS: &[(&str, &str)] = &[
+    (
+        INI_REDIRECT,
+        "Redirect INI files from Documents/My Games to a subfolder of the game documents folder during launch.",
+    ),
     (MOD_FILES_READ, "List the files in a mod you open from its context menu."),
     (MOD_FILES_WRITE, "Rename and edit files in a mod you open from its context menu."),
 ];
+
+pub const INI_REDIRECT: &str = "ini_redirect";
 
 pub const MOD_FILES_READ: &str = "mod_files_read";
 pub const MOD_FILES_WRITE: &str = "mod_files_write";

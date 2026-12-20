@@ -42,7 +42,7 @@ pub(super) const ALL: &[Class] = &[
             p("game_db", "moon.GameDef[]?", "Games it adds, or fixes; read while the plugin is on."),
             p(
                 "permissions",
-                "(\"mod_files_read\"|\"mod_files_write\")[]?",
+                "(\"ini_redirect\"|\"mod_files_read\"|\"mod_files_write\")[]?",
                 "Permissions requested by this plugin. Moon VFS asks once for each new permission.",
             ),
         ],
@@ -279,6 +279,11 @@ pub(super) const ALL: &[Class] = &[
             p("args", "string[]", ""),
             p("env", "table<string, string>", "Variables added to the environment."),
             p("cwd", "string", "Empty: the program's folder."),
+            p(
+                "ini_redirects",
+                "table<string, string>",
+                "With ini_redirect permission and usvfs, map an INI filename under Documents/My Games to a subfolder of the game's documents folder.",
+            ),
         ],
     },
     Class {

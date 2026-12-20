@@ -24,6 +24,7 @@ use crate::app::{
 /// What a permission allows, in the UI language.
 pub(crate) fn describe(permission: &str) -> String {
     match permission {
+        moon_lua::INI_REDIRECT => t(k::plugins::PERM_INI_REDIRECT).to_owned(),
         moon_lua::MOD_FILES_READ => t(k::plugins::PERM_MOD_FILES_READ).to_owned(),
         moon_lua::MOD_FILES_WRITE => t(k::plugins::PERM_MOD_FILES_WRITE).to_owned(),
         other => other.to_owned(),
