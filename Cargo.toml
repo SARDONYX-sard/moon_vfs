@@ -15,24 +15,24 @@ repository   = "https://github.com/SARDONYX-sard/moon_vfs"
 [workspace.dependencies]
 # workspace members
 bethesda_archive = { path = "crates/bethesda_archive" }
-bethesda_save = { path = "crates/bethesda_save" }
-exe_icon      = { path = "crates/exe_icon" }
-moon_archive  = { path = "crates/moon_archive" }
-moon_core     = { path = "crates/moon_core" }
-moon_deploy   = { path = "crates/moon_deploy" }
-moon_flagrum  = { path = "crates/moon_flagrum" }
-moon_fomod    = { path = "crates/moon_fomod" }
-moon_game_db  = { path = "crates/moon_game_db" }
-moon_glob     = { path = "crates/moon_glob" }
-moon_grid     = { path = "crates/moon_grid" }
-moon_i18n     = { path = "crates/moon_i18n" }
-moon_loot     = { path = "crates/moon_loot" }
-moon_lua      = { path = "crates/moon_lua" }
-moon_nexus    = { path = "crates/moon_nexus" }
-moon_overlay  = { path = "crates/moon_overlay" }
-moon_reloaded = { path = "crates/moon_reloaded" }
-moon_steam    = { path = "crates/moon_steam" }
-moon_store    = { path = "crates/moon_store" }
+bethesda_save    = { path = "crates/bethesda_save" }
+exe_icon         = { path = "crates/exe_icon" }
+moon_archive     = { path = "crates/moon_archive" }
+moon_core        = { path = "crates/moon_core" }
+moon_deploy      = { path = "crates/moon_deploy" }
+moon_flagrum     = { path = "crates/moon_flagrum" }
+moon_fomod       = { path = "crates/moon_fomod" }
+moon_game_db     = { path = "crates/moon_game_db" }
+moon_glob        = { path = "crates/moon_glob" }
+moon_grid        = { path = "crates/moon_grid" }
+moon_i18n        = { path = "crates/moon_i18n" }
+moon_loot        = { path = "crates/moon_loot" }
+moon_lua         = { path = "crates/moon_lua" }
+moon_nexus       = { path = "crates/moon_nexus" }
+moon_overlay     = { path = "crates/moon_overlay" }
+moon_reloaded    = { path = "crates/moon_reloaded" }
+moon_steam       = { path = "crates/moon_steam" }
+moon_store       = { path = "crates/moon_store" }
 
 eframe = { version = "0.38.1", default-features = false }
 egui   = { version = "0.38.1", features = ["monochrome_emoji_fonts"] }
