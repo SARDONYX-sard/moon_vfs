@@ -143,25 +143,6 @@ impl App {
                 let ids: Vec<_> = names.iter().filter_map(|n| session.mods().find(n).map(|e| e.id)).collect();
                 self.actions.push(super::Action::SetEnabled(ids, on));
             }
-            Effect::Tune { pid, affinity, priority } => {
-                // Checked again here: only a program of the current run, whatever the plugin
-                // thread was told.
-                if !self.running.as_ref().is_some_and(|(_, launched)| launched.has(pid)) {
-                    return self.error(format!("[{plugin}] process {pid} is not running from {}", crate::APP_NAME));
-                }
-                use moon_deploy::Priority;
-                let priority = priority.as_deref().and_then(|p| match p {
-                    "idle" => Some(Priority::Idle),
-                    "below_normal" => Some(Priority::BelowNormal),
-                    "normal" => Some(Priority::Normal),
-                    "above_normal" => Some(Priority::AboveNormal),
-                    "high" => Some(Priority::High),
-                    _ => None,
-                });
-                if let Err(e) = moon_deploy::tune(pid, affinity, priority) {
-                    self.error(format!("[{plugin}] process {pid}: {e}"));
-                }
-            }
         }
     }
 
@@ -263,6 +244,5 @@ pub(crate) fn snapshot_of(session: &Session, lang: &str) -> Snapshot {
         mods,
         game_files: None,
         lang: lang.to_owned(),
-        started: Vec::new(),
     }
 }

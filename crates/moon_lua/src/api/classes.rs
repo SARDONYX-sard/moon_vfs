@@ -42,8 +42,8 @@ pub(super) const ALL: &[Class] = &[
             p("game_db", "moon.GameDef[]?", "Games it adds, or fixes; read while the plugin is on."),
             p(
                 "permissions",
-                "(\"process\"|\"mod_files_read\"|\"mod_files_write\")[]?",
-                "`ctx.unsafe` modules it needs. The user is asked once; without the permission the module is absent.",
+                "(\"mod_files_read\"|\"mod_files_write\")[]?",
+                "Permissions requested by this plugin. Moon VFS asks once for each new permission.",
             ),
         ],
     },
@@ -161,7 +161,7 @@ pub(super) const ALL: &[Class] = &[
             p(
                 "started",
                 "(fun(ctx: moon.Ctx<S>, run: moon.Run, pid: integer))?",
-                "A program Moon VFS started runs (also a game a launcher started): `ctx.unsafe.process` may change `pid`.",
+                "Reports each launched program and its PID, including hooked child processes.",
             ),
         ],
     },
@@ -266,18 +266,7 @@ pub(super) const ALL: &[Class] = &[
         extends: "",
         name: "moon.Unsafe",
         summary: "Modules of the permissions the plugin has (`permissions` of the plugin table).",
-        fields: &[
-            p("process", "moon.Process?", "With the `process` permission."),
-            p("mod_files", "moon.ModFileAccess?", "During a mod action with the `mod_files_write` permission."),
-        ],
-    },
-    Class {
-        generic: "",
-        inline: false,
-        extends: "",
-        name: "moon.Process",
-        summary: "Programs Moon VFS started (the `pid` of the `started` event), and no other.",
-        fields: &[],
+        fields: &[p("mod_files", "moon.ModFileAccess?", "During a mod action with the `mod_files_write` permission.")],
     },
     Class {
         generic: "",
@@ -328,7 +317,7 @@ pub(super) const ALL: &[Class] = &[
             "calls",
             "(string|boolean|integer|string[])[][]",
             "What the plugin asked for, in order: `{ \"notify\", text }`, `{ \"log\", level, text }`, \
-             `{ \"set_enabled\", names, on }`, `{ \"ask\", title }`, `{ \"tune\", pid, mask?, level? }`.",
+             `{ \"set_enabled\", names, on }`, `{ \"ask\", title }`.",
         )],
     },
     Class {
@@ -355,7 +344,6 @@ pub(super) const ALL: &[Class] = &[
             p("game_files", "string[]?", "What `ctx.game.glob` sees in the data folder."),
             p("lang", "string?", "The UI language for `ctx.tr` and `@key` labels. Default: `en`."),
             p("permissions", "string[]?", "Permissions the test grants (the plugin must ask for them too)."),
-            p("started", "integer[]?", "Pids `ctx.unsafe.process` may change."),
         ],
     },
 ];

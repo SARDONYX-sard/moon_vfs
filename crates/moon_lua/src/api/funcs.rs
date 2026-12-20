@@ -39,29 +39,6 @@ pub(super) const ALL: &[Func] = &[
         ..Func::EMPTY
     },
     Func {
-        class: "moon.Process",
-        name: "set_affinity",
-        summary: "Run the program only on these CPUs: bit `n` is logical CPU `n`.",
-        errors: "When `pid` is not a program Moon VFS started, or the mask has no CPU.",
-        note: "Applied when the call ends; a failure (the program ended) goes to the log.",
-        example: "on = { started = function(ctx, run, pid) ctx.unsafe.process.set_affinity(pid, 0xF) end }",
-        params: &[a("pid", ""), a("mask", "")],
-        ..Func::EMPTY
-    },
-    Func {
-        class: "moon.Process",
-        name: "set_priority",
-        summary: "The program's priority: `idle`, `below_normal`, `normal`, `above_normal` or `high`.",
-        errors: "When `pid` is not a program Moon VFS started, or the level is not one of those.",
-        note: "Applied when the call ends. There is no realtime: it can freeze the system.",
-        example: "ctx.unsafe.process.set_priority(pid, \"high\")",
-        params: &[
-            shaped("pid", "", ""),
-            shaped("level", "\"idle\"|\"below_normal\"|\"normal\"|\"above_normal\"|\"high\"", ""),
-        ],
-        ..Func::EMPTY
-    },
-    Func {
         class: "moon.Ctx",
         name: "tr",
         summary: "The text of `key` in the UI language, from the plugin's `locales/<lang>.json`; else English, \

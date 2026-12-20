@@ -172,11 +172,6 @@ impl Launched {
         !self.pids.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty()
     }
 
-    /// Whether `pid` is one of the programs running: what a plugin may change.
-    pub(crate) fn has(&self, pid: u32) -> bool {
-        self.pids.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(&pid)
-    }
-
     fn stopped(&self) -> bool {
         self.stop.load(std::sync::atomic::Ordering::Relaxed)
     }
@@ -459,8 +454,7 @@ impl Jobs {
                     if let Some((host, snap)) = &lua
                         && seen.insert(pid)
                     {
-                        let snap = moon_lua::Snapshot { started: vec![pid], ..snap.clone() };
-                        host.event(moon_lua::Event::Started { run: lua_run(&spec), pid }, snap);
+                        host.event(moon_lua::Event::Started { run: lua_run(&spec), pid }, snap.clone());
                     }
                 };
                 let run = backend.launch(&spec).and_then(|mut running| {

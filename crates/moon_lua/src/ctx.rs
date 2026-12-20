@@ -29,9 +29,6 @@ pub enum Effect {
     Notify(String),
     /// Check or uncheck these mods of the open profile.
     SetEnabled(Vec<String>, bool),
-    /// Change a program Moon VFS started (`ctx.unsafe.process`): its CPUs (bit `n` = CPU `n`)
-    /// or its priority (one of [`crate::privileged::PRIORITIES`]).
-    Tune { pid: u32, affinity: Option<u64>, priority: Option<String> },
 }
 
 /// The effects of the running call (Lua app data).
@@ -109,7 +106,7 @@ pub(crate) fn build(
     })?;
     crate::dialog::add(lua, &ui)?;
     crate::locale::add(lua, &ctx)?;
-    crate::privileged::add(lua, &ctx, snap, granted)?;
+    crate::privileged::add(lua, &ctx, granted)?;
     ctx.set("ui", ui)?;
     Ok(ctx)
 }

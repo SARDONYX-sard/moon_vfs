@@ -58,15 +58,6 @@ pub(crate) fn record(lua: &Lua, effect: &Effect) {
             lua.create_sequence_from(["log", level, text.as_str()])
         }
         Effect::Notify(text) => lua.create_sequence_from(["notify", text.as_str()]),
-        Effect::Tune { pid, affinity, priority } => (|| {
-            let t = lua.create_table()?;
-            t.push("tune")?;
-            t.push(*pid)?;
-            // By index: a missing one stays a hole, so the priority is always [4].
-            t.set(3, *affinity)?;
-            t.set(4, priority.clone())?;
-            Ok(t)
-        })(),
         Effect::SetEnabled(names, on) => (|| {
             let t = lua.create_table()?;
             t.push("set_enabled")?;
@@ -277,7 +268,6 @@ fn fake_ctx(lua: &Lua, info: &Info, locales: &Rc<Locales>, spec: Option<Table>) 
         mods,
         game_files: Some(spec.get::<Option<Vec<String>>>("game_files")?.unwrap_or_default()),
         lang: spec.get::<Option<String>>("lang")?.unwrap_or_else(|| "en".to_owned()),
-        started: spec.get::<Option<Vec<u32>>>("started")?.unwrap_or_default(),
     };
     lua.set_app_data(Tr { lang: snap.lang.clone(), locales: Rc::clone(locales) });
     let mut given = Values::new();

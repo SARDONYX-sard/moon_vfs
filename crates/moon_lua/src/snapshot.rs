@@ -55,9 +55,6 @@ pub struct Snapshot {
     pub game_files: Option<Vec<String>>,
     /// The UI language (`ja`, `en`): what `ctx.tr` and `@key` labels of dialogs use.
     pub lang: String,
-    /// The processes Moon VFS started that a call may change (`ctx.unsafe.process`): the one
-    /// of a `started` event.
-    pub started: Vec<u32>,
 }
 
 /// A program about to start (the `before_run` and `after_run` events). `before_run` may

@@ -17,12 +17,9 @@
 
 Working examples, comments, and tests are kept together in [examples/plugins](../examples/plugins).
 
-## Editor setup
+## Migrating process settings
 
-- Open the plugins root in a LuaLS-enabled editor. Use completion and hover for the manifest, callbacks, and API.
-- Annotate the manifest as `moon.Plugin` or `moon.Plugin<YourSettings>`. Let LuaLS infer types where it can.
-- Declare named constants as `local UPPER_SNAKE_CASE <const> = ...`. Keep clear literals inline.
-- `cargo xtask lua-types` regenerates the checked-in definitions from the Rust bindings.
+Set CPU affinity and priority in the executable editor. Remove the old `process` permission and `ctx.unsafe.process` calls from existing plugins before reloading them. The `started` event still reports the program and PID, including hooked children. The executable settings apply to the launched program. They are not reapplied to each child.
 
 ## Runtime behavior
 

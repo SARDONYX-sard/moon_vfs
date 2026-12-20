@@ -178,7 +178,6 @@
     "open_folder": "Open plugins folder",
     "open_game_data": "Open game data folder",
     "open_origin": "Open origin in Explorer",
-    "perm_process": "Change the CPUs and the priority of programs {app} started",
     "perm_mod_files_read": "List files in a mod you open from its context menu",
     "perm_mod_files_write": "Rename and edit files in a mod you open from its context menu",
     "permission_hint": "These run outside the sandbox: allow only what you expect this plugin to do. You can change this in Settings › Plugins.",

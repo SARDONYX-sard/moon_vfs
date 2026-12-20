@@ -176,7 +176,6 @@
     "open_folder": "プラグインフォルダーを開く",
     "open_game_data": "ゲームの Data フォルダを開く",
     "open_origin": "元の Mod をエクスプローラで開く",
-    "perm_process": "{app} が起動したプログラムの CPU と優先度の変更",
     "perm_mod_files_read": "右クリックメニューから開いた MOD のファイル一覧の読み取り",
     "perm_mod_files_write": "右クリックメニューから開いた MOD のファイル名と内容の変更",
     "permission_hint": "サンドボックスの外で動きます。このプラグインに期待することだけ許可してください。設定 › プラグイン で変更できます。",

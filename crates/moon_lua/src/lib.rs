@@ -38,7 +38,7 @@ pub use self::{
     manifest::{Field, FieldKind, Info, Value, Values},
     mod_action::{FileEdit, ModEdit, ModTarget, Replacement},
     paths::PATHS,
-    privileged::{MOD_FILES_READ, MOD_FILES_WRITE, PERMISSIONS, PRIORITIES},
+    privileged::{MOD_FILES_READ, MOD_FILES_WRITE, PERMISSIONS},
     snapshot::{Run, Snapshot},
 };
 
@@ -198,6 +198,10 @@ mod tests {
                 name = "Skip intro",
                 on = {
                     before_run = function(ctx, run) run.args[#run.args + 1] = "-skipintro" end,
+                    started = function(ctx, run, pid)
+                        assert(not ctx.unsafe or not ctx.unsafe.process)
+                        ctx.log.info(run.program .. " " .. pid)
+                    end,
                     installed = function(ctx, name) ctx.log.info("installed " .. name) end,
                 },
                 tool = { title = "Say", run = function(ctx) ctx.ui.notify("hello " .. ctx.game.id) end },
@@ -222,6 +226,10 @@ mod tests {
         "example_game".clone_into(&mut snap.game.id);
         let run = host.before_run(Run { program: "g.exe".into(), ..Run::default() }, snap.clone()).unwrap();
         assert_eq!(run.args, ["-skipintro"]);
+
+        host.event(Event::Started { run, pid: 42 }, snap.clone());
+        let Message::Done(outcome) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!() };
+        assert_eq!(outcome.effects, [Effect::Log(Level::Info, "g.exe 42".into())]);
 
         host.run_tool("skip_intro".into(), snap.clone());
         let Message::Done(outcome) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!() };
