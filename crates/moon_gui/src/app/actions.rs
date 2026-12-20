@@ -47,7 +47,7 @@ pub(crate) enum Action {
     /// Look a mod's archive up on Nexus by its MD5 (MO2's "Query info").
     QueryNexus(ModId),
     /// Select the overwrite row: the Files tab lists what games and tools wrote there.
-    SelectOverwrite,
+    SelectOverwrite(bool),
     /// Mod and profile management (see `manage`).
     Manage(super::Manage),
     /// Install an archive as a mod (after the install dialog): guessed or edited name, and what
@@ -136,10 +136,10 @@ impl App {
                 let target = super::NexusTarget::Mod(entry.name.clone());
                 self.query_nexus(target, archive, false);
             }
-            Action::SelectOverwrite => {
+            Action::SelectOverwrite(show_files) => {
                 self.selection.clear();
                 self.overwrite_selected = true;
-                if self.settings.side_tab != "files" {
+                if show_files && self.settings.side_tab != "files" {
                     "files".clone_into(&mut self.settings.side_tab);
                     self.actions.push(Action::SaveSettings);
                 }

@@ -30,7 +30,15 @@ impl App {
         self.mod_header(ui, &p);
         ui.add_space(4.0);
 
+        let before = self.selection.ids().to_vec();
         self.mod_grid(ui);
+        if !self.selection.is_empty()
+            && self.selection.ids() != before
+            && self.settings.follow_files.contains(&self.settings.side_tab)
+        {
+            "files".clone_into(&mut self.settings.side_tab);
+            self.actions.push(Action::SaveSettings);
+        }
         self.mod_overwrite(ui, &p);
         self.mod_filter(ui);
     }
@@ -58,7 +66,14 @@ impl App {
 
         let tint = self.rows.overwrite_tint(p);
 
-        super::overwrite_row::overwrite_row(ui, session, self.overwrite_selected, tint, &mut self.actions);
+        super::overwrite_row::overwrite_row(
+            ui,
+            session,
+            self.overwrite_selected,
+            tint,
+            &self.settings,
+            &mut self.actions,
+        );
     }
 
     fn mod_filter(&mut self, ui: &mut Ui) {

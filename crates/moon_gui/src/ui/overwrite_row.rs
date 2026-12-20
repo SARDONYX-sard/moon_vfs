@@ -25,6 +25,7 @@ pub(crate) fn overwrite_row(
     session: &Session,
     selected: bool,
     tint: Option<egui::Color32>,
+    settings: &crate::settings::GuiSettings,
     out: &mut Vec<Action>,
 ) {
     let p = Palette::get(ui.ctx());
@@ -47,12 +48,23 @@ pub(crate) fn overwrite_row(
     ui.painter().text(rect.right_center() - vec2(12.0, 0.0), Align2::RIGHT_CENTER, count, small, p.text3);
 
     let dir = session.instance.overwrite_dir();
-    // A click shows its files, as a click on a mod does; a double click opens the folder.
-    let explorer = crate::ui::explorer_click(&response);
-    if !explorer && (response.clicked() || response.secondary_clicked()) {
-        out.push(Action::SelectOverwrite);
+    use crate::settings::ModDoubleClick;
+    let alt = crate::ui::explorer_click(&response);
+    let gesture = if alt {
+        settings.mod_alt_click
+    } else if response.double_clicked() && ui.input(|i| i.modifiers.is_none()) {
+        settings.mod_double_click
+    } else {
+        ModDoubleClick::Nothing
+    };
+    // Overwrite has files, but no mod metadata or enabled flag.
+    let info = gesture == ModDoubleClick::Information;
+    if info || (!alt && (response.clicked() || response.secondary_clicked())) {
+        out.push(Action::SelectOverwrite(
+            info || (response.clicked() && settings.follow_files.contains(&settings.side_tab)),
+        ));
     }
-    if explorer || response.double_clicked() {
+    if gesture == ModDoubleClick::OpenFolder {
         out.push(Action::Manage(Manage::OpenPath(dir.clone())));
     }
     let response = response.on_hover_text(dir.display().to_string());

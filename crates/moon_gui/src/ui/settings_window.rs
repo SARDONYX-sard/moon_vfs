@@ -265,8 +265,13 @@ fn general(ui: &mut Ui, s: &mut GuiSettings, languages: &[String]) -> bool {
             }
         }),
     );
-    let export = ui.add(egui_glass::Button::new(t(k::settings::EXPORT_TRANSLATION)).small()).clicked();
-    ui.label(RichText::new(t(k::settings::EXPORT_TRANSLATION_HINT)).size(11.5).color(p.text3));
+    ui.add(Switch::new(&mut s.auto_translate, t(k::settings::AUTO_TRANSLATE)));
+    let export = ui
+        .add(egui_glass::Button::new(t(k::settings::EXPORT_TRANSLATION)).small().ghost())
+        .on_hover_text(t(k::settings::EXPORT_TRANSLATION_HINT))
+        .clicked();
+    ui.separator();
+    widgets::section_label(ui, t(k::settings::LIST_CONTROLS));
     ui.add(Switch::new(&mut s.vim_navigation, t(k::settings::VIM_NAVIGATION)));
     let choices = [
         (ModDoubleClick::Information, k::mod_info::MOD_INFORMATION),
@@ -274,16 +279,22 @@ fn general(ui: &mut Ui, s: &mut GuiSettings, languages: &[String]) -> bool {
         (ModDoubleClick::ToggleEnabled, k::mod_menu::TOGGLE_ENABLED),
         (ModDoubleClick::Nothing, k::settings::NO_ACTION),
     ];
-    let selected = choices.iter().find(|(action, _)| *action == s.mod_double_click).map_or("", |(_, key)| t(*key));
-    ComboBox::from_label(t(k::settings::MOD_DOUBLE_CLICK)).selected_text(selected).show_ui(
-        ui,
-        egui_glass::frost::menu_contents(|ui| {
-            for (action, key) in choices {
-                ui.selectable_value(&mut s.mod_double_click, action, t(key));
-            }
-        }),
-    );
+    for (label, value) in
+        [(k::settings::MOD_DOUBLE_CLICK, &mut s.mod_double_click), (k::settings::MOD_ALT_CLICK, &mut s.mod_alt_click)]
+    {
+        let selected = choices.iter().find(|(action, _)| action == value).map_or("", |(_, key)| t(*key));
+        ComboBox::from_label(t(label)).width(200.0).selected_text(selected).show_ui(
+            ui,
+            egui_glass::frost::menu_contents(|ui| {
+                for (action, key) in choices {
+                    ui.selectable_value(value, action, t(key));
+                }
+            }),
+        );
+    }
     ui.label(RichText::new(t(k::settings::LIST_CLICK_HINT)).small().color(p.text3));
+    ui.add(Switch::new(&mut s.follow_origin, t(k::settings::FOLLOW_ORIGIN)));
+    ui.separator();
     widgets::section_label(ui, t(k::settings::WINDOW));
     ui.add(Switch::new(&mut s.transparent, t(k::settings::TRANSPARENT_WINDOW)));
     if ui.add(Switch::new(&mut s.custom_title_bar, t(k::settings::CUSTOM_TITLE_BAR))).changed() {

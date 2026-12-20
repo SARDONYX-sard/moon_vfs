@@ -2,7 +2,7 @@
 //! instance lists, the game picker).
 //!
 //! Extracting an icon is a shell call that touches the disk (a sleeping drive takes
-//! seconds), so it runs on a thread of its own: the first frames draw the glyph, the icon
+//! seconds), so it runs on a thread of its own: the first frames draw a skeleton, the icon
 //! appears when read. Each program is read once and its texture (or the lack of one) kept
 //! until the executables change.
 
@@ -30,6 +30,7 @@ type Read = (PathBuf, Option<exe_icon::Icon>);
 #[derive(Default)]
 pub(crate) struct ExeIcons {
     slots: FxHashMap<PathBuf, Slot>,
+    skeleton: Option<TextureHandle>,
     /// To the reader thread, started on the first request.
     reader: Option<(Sender<PathBuf>, Receiver<Read>)>,
 }
@@ -41,20 +42,36 @@ impl std::fmt::Debug for ExeIcons {
 }
 
 impl ExeIcons {
-    /// The icon of `program` (a cheap handle clone); `None` while it is read or when it has
-    /// none.
+    /// Reserve the same space while reading. Only a completed miss uses the fallback glyph.
     pub(crate) fn get(&mut self, ctx: &Context, program: &Path) -> Option<TextureHandle> {
         self.receive(ctx);
         if let Some(slot) = self.slots.get(program) {
             return match slot {
                 Slot::Read(texture) => texture.clone(),
-                Slot::Reading => None,
+                Slot::Reading => Some(self.placeholder(ctx)),
             };
         }
         let (to_reader, _) = self.reader.get_or_insert_with(|| spawn_reader(ctx.clone()));
         let slot = if to_reader.send(program.to_path_buf()).is_ok() { Slot::Reading } else { Slot::Read(None) };
+        let pending = matches!(slot, Slot::Reading);
         self.slots.insert(program.to_path_buf(), slot);
-        None
+        pending.then(|| self.placeholder(ctx))
+    }
+
+    fn placeholder(&mut self, ctx: &Context) -> TextureHandle {
+        self.skeleton
+            .get_or_insert_with(|| {
+                let mut image = egui::ColorImage::filled([16, 16], egui::Color32::TRANSPARENT);
+                for y in 2..14 {
+                    for x in 2..14 {
+                        if (3..13).contains(&x) || (3..13).contains(&y) {
+                            image[(x, y)] = egui::Color32::from_rgba_unmultiplied(150, 150, 150, 100);
+                        }
+                    }
+                }
+                ctx.load_texture("pending exe icon", image, TextureOptions::LINEAR)
+            })
+            .clone()
     }
 
     /// Turn the icons read so far into textures.

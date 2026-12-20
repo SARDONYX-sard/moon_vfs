@@ -129,6 +129,7 @@ pub(crate) struct Transfer {
 /// What a panel may read, and where it puts its requests.
 #[derive(Debug)]
 pub(crate) struct PanelCtx<'a> {
+    pub follow_origin: bool,
     pub(crate) session: &'a Session,
     /// Selected mods, in list order.
     pub(crate) selection: &'a [ModId],

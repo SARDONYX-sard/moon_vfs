@@ -16,6 +16,7 @@ const LOADED: usize = 2;
 
 #[derive(Debug, Default)]
 pub(super) struct ArchivesPanel {
+    picked: list::FileSelection,
     /// The session generation the list was built for.
     generation: Option<u64>,
     list: Vec<Archive>,
@@ -39,6 +40,7 @@ impl Panel for ArchivesPanel {
     fn ui(&mut self, ui: &mut Ui, ctx: &mut PanelCtx<'_>) {
         let p = Palette::get(ui.ctx());
         if self.generation != Some(ctx.generation) {
+            self.picked = Default::default();
             self.list = ctx.session.archives();
             self.generation = Some(ctx.generation);
         }
@@ -59,11 +61,13 @@ impl Panel for ArchivesPanel {
                 .and_then(|id| ctx.session.mods().get(id))
                 .map_or_else(|| t(k::archives::GAME).to_owned(), |e| e.name.clone())
         };
-        let mut shown: Vec<(&Archive, String)> = self
+        let mut shown: Vec<(usize, String)> = self
             .list
             .iter()
-            .map(|a| (a, origin(a)))
-            .filter(|(a, o)| {
+            .enumerate()
+            .map(|(i, a)| (i, origin(a)))
+            .filter(|(i, o)| {
+                let a = &self.list[*i];
                 needle.is_empty() || a.name.to_lowercase().contains(&needle) || o.to_lowercase().contains(&needle)
             })
             .collect();
@@ -76,20 +80,21 @@ impl Panel for ArchivesPanel {
         let head = list::header(ui, &columns, view, SortBy::new(NAME, false));
         match head.sort.column {
             ORIGIN => shown.sort_by_cached_key(|(_, o)| o.to_lowercase()),
-            LOADED => shown.sort_by_key(|(a, _)| a.plugin.is_none()),
+            LOADED => shown.sort_by_key(|(i, _)| self.list[*i].plugin.is_none()),
             _ => {} // listed by name
         }
         if head.sort.descending {
             shown.reverse();
         }
+        let order: Vec<_> = shown.iter().map(|(i, _)| *i).collect();
+        self.picked.retain(&order);
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
-            list::copy_selection(ui, || shown.iter().map(|(a, _)| a.name.as_str()).collect::<Vec<_>>().join("\n"));
-            for (archive, origin) in &shown[range] {
+            self.picked.keys(ui, order.iter().copied(), |i| self.list[i].name.clone());
+            for &(index, ref origin) in &shown[range] {
+                let archive = &self.list[index];
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                if response.hovered() {
-                    ui.painter().rect_filled(rect, 4.0, p.fill2);
-                }
+                self.picked.row(ui, &response, index, order.iter().copied(), &p);
                 // Not loaded by any plugin: the game ignores it unless its INI lists it.
                 let color = if archive.plugin.is_some() { p.text } else { p.text3 };
                 let mut cells = Cells::new();
@@ -99,16 +104,34 @@ impl Panel for ArchivesPanel {
                 cells.small(ui, head.cell(LOADED, rect), plugin, p.text3, false);
                 let response = cells.tooltip(response, false, |_| {});
                 if crate::ui::explorer_click(&response) {
-                    ctx.requests.push(Request::Reveal(archive.path.clone()));
+                    ctx.requests.extend(self.picked.targets(index).map(|i| Request::Reveal(self.list[i].path.clone())));
+                } else if ctx.follow_origin
+                    && response.clicked()
+                    && ui.input(|i| i.modifiers.is_none())
+                    && let Some(id) = archive.origin
+                {
+                    ctx.requests.push(Request::Select(id));
                 }
-                if let Some(id) = archive.origin {
-                    response.context_menu(egui_glass::frost::menu_contents(|ui| {
-                        if ui.add(MenuItem::new(t(k::tree::SELECT_ORIGIN))).clicked() {
-                            ctx.requests.push(Request::Select(id));
-                            ui.close();
-                        }
-                    }));
-                }
+                response.context_menu(egui_glass::frost::menu_contents(|ui| {
+                    if let Some(id) = archive.origin
+                        && ui.add(MenuItem::new(t(k::tree::SELECT_ORIGIN))).clicked()
+                    {
+                        ctx.requests.push(Request::Select(id));
+                        ui.close();
+                    }
+                    let mut trash = true;
+                    let paths = self
+                        .picked
+                        .targets(index)
+                        .map(|i| {
+                            trash &= self.list[i].origin.is_some();
+                            self.list[i].path.clone()
+                        })
+                        .collect();
+                    if list::file_menu(ui, ctx, paths, trash) {
+                        ctx.requests.push(Request::Rescan);
+                    }
+                }));
             }
         });
     }

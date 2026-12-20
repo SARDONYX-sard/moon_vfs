@@ -84,21 +84,50 @@ impl DataPanel {
         }));
     }
 
+    pub(super) fn file_ids(&self) -> impl Iterator<Item = usize> + Clone + '_ {
+        self.rows.iter().filter_map(|row| match *row {
+            super::Row::File { item, .. } => Some(item as usize),
+            super::Row::Dir(_) => None,
+        })
+    }
+
+    fn targets(
+        &self,
+        session: &moon_core::Session,
+        picked: &super::list::FileSelection,
+        item: u32,
+    ) -> (Vec<std::path::PathBuf>, bool) {
+        let mut trash = true;
+        let mut paths = Vec::new();
+        for id in picked.targets(item as usize) {
+            let it = &self.tree.items[id];
+            let path = if let Some(source) = packed::source(&self.tree.sources, it.winner) {
+                trash = false;
+                source.archive.path.clone()
+            } else {
+                trash &= it.winner != GAME;
+                source_of(session, it.winner, &it.rel)
+            };
+            paths.push(path);
+        }
+        paths.sort_unstable();
+        paths.dedup();
+        (paths, trash)
+    }
+
     pub(super) fn file_row(
         &self,
         ui: &mut Ui,
         ctx: &mut PanelCtx<'_>,
         (item, depth): (u32, u16),
         cols: &[Option<Rangef>],
+        picked: &mut super::list::FileSelection,
     ) {
         let p = &Palette::get(ui.ctx());
         let session = ctx.session;
         let it = &self.tree.items[item as usize];
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-        if response.hovered() {
-            ui.painter().rect_filled(rect, 4.0, p.fill2);
-        }
-        // The name column is the list itself: never hidden. It may be moved after the others.
+        picked.row(ui, &response, item as usize, self.file_ids(), p);
         let (left, mut right) = cols[NAME].map_or((rect.left(), rect.right()), |c| (c.min, c.max));
         let x = left + f32::from(depth) * INDENT + 20.0;
         let small = TextStyle::Small.resolve(ui.style());
@@ -135,11 +164,16 @@ impl DataPanel {
             None => (source_of(session, it.winner, &it.rel), session.mod_of_layer(it.winner)),
         };
         response.context_menu(egui_glass::frost::menu_contents(|ui| {
+            let (paths, trash) = self.targets(session, picked, item);
+            let multiple = picked.targets(item as usize).count() > 1;
+            if super::list::file_menu(ui, ctx, paths, trash) {
+                ctx.requests.push(Request::Rescan);
+            }
+            if multiple {
+                return;
+            }
             if archive.is_none() && menu_item(ui, t(k::tree::OPEN)) {
                 ctx.requests.push(Request::OpenPath(path.clone()));
-            }
-            if menu_item(ui, t(if archive.is_some() { k::tree::REVEAL_ARCHIVE } else { k::tree::REVEAL })) {
-                ctx.requests.push(Request::Reveal(path.clone()));
             }
             if archive.is_none()
                 && crate::ui::executables::can_register(&path)
@@ -151,8 +185,11 @@ impl DataPanel {
             if it.in_game && it.winner != GAME && menu_item(ui, t(k::tree::REVEAL_GAME)) {
                 ctx.requests.push(Request::Reveal(source_of(session, GAME, &it.rel)));
             }
-            // No "select the origin": a click does that.
+
             if let Some(origin) = origin {
+                if menu_item(ui, t(k::tree::SELECT_ORIGIN)) {
+                    ctx.requests.push(Request::Select(origin));
+                }
                 if menu_item(ui, t(k::mod_info::OPEN_ORIGIN_INFO)) {
                     ctx.requests.push(Request::ModInfo(origin));
                 }
@@ -165,9 +202,11 @@ impl DataPanel {
         }));
         // A click picks the mod the file comes from in the list, as MO2's data tab does.
         if crate::ui::explorer_click(&response) {
-            ctx.requests.push(Request::Reveal(path));
-        } else if response.clicked() {
-            if let Some(origin) = origin {
+            ctx.requests.extend(self.targets(session, picked, item).0.into_iter().map(Request::Reveal));
+        } else if response.clicked() && ui.input(|i| i.modifiers.is_none()) {
+            if ctx.follow_origin
+                && let Some(origin) = origin
+            {
                 ctx.requests.push(Request::Select(origin));
             }
             if archive.is_none() && response.double_clicked() {

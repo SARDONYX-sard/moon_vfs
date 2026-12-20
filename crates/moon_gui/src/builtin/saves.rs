@@ -52,6 +52,7 @@ struct Save {
 
 #[derive(Default)]
 pub(super) struct SavesPanel {
+    picked: list::FileSelection,
     /// The folder the list was read from.
     dir: Option<PathBuf>,
     profile_generation: Option<u64>,
@@ -148,11 +149,9 @@ impl SavesPanel {
         detail
     }
 
-    fn row(&mut self, ui: &mut Ui, at: usize, ctx: &mut PanelCtx<'_>, head: &Header, p: &Palette) {
+    fn row(&mut self, ui: &mut Ui, at: usize, shown: &[usize], ctx: &mut PanelCtx<'_>, head: &Header, p: &Palette) {
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-        if response.hovered() {
-            ui.painter().rect_filled(rect, 5.0, p.fill2);
-        }
+        self.picked.row(ui, &response, at, shown.iter().copied(), p);
         let save = &self.saves[at];
         let mut cells = Cells::new();
         match &save.header {
@@ -179,7 +178,7 @@ impl SavesPanel {
         }
         let path = save.path.clone();
         if crate::ui::explorer_click(&response) {
-            ctx.requests.push(Request::Reveal(path.clone()));
+            ctx.requests.extend(self.picked.targets(at).map(|i| Request::Reveal(self.saves[i].path.clone())));
         }
         // Cloned only for the hovered row: the tooltip reads the panel while showing it.
         let header = if response.hovered() { save.header.clone() } else { None };
@@ -192,22 +191,16 @@ impl SavesPanel {
         };
         response.context_menu(egui_glass::frost::menu_contents(|ui| {
             // Reads the whole save for its plugin list, only when picked.
-            if ui.add(MenuItem::new(t(k::saves::FIX_MODS))).clicked() {
+            if self.picked.targets(at).count() == 1 && ui.add(MenuItem::new(t(k::saves::FIX_MODS))).clicked() {
                 if let Ok(Some(plugins)) = bethesda_save::read_file(&path, true).map(|h| h.plugins) {
                     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     self.fix = Some(super::saves_fix::FixMods::new(ctx.session, name, plugins.all()));
                 }
                 ui.close();
             }
-            if ui.add(MenuItem::new(t(k::tree::REVEAL))).clicked() {
-                ctx.requests.push(Request::Reveal(path.clone()));
-                ui.close();
-            }
-            ui.separator();
-            if ui.add(MenuItem::new(t(k::saves::DELETE)).danger()).clicked() {
-                ctx.requests.push(Request::Trash(vec![path.clone()]));
-                self.dir = None; // read the folder again
-                ui.close();
+            let paths = self.picked.targets(at).map(|i| self.saves[i].path.clone()).collect();
+            if list::file_menu(ui, ctx, paths, true) {
+                self.dir = None;
             }
         }));
     }
@@ -268,6 +261,7 @@ impl Panel for SavesPanel {
                 ui.colored_label(p.danger, t(k::game_form::INVALID_SAVE_GLOB));
                 return;
             };
+            self.picked = Default::default();
             self.saves = saves;
             self.plugin_support = game.plugins.is_some();
             self.checks = Checks::start(ui.ctx(), game, &self.saves);
@@ -333,16 +327,15 @@ impl Panel for SavesPanel {
             }
             _ => shown.sort_by_key(|&i| saves[i].modified),
         }
+        self.picked.retain(&shown);
         if sort.descending {
             shown.reverse();
         }
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
-            list::copy_selection(ui, || {
-                shown.iter().map(|&i| self.saves[i].path.display().to_string()).collect::<Vec<_>>().join("\n")
-            });
+            self.picked.keys(ui, shown.iter().copied(), |i| self.saves[i].path.display().to_string());
             for &at in &shown[range] {
-                self.row(ui, at, ctx, &head, &p);
+                self.row(ui, at, &shown, ctx, &head, &p);
             }
         });
     }

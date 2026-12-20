@@ -111,6 +111,7 @@ impl App {
             overwrite_picked: self.overwrite_selected,
             vim_navigation: self.settings.vim_navigation,
             double_click: self.settings.mod_double_click,
+            alt_click: self.settings.mod_alt_click,
             keyboard_blocked: self.dialog.is_some()
                 || self.fomod.is_some()
                 || self.place_ask.is_some()

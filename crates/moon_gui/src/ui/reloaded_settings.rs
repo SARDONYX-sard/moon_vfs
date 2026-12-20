@@ -18,6 +18,7 @@ use crate::app::{Action, App, Manage};
 
 #[derive(Debug)]
 pub(crate) struct Editor {
+    translator: crate::app::translate::Translator,
     pages: Vec<SettingsFile>,
     selected: usize,
     before: Value,
@@ -62,7 +63,15 @@ impl Editor {
             pages.extend(settings::for_mod(&loader, &manifest).map_err(|e| format!("{}: {e}", manifest.display()))?);
         }
         let first = pages.first().ok_or_else(|| t(k::mods::RELOADED_EMPTY).to_owned())?;
-        Ok(Self { before: first.values.clone(), pages, selected: 0, json: None, state: Box::default(), error: None })
+        Ok(Self {
+            translator: Default::default(),
+            before: first.values.clone(),
+            pages,
+            selected: 0,
+            json: None,
+            state: Box::default(),
+            error: None,
+        })
     }
 
     fn apply_json(&mut self) -> Result<(), String> {
@@ -148,7 +157,9 @@ impl Editor {
                     CodeEditor::new("config_json", text).show(ui, &mut self.state);
                 });
             } else {
-                egui::ScrollArea::vertical().show(ui, |ui| fields(ui, &mut self.pages[selected]));
+                let target = app.settings.auto_translate.then(|| crate::app::translate::target_of(&app.ui_lang()));
+                egui::ScrollArea::vertical()
+                    .show(ui, |ui| fields(ui, &mut self.pages[selected], &self.translator, target.as_deref()));
             }
         });
     }
@@ -156,7 +167,7 @@ impl Editor {
 
 // Property.Parse supplies labels, categories, descriptions and order.
 // source/Reloaded.Mod.Launcher.Lib/Models/Model/Configuration/Native/Schema/Property.cs:91
-fn fields(ui: &mut Ui, page: &mut SettingsFile) {
+fn fields(ui: &mut Ui, page: &mut SettingsFile, translator: &crate::app::translate::Translator, target: Option<&str>) {
     if page.properties.is_empty() {
         generic(ui, &mut page.values);
         return;
@@ -172,12 +183,31 @@ fn fields(ui: &mut Ui, page: &mut SettingsFile) {
         if let Some(value) = page.values.get_mut(&property.name) {
             ui.push_id(&property.name, |ui| {
                 let name = property.display_name.as_ref().unwrap_or(&property.name);
-                ui.horizontal(|ui| {
+                let row = ui.horizontal(|ui| {
                     ui.label(name);
                     field(ui, value, Some(property));
                 });
                 if let Some(description) = &property.description {
-                    ui.weak(description);
+                    row.response.on_hover_ui(|ui| {
+                        use crate::app::translate::Translation;
+                        if let Some(target) = target {
+                            match translator.get(description, target) {
+                                Some(Translation::Done(text)) => {
+                                    ui.label(text);
+                                    return;
+                                }
+                                Some(Translation::Failed(_)) => {}
+                                state => {
+                                    if state.is_none() {
+                                        let ctx = ui.ctx().clone();
+                                        translator.request(description, target, move || ctx.request_repaint());
+                                    }
+                                    ui.spinner();
+                                }
+                            }
+                        }
+                        ui.label(description);
+                    });
                 }
             });
         }

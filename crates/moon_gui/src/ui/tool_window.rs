@@ -26,6 +26,7 @@ impl App {
             &mut open,
             |ui| {
                 let mut ctx = PanelCtx {
+                    follow_origin: self.settings.follow_origin,
                     session,
                     selection: self.selection.ids(),
                     overwrite: self.overwrite_selected,

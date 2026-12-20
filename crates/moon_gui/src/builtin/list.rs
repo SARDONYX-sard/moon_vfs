@@ -15,6 +15,131 @@ use egui_glass::{MenuItem, Palette, widgets::SortBy};
 use moon_grid::{ListView, SortKey};
 use moon_i18n::{k, t};
 
+/// Row ids refer to one snapshot. Ranges and bulk actions use its visible order.
+#[derive(Debug, Default)]
+pub(super) struct FileSelection {
+    ids: rustc_hash::FxHashSet<usize>,
+    anchor: Option<usize>,
+}
+
+impl FileSelection {
+    fn click(&mut self, id: usize, ctrl: bool, shift: bool, visible: impl Iterator<Item = usize>) {
+        if !ctrl {
+            self.ids.clear();
+        }
+        if shift && let Some(anchor) = self.anchor {
+            let mut inside = false;
+            for key in visible {
+                let endpoint = key == anchor || key == id;
+                if endpoint || inside {
+                    self.ids.insert(key);
+                }
+                if endpoint {
+                    if inside || anchor == id {
+                        break;
+                    }
+                    inside = true;
+                }
+            }
+            return;
+        }
+        self.anchor = Some(id);
+        if !self.ids.insert(id) {
+            self.ids.remove(&id);
+        }
+    }
+
+    pub(super) fn retain(&mut self, shown: &[usize]) {
+        if self.ids.is_empty() && self.anchor.is_none() {
+            return;
+        }
+        let visible: rustc_hash::FxHashSet<_> = shown.iter().copied().collect();
+        self.ids.retain(|id| visible.contains(id));
+        self.anchor = self.anchor.filter(|id| visible.contains(id));
+    }
+    pub(super) fn keys(
+        &mut self,
+        ui: &Ui,
+        visible: impl Iterator<Item = usize> + Clone,
+        text: impl Fn(usize) -> String,
+    ) {
+        let focus = list_focus(ui);
+        if !focus.has_focus() || egui::Popup::is_any_open(ui.ctx()) {
+            return;
+        }
+        if select_all_pressed(ui) {
+            self.anchor = visible.clone().next();
+            self.ids = visible.clone().collect();
+        }
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            *self = Self::default();
+        }
+        if ui.input(|i| i.events.contains(&egui::Event::Copy)) && !self.ids.is_empty() {
+            ui.ctx().copy_text(visible.filter(|id| self.ids.contains(id)).map(text).collect::<Vec<_>>().join("\n"));
+        }
+    }
+
+    pub(super) fn row(
+        &mut self,
+        ui: &Ui,
+        response: &Response,
+        id: usize,
+        visible: impl Iterator<Item = usize>,
+        p: &Palette,
+    ) {
+        if response.clicked() && !crate::ui::explorer_click(response) {
+            let m = ui.input(|i| i.modifiers);
+            self.click(id, m.command, m.shift, visible);
+        } else if response.secondary_clicked() && !self.ids.contains(&id) {
+            self.click(id, false, false, std::iter::empty());
+        }
+        if self.ids.contains(&id) || response.hovered() {
+            ui.painter().rect_filled(response.rect, 4.0, if self.ids.contains(&id) { p.sel } else { p.fill2 });
+        }
+    }
+
+    pub(super) fn targets(&self, id: usize) -> impl Iterator<Item = usize> + '_ {
+        self.ids.iter().copied().filter(move |_| self.ids.contains(&id)).chain((!self.ids.contains(&id)).then_some(id))
+    }
+}
+
+/// A packed entry can reveal its container but must never delete it.
+pub(super) fn file_menu(
+    ui: &mut Ui,
+    ctx: &mut crate::plugin_api::PanelCtx<'_>,
+    paths: Vec<std::path::PathBuf>,
+    trash: bool,
+) -> bool {
+    use crate::plugin_api::Request;
+    if paths.is_empty() {
+        return false;
+    }
+    let label = |key| format!("{} ({})", t(key), paths.len());
+    if ui.add(MenuItem::new(label(k::tree::REVEAL))).clicked() {
+        ctx.requests.extend(paths.iter().cloned().map(Request::Reveal));
+        ui.close();
+    }
+    if trash && ui.add(MenuItem::new(label(k::saves::DELETE)).danger()).clicked() {
+        ctx.requests.push(Request::Trash(paths));
+        ui.close();
+        return true;
+    }
+    false
+}
+
+#[test]
+fn file_ranges_follow_display_order() {
+    let mut s = FileSelection::default();
+    let order = [3, 1, 5, 0];
+    s.click(5, false, false, order.into_iter());
+    s.click(3, false, true, order.into_iter());
+    assert_eq!(s.ids, [3, 1, 5].into_iter().collect());
+    s.click(1, true, false, order.into_iter());
+    assert_eq!(s.ids, [3, 5].into_iter().collect());
+    s.click(0, true, true, order.into_iter());
+    assert_eq!(s.ids.len(), 4);
+}
+
 const HEADER_H: f32 = 24.0;
 const EDGE: f32 = 6.0;
 const DRAG_START: f32 = 6.0;

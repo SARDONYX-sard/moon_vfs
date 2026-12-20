@@ -166,6 +166,17 @@ impl App {
             }
             let tab = shown.get(at).copied().unwrap_or(first);
             ui.add_space(6.0);
+            let id = panels[tab].id();
+            if matches!(id, "saves" | "data" | "archives") {
+                let mut follow = self.settings.follow_files.iter().any(|x| x == id);
+                if ui.checkbox(&mut follow, t(k::settings::FOLLOW_FILES)).changed() {
+                    self.settings.follow_files.retain(|x| x != id);
+                    if follow {
+                        self.settings.follow_files.push(id.to_owned());
+                    }
+                    self.actions.push(Action::SaveSettings);
+                }
+            }
             let mut requests = Vec::new();
             // Small map; compared after the panel to save a changed layout.
             let lists_before = self.settings.lists.clone();
@@ -176,6 +187,7 @@ impl App {
             let area = ScrollArea::horizontal().id_salt(("side_body", tab)).auto_shrink(false).scroll_source(sources);
             area.show(ui, |ui| {
                 let mut ctx = PanelCtx {
+                    follow_origin: self.settings.follow_origin,
                     session,
                     selection: self.selection.ids(),
                     overwrite: self.overwrite_selected,

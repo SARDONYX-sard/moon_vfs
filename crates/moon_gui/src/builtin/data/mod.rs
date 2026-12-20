@@ -42,6 +42,7 @@ const ORIGIN: usize = 1;
 
 #[derive(Debug, Default)]
 pub(super) struct DataPanel {
+    picked: list::FileSelection,
     /// Generation the tree was built for.
     key: Option<u64>,
     tree: Tree,
@@ -221,6 +222,9 @@ impl Panel for DataPanel {
     fn ui(&mut self, ui: &mut Ui, ctx: &mut PanelCtx<'_>) {
         let p = Palette::get(ui.ctx());
         if self.real {
+            if self.game.scanning() {
+                ui.spinner();
+            }
             if self.game.poll(&ctx.session.instance.target_dir()) {
                 self.key = None;
             } else if self.game.scanning() {
@@ -237,6 +241,7 @@ impl Panel for DataPanel {
         if self.packed.poll() {
             self.key = None;
         } else if self.packed.scanning() {
+            ui.spinner();
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
         }
         if self.key != Some(ctx.generation) {
@@ -276,6 +281,7 @@ impl Panel for DataPanel {
         }
         if self.dirty {
             let needle = self.filter.trim().to_lowercase();
+            self.picked = Default::default();
             self.tree.rows(&needle, self.only_conflicts, &mut self.rows);
             self.dirty = false;
         }
@@ -284,24 +290,17 @@ impl Panel for DataPanel {
             return;
         }
         ui.spacing_mut().item_spacing.y = 0.0;
+        let mut picked = std::mem::take(&mut self.picked);
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, self.rows.len(), |ui, range| {
-            list::copy_selection(ui, || {
-                self.rows
-                    .iter()
-                    .map(|row| match *row {
-                        Row::Dir(node) => self.tree.nodes[node as usize].rel.as_ref(),
-                        Row::File { item, .. } => self.tree.items[item as usize].rel.as_ref(),
-                    })
-                    .collect::<Vec<&str>>()
-                    .join("\n")
-            });
+            picked.keys(ui, self.file_ids(), |id| self.tree.items[id].rel.to_string());
             for &row in &self.rows[range] {
                 match row {
                     Row::Dir(node) => self.dir_row(ui, ctx, node, &cols, &mut fold),
-                    Row::File { item, depth } => self.file_row(ui, ctx, (item, depth), &cols),
+                    Row::File { item, depth } => self.file_row(ui, ctx, (item, depth), &cols, &mut picked),
                 }
             }
         });
+        self.picked = picked;
         if let Some(fold) = fold {
             self.apply(fold);
         }
