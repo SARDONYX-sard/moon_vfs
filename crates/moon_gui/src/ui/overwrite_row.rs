@@ -58,17 +58,44 @@ pub(crate) fn overwrite_row(
         ModDoubleClick::Nothing
     };
     // Overwrite has files, but no mod metadata or enabled flag.
-    let info = gesture == ModDoubleClick::Information;
-    if info || (!alt && (response.clicked() || response.secondary_clicked())) {
-        out.push(Action::SelectOverwrite(
-            info || (response.clicked() && settings.follow_files.contains(&settings.side_tab)),
-        ));
+    if !alt && (response.clicked() || response.secondary_clicked()) {
+        out.push(Action::SelectOverwrite(response.clicked() && settings.follow_files.contains(&settings.side_tab)));
+    }
+    if gesture == ModDoubleClick::Information {
+        out.push(Action::OverwriteInfo);
     }
     if gesture == ModDoubleClick::OpenFolder {
         out.push(Action::Manage(Manage::OpenPath(dir.clone())));
     }
     let response = response.on_hover_text(dir.display().to_string());
     response.context_menu(egui_glass::frost::menu_contents(|ui| menu(ui, session, files, out)));
+}
+
+impl crate::app::App {
+    pub(super) fn overwrite_info_window(&mut self) {
+        let Some(mut files) = self.overwrite_info.take() else {
+            return;
+        };
+        let Some(session) = &self.session else {
+            return;
+        };
+        let mut open = true;
+        let view = self.settings.lists.entry("overwrite_info".to_owned()).or_default();
+        let before = view.clone();
+        egui_glass::GlassWindow::new("overwrite_info", t(k::mods::OVERWRITE)).modal(0.75).show(
+            &self.ctx,
+            &mut open,
+            |ui| {
+                files.show_files(ui, session, None, self.rows.generation(), view, &mut self.pending_requests);
+            },
+        );
+        if *view != before {
+            self.actions.push(Action::SaveSettings);
+        }
+        if open {
+            self.overwrite_info = Some(files);
+        }
+    }
 }
 
 fn menu(ui: &mut Ui, session: &Session, files: usize, out: &mut Vec<Action>) {

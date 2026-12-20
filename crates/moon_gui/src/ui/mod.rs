@@ -78,6 +78,7 @@ impl App {
         self.settings_window();
         self.executables_window();
         self.mod_info_window();
+        self.overwrite_info_window();
         if let Some(preview) = &mut self.preview
             && !preview.show(&self.ctx)
         {
@@ -120,6 +121,7 @@ impl App {
                 || self.new_game.is_some()
                 || self.reloaded_settings.is_some()
                 || self.mod_info.is_some()
+                || self.overwrite_info.is_some()
                 || self.executables.is_some()
                 || self.theme_editor.is_some()
                 || self.tool.is_some()

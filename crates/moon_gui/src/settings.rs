@@ -200,6 +200,20 @@ mod tests {
     }
 
     #[test]
+    fn list_preferences_round_trip() {
+        let mut s: GuiSettings = serde_json::from_str("{}").unwrap();
+        assert!(!s.auto_translate && s.follow_files.is_empty());
+        assert_eq!(s.mod_alt_click, ModDoubleClick::OpenFolder);
+        s.mod_alt_click = ModDoubleClick::Nothing;
+        s.auto_translate = true;
+        s.follow_files.push("saves".into());
+        let loaded: GuiSettings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(loaded.mod_alt_click, s.mod_alt_click);
+        assert!(loaded.auto_translate);
+        assert_eq!(loaded.follow_files, s.follow_files);
+    }
+
+    #[test]
     fn mod_info_files_is_opt_in_and_persists() {
         let mut settings: GuiSettings = serde_json::from_str("{}").unwrap();
         assert!(!settings.mod_info_files);

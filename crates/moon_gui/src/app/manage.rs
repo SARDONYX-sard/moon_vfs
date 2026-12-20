@@ -29,6 +29,7 @@ pub(crate) enum Manage {
     OpenPath(PathBuf),
     /// Show a file selected in the file manager.
     Reveal(PathBuf),
+    RevealMany(Vec<PathBuf>),
     /// New options of a profile (profile INIs, saves).
     SetProfileSettings(String, Box<moon_core::instance::ProfileSettings>),
     CreateProfile(String),
@@ -79,14 +80,16 @@ pub(crate) enum SendTo {
 impl App {
     pub(super) fn manage(&mut self, request: Manage) {
         #[cfg(windows)]
-        if matches!(request, Manage::OpenPath(_) | Manage::Reveal(_)) {
+        if matches!(request, Manage::OpenPath(_) | Manage::Reveal(_) | Manage::RevealMany(_)) {
             // Releasing Alt is itself input and can revoke Explorer's foreground
             // permission before it finishes opening. Let that event wake the UI.
             if self.ctx.input(|i| i.focused && i.modifiers.alt) {
                 self.actions.push(super::Action::Manage(request));
                 return;
             }
-            if matches!(request, Manage::Reveal(_)) || matches!(&request, Manage::OpenPath(path) if path.is_dir()) {
+            if matches!(request, Manage::Reveal(_) | Manage::RevealMany(_))
+                || matches!(&request, Manage::OpenPath(path) if path.is_dir())
+            {
                 super::reveal::allow_shell_foreground();
             }
         }
@@ -94,6 +97,12 @@ impl App {
             Manage::OpenPath(path) => {
                 if let Err(e) = open::that_detached(path) {
                     self.error(format!("{}: {e}", path.display()));
+                }
+                return;
+            }
+            Manage::RevealMany(paths) => {
+                if let Err(e) = super::reveal::reveal_many(paths) {
+                    self.error(e.to_string());
                 }
                 return;
             }
@@ -126,7 +135,9 @@ impl App {
                 | Manage::RemoveProfile(_)
         );
         let result = match request {
-            Manage::OpenPath(_) | Manage::Reveal(_) | Manage::ImportStore(_) => Ok(String::new()),
+            Manage::OpenPath(_) | Manage::Reveal(_) | Manage::RevealMany(_) | Manage::ImportStore(_) => {
+                Ok(String::new())
+            }
             Manage::SetProfileSettings(name, edited) => self.with_session(|s| {
                 // Only the dialog's controls: the dialog's copy of the rest (folded
                 // separators...) may be older than the store.
@@ -333,6 +344,7 @@ impl App {
             Request::AddExecutable(path) => self.add_data_executable(&path),
             Request::Preview(path) => self.preview = Some(crate::ui::preview::Preview::open(&self.ctx, path)),
             Request::OpenPath(path) => self.manage(Manage::OpenPath(path)),
+            Request::RevealMany(paths) => self.manage(Manage::RevealMany(paths)),
             Request::Reveal(path) => self.manage(Manage::Reveal(path)),
             Request::Trash(paths) => match trash::delete_all(&paths) {
                 Ok(()) => self.info(tf(k::status::MOVED_FILES_TO_BIN, &[("n", &paths.len().to_string())])),

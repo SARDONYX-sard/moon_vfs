@@ -342,7 +342,7 @@ mod tests {
         let mut editor = Editor::load(&session, id).unwrap();
         assert_eq!(editor.pages[0].path(), path);
         egui::Context::default()
-            .run_ui(Default::default(), |ui| fields(ui, &mut editor.pages[0]))
+            .run_ui(Default::default(), |ui| fields(ui, &mut editor.pages[0], &editor.translator, None))
             .drop_without_applying_deltas();
         editor.json = Some("{".into());
         assert!(editor.apply_json().is_err());

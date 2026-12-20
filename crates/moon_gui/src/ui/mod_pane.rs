@@ -30,10 +30,10 @@ impl App {
         self.mod_header(ui, &p);
         ui.add_space(4.0);
 
-        let before = self.selection.ids().to_vec();
+        let before = self.selection.ids().first().copied();
         self.mod_grid(ui);
         if !self.selection.is_empty()
-            && self.selection.ids() != before
+            && self.selection.ids().first().copied() != before
             && self.settings.follow_files.contains(&self.settings.side_tab)
         {
             "files".clone_into(&mut self.settings.side_tab);

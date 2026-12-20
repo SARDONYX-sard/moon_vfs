@@ -48,6 +48,7 @@ pub(crate) enum Action {
     QueryNexus(ModId),
     /// Select the overwrite row: the Files tab lists what games and tools wrote there.
     SelectOverwrite(bool),
+    OverwriteInfo,
     /// Mod and profile management (see `manage`).
     Manage(super::Manage),
     /// Install an archive as a mod (after the install dialog): guessed or edited name, and what
@@ -136,6 +137,7 @@ impl App {
                 let target = super::NexusTarget::Mod(entry.name.clone());
                 self.query_nexus(target, archive, false);
             }
+            Action::OverwriteInfo => self.overwrite_info = Some(Box::default()),
             Action::SelectOverwrite(show_files) => {
                 self.selection.clear();
                 self.overwrite_selected = true;

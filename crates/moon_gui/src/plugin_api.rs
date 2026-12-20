@@ -75,6 +75,7 @@ pub(crate) enum Request {
     AddExecutable(std::path::PathBuf),
     /// Show a file or directory selected in the system's file manager.
     Reveal(std::path::PathBuf),
+    RevealMany(Vec<std::path::PathBuf>),
     /// Use Vim keys in text editors (`true`) or plain editing; saved in the settings.
     EditorVim(bool),
     /// Look a download up on Nexus by its MD5 and record what it is (MO2's "Query info").

@@ -111,7 +111,9 @@ impl PluginsPanel {
             if !self.selected.remove(&key) || !additive {
                 self.selected.insert(key.clone());
             }
-            if let Some(origin) = plugin.origin {
+            if ctx.follow_origin
+                && let Some(origin) = plugin.origin
+            {
                 ctx.requests.push(Request::Select(origin));
             }
         }

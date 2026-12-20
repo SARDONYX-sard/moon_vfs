@@ -86,6 +86,7 @@ pub(crate) struct App {
     pub lua: Option<lua::LuaPlugins>,
     /// The overwrite row is selected; dropped as soon as a mod is (see `overwrite_shown`).
     pub overwrite_selected: bool,
+    pub overwrite_info: Option<Box<crate::builtin::mod_files::ModFilesPanel>>,
     pub drag: Option<Drag>,
     pub jobs: Jobs,
     pub status: Option<Status>,
@@ -188,6 +189,7 @@ impl App {
             session: None,
             selection: Selection::default(),
             overwrite_selected: false,
+            overwrite_info: None,
             lua: None,
             drag: None,
             status: None,

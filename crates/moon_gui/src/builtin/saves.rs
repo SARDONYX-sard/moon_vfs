@@ -171,14 +171,19 @@ impl SavesPanel {
             let (text, color) = match checks.status(at) {
                 Status::Missing => (t(k::saves::WARNING), p.danger),
                 Status::Ok => (t(k::common::OK), p.ok),
-                Status::Pending => ("…", p.text3),
+                Status::Pending => {
+                    let placeholder = egui::Rect::from_center_size(cell.center(), vec2(32.0, 8.0)).intersect(cell);
+                    ui.painter().rect_filled(placeholder, 4.0, p.text3.gamma_multiply(0.35));
+                    ("", p.text3)
+                }
                 Status::Unknown => ("—", p.text3),
             };
             cells.small(ui, Some(cell), text, color, false);
         }
         let path = save.path.clone();
         if crate::ui::explorer_click(&response) {
-            ctx.requests.extend(self.picked.targets(at).map(|i| Request::Reveal(self.saves[i].path.clone())));
+            ctx.requests
+                .push(Request::RevealMany(self.picked.targets(at).map(|i| self.saves[i].path.clone()).collect()));
         }
         // Cloned only for the hovered row: the tooltip reads the panel while showing it.
         let header = if response.hovered() { save.header.clone() } else { None };

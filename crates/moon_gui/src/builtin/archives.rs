@@ -104,7 +104,9 @@ impl Panel for ArchivesPanel {
                 cells.small(ui, head.cell(LOADED, rect), plugin, p.text3, false);
                 let response = cells.tooltip(response, false, |_| {});
                 if crate::ui::explorer_click(&response) {
-                    ctx.requests.extend(self.picked.targets(index).map(|i| Request::Reveal(self.list[i].path.clone())));
+                    ctx.requests.push(Request::RevealMany(
+                        self.picked.targets(index).map(|i| self.list[i].path.clone()).collect(),
+                    ));
                 } else if ctx.follow_origin
                     && response.clicked()
                     && ui.input(|i| i.modifiers.is_none())

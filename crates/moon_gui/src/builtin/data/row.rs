@@ -202,7 +202,7 @@ impl DataPanel {
         }));
         // A click picks the mod the file comes from in the list, as MO2's data tab does.
         if crate::ui::explorer_click(&response) {
-            ctx.requests.extend(self.targets(session, picked, item).0.into_iter().map(Request::Reveal));
+            ctx.requests.push(Request::RevealMany(self.targets(session, picked, item).0));
         } else if response.clicked() && ui.input(|i| i.modifiers.is_none()) {
             if ctx.follow_origin
                 && let Some(origin) = origin

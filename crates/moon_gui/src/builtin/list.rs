@@ -116,8 +116,9 @@ pub(super) fn file_menu(
     }
     let label = |key| format!("{} ({})", t(key), paths.len());
     if ui.add(MenuItem::new(label(k::tree::REVEAL))).clicked() {
-        ctx.requests.extend(paths.iter().cloned().map(Request::Reveal));
+        ctx.requests.push(Request::RevealMany(paths));
         ui.close();
+        return false;
     }
     if trash && ui.add(MenuItem::new(label(k::saves::DELETE)).danger()).clicked() {
         ctx.requests.push(Request::Trash(paths));

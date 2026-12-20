@@ -45,3 +45,73 @@ pub(crate) fn reveal(path: &Path) -> io::Result<()> {
         open::that_detached(dir)
     }
 }
+
+/// Ask the shell once per parent folder, even for a large range selection.
+pub(super) fn reveal_many(paths: &[std::path::PathBuf]) -> io::Result<()> {
+    let mut folders = std::collections::BTreeMap::new();
+    for path in paths {
+        if let Some(parent) = path.parent() {
+            folders.entry(parent).or_insert_with(Vec::new).push(path.as_path());
+        }
+    }
+    for (_parent, files) in folders {
+        #[cfg(windows)]
+        if files.len() > 1 {
+            select_in_folder(_parent, &files)?;
+            continue;
+        }
+        #[cfg(target_os = "macos")]
+        if files.len() > 1 {
+            std::process::Command::new("open").arg("-R").args(files).spawn()?;
+            continue;
+        }
+        reveal(files[0])?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn select_in_folder(dir: &Path, files: &[&Path]) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt as _;
+    use windows_sys::Win32::{
+        System::Com::{CoInitialize, CoUninitialize},
+        UI::Shell::{Common::ITEMIDLIST, ILCreateFromPathW, ILFindLastID, ILFree, SHOpenFolderAndSelectItems},
+    };
+    struct Pidl(*mut ITEMIDLIST);
+    impl Drop for Pidl {
+        fn drop(&mut self) {
+            // SAFETY: each PIDL returned by ILCreateFromPathW has one owner.
+            unsafe { ILFree(self.0) }
+        }
+    }
+    fn parse(path: &Path) -> io::Result<Pidl> {
+        let wide: Vec<_> = path.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: wide is terminated and valid for the call.
+        let id = unsafe { ILCreateFromPathW(wide.as_ptr()) };
+        if id.is_null() {
+            return Err(io::Error::other(path.display().to_string()));
+        }
+        Ok(Pidl(id))
+    }
+    // SAFETY: balance successful initialization on this thread after freeing the PIDLs.
+    let hr = unsafe { CoInitialize(std::ptr::null()) };
+    if hr < 0 {
+        return Err(io::Error::from_raw_os_error(hr));
+    }
+    let result = (|| {
+        let folder = parse(dir)?;
+        let items = files.iter().map(|p| parse(p)).collect::<io::Result<Vec<_>>>()?;
+        // SAFETY: children borrow their last component from items through the shell call.
+        let hr = unsafe {
+            let children: Vec<_> = items.iter().map(|id| ILFindLastID(id.0).cast_const()).collect();
+            SHOpenFolderAndSelectItems(folder.0, children.len() as u32, children.as_ptr(), 0)
+        };
+        if hr < 0 {
+            return Err(io::Error::from_raw_os_error(hr));
+        }
+        Ok(())
+    })();
+    // SAFETY: this thread successfully called CoInitialize above.
+    unsafe { CoUninitialize() };
+    result
+}
