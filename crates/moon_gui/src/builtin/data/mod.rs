@@ -11,6 +11,7 @@
 mod build;
 mod game;
 mod packed;
+pub(crate) use packed::decode as archive_name;
 mod row;
 mod rows;
 mod tree;

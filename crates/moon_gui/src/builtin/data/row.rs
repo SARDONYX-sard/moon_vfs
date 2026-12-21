@@ -163,6 +163,13 @@ impl DataPanel {
             Some(source) => (source.archive.path.clone(), source.archive.origin),
             None => (source_of(session, it.winner, &it.rel), session.mod_of_layer(it.winner)),
         };
+        let preview = match archive {
+            Some(_) if crate::ui::preview::member_supported(&path, &it.rel) => {
+                Some(Request::PreviewMember(path.clone(), it.rel.to_string()))
+            }
+            None if crate::ui::preview::supported(&path) => Some(Request::Preview(path.clone())),
+            _ => None,
+        };
         response.context_menu(egui_glass::frost::menu_contents(|ui| {
             let (paths, trash) = self.targets(session, picked, item);
             let multiple = picked.targets(item as usize).count() > 1;
@@ -171,6 +178,11 @@ impl DataPanel {
             }
             if multiple {
                 return;
+            }
+            if let Some(request) = &preview
+                && menu_item(ui, t(k::mod_info::PREVIEW))
+            {
+                ctx.requests.push(request.clone());
             }
             if archive.is_none() && menu_item(ui, t(k::tree::OPEN)) {
                 ctx.requests.push(Request::OpenPath(path.clone()));
@@ -209,8 +221,12 @@ impl DataPanel {
             {
                 ctx.requests.push(Request::Select(origin));
             }
-            if archive.is_none() && response.double_clicked() {
-                ctx.requests.push(Request::OpenPath(path));
+            if response.double_clicked() {
+                if archive.is_none() {
+                    ctx.requests.push(Request::OpenPath(path));
+                } else if let Some(request) = preview {
+                    ctx.requests.push(request);
+                }
             }
         }
     }

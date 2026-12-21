@@ -19,6 +19,7 @@ const TEXT_LIMIT: usize = 128 * 1024;
 
 #[derive(Debug, PartialEq)]
 enum Kind {
+    Archive,
     Text,
     Image(ImageFormat),
 }
@@ -31,6 +32,7 @@ fn extension(path: &Path) -> Option<String> {
 fn kind(path: &Path) -> Option<Kind> {
     let ext = extension(path)?;
     match ext.as_str() {
+        "bsa" => Some(Kind::Archive),
         "txt" | "ini" | "cfg" | "conf" | "log" | "md" | "json" | "xml" | "toml" | "yaml" | "yml" | "csv" | "lua"
         | "psc" => Some(Kind::Text),
         "png" | "jpg" | "jpeg" | "bmp" | "gif" | "dds" | "tga" | "webp" => {
@@ -44,7 +46,16 @@ pub(crate) fn supported(path: &Path) -> bool {
     kind(path).is_some()
 }
 
+pub(crate) fn member_supported(path: &Path, name: &str) -> bool {
+    kind(path) == Some(Kind::Archive) && matches!(kind(Path::new(name)), Some(Kind::Text | Kind::Image(_)))
+}
+
+fn member_name(entry: &bethesda_archive::Entry) -> String {
+    crate::builtin::archive_name(&entry.name).replace('\\', "/")
+}
+
 enum Content {
+    Archive(Vec<(String, bethesda_archive::Entry)>),
     Text { bytes: Vec<u8>, detected: &'static Encoding, text: String, truncated: bool },
     Image { texture: TextureHandle, dimensions: String },
 }
@@ -52,18 +63,49 @@ enum Content {
 pub(crate) struct Preview {
     path: PathBuf,
     raise: bool,
+    filter: String,
+    matches: Vec<usize>,
+    parent: Option<Box<Self>>,
     editor: Option<Box<TextPreview>>,
     result: Arc<OnceLock<Result<Content, String>>>,
 }
 
 impl Preview {
     pub(crate) fn open(ctx: &Context, path: PathBuf) -> Self {
+        Self::start(ctx, path, load)
+    }
+
+    pub(crate) fn member(ctx: &Context, archive: PathBuf, name: String) -> Self {
+        Self::start(ctx, PathBuf::from(&name), move |ctx, path| {
+            let target = name.replace('\\', "/");
+            let entry = bethesda_archive::entries(&archive)
+                .map_err(|e| e.to_string())?
+                .into_iter()
+                .find(|e| member_name(e).eq_ignore_ascii_case(&target))
+                .ok_or_else(|| target.clone())?;
+            load_member(ctx, path, &archive, &entry)
+        })
+    }
+
+    fn start(
+        ctx: &Context,
+        path: PathBuf,
+        loader: impl FnOnce(&Context, &Path) -> Result<Content, String> + Send + 'static,
+    ) -> Self {
         // Closing a preview drops its result slot. Late results cannot replace a newer one.
-        let preview = Self { path: path.clone(), raise: true, editor: None, result: Arc::default() };
+        let preview = Self {
+            path: path.clone(),
+            raise: true,
+            filter: String::new(),
+            matches: Vec::new(),
+            parent: None,
+            editor: None,
+            result: Arc::default(),
+        };
         let result = Arc::downgrade(&preview.result);
         let ctx = ctx.clone();
         let worker = std::thread::Builder::new().name("file_preview".into()).spawn(move || {
-            let content = load(&ctx, &path);
+            let content = loader(&ctx, &path);
             if let Some(result) = result.upgrade() {
                 let _ = result.set(content);
                 ctx.request_repaint();
@@ -81,6 +123,12 @@ impl Preview {
             if std::mem::take(&mut self.raise) {
                 ctx.move_to_top(ui.layer_id());
             }
+            if self.parent.is_some()
+                && ui.add(egui_glass::Button::new(t(k::archives::BACK)).small()).clicked()
+                && let Some(parent) = self.parent.take()
+            {
+                *self = *parent;
+            }
             let path = self.path.display().to_string();
             ui.add(egui::Label::new(&path).truncate()).on_hover_text(&path);
             ui.separator();
@@ -90,6 +138,49 @@ impl Preview {
                 }
                 Some(Err(message)) => {
                     ui.colored_label(Palette::get(ctx).warn, message);
+                }
+                Some(Ok(Content::Archive(entries))) => {
+                    if egui_glass::widgets::search_field(
+                        ui,
+                        &mut self.filter,
+                        t(k::common::FILTER),
+                        ui.available_width(),
+                    )
+                    .changed()
+                    {
+                        self.matches.clear();
+                        if !self.filter.is_empty() {
+                            let needle = self.filter.to_lowercase();
+                            self.matches.extend(
+                                entries
+                                    .iter()
+                                    .enumerate()
+                                    .filter_map(|(i, (name, _))| name.to_lowercase().contains(&needle).then_some(i)),
+                            );
+                        }
+                    }
+                    let len = if self.filter.is_empty() { entries.len() } else { self.matches.len() };
+                    let mut picked = None;
+                    ScrollArea::vertical().id_salt(("members", &self.path)).show_rows(ui, 22.0, len, |ui, range| {
+                        for row in range {
+                            let i = if self.filter.is_empty() { row } else { self.matches[row] };
+                            let name = &entries[i].0;
+                            let link = egui::Label::new(name).truncate().sense(egui::Sense::click());
+                            if ui.add_enabled(member_supported(&self.path, name), link).on_hover_text(name).clicked() {
+                                picked = Some(i);
+                            }
+                        }
+                    });
+                    if let Some(i) = picked {
+                        let archive = self.path.clone();
+                        let result = self.result.clone();
+                        let next = Self::start(ctx, PathBuf::from(&entries[i].0), move |ctx, path| {
+                            let Some(Ok(Content::Archive(entries))) = result.get() else { unreachable!() };
+                            load_member(ctx, path, &archive, &entries[i].1)
+                        });
+                        let parent = std::mem::replace(self, next);
+                        self.parent = Some(Box::new(parent));
+                    }
                 }
                 Some(Ok(Content::Text { bytes, detected, text, truncated })) => {
                     let editor = self.editor.get_or_insert_with(|| Box::new(TextPreview::new(text.clone())));
@@ -148,7 +239,24 @@ impl TextPreview {
 }
 
 fn load(ctx: &Context, path: &Path) -> Result<Content, String> {
-    let file = File::open(path).map_err(|e| e.to_string())?;
+    if kind(path) == Some(Kind::Archive) {
+        let mut entries: Vec<_> = bethesda_archive::entries(path)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .map(|e| (member_name(&e), e))
+            .collect();
+        entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        return Ok(Content::Archive(entries));
+    }
+    decode(ctx, path, File::open(path).map_err(|e| e.to_string())?)
+}
+
+fn load_member(ctx: &Context, path: &Path, archive: &Path, entry: &bethesda_archive::Entry) -> Result<Content, String> {
+    let bytes = entry.read(archive, 128 * 1024 * 1024).map_err(|e| e.to_string())?;
+    decode(ctx, path, std::io::Cursor::new(bytes))
+}
+
+fn decode(ctx: &Context, path: &Path, file: impl Read + std::io::Seek) -> Result<Content, String> {
     match kind(path) {
         Some(Kind::Text) => read_text(file),
         Some(Kind::Image(format)) => {
@@ -167,7 +275,7 @@ fn load(ctx: &Context, path: &Path) -> Result<Content, String> {
             let texture = ctx.load_texture("file_preview", pixels, egui::TextureOptions::LINEAR);
             Ok(Content::Image { texture, dimensions })
         }
-        None => Err(t(k::mod_info::PREVIEW_BINARY).into()),
+        Some(Kind::Archive) | None => Err(t(k::mod_info::PREVIEW_BINARY).into()),
     }
 }
 
@@ -260,6 +368,26 @@ mod tests {
         assert_ne!(editor.text, "café");
         editor.set_encoding(None, bytes, "café");
         assert_eq!(editor.text, "café");
+    }
+
+    #[test]
+    fn previews_a_text_member_from_a_morrowind_archive() {
+        let ctx = Context::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Game.BSA");
+        let mut bytes: Vec<u8> = [0x100u32, 18, 1, 5, 0, 0].into_iter().flat_map(u32::to_le_bytes).collect();
+        bytes.extend(b"a.txt\0");
+        bytes.extend([0; 8]);
+        bytes.extend(b"Hello");
+        std::fs::write(&path, bytes).unwrap();
+        let Content::Archive(entries) = load(&ctx, &path).unwrap() else { panic!() };
+        assert_eq!(entries[0].0, "a.txt");
+        let Content::Text { text, .. } = load_member(&ctx, Path::new("a.txt"), &path, &entries[0].1).unwrap() else {
+            panic!()
+        };
+        assert_eq!(text, "Hello");
+        assert!(member_supported(&path, "textures/test.dds"));
+        assert!(!member_supported(&path, "nested.bsa"));
     }
 
     #[test]

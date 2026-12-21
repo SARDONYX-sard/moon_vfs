@@ -1,5 +1,4 @@
-//! The file names in Bethesda archives. Only the index is read, never the (compressed) contents,
-//! so a multi-gigabyte archive is cheap to list and no decompressor is needed.
+//! Bethesda archive indexes and on-demand, bounded reads of individual BSA members.
 //!
 //! - `.bsa` of Morrowind
 //! - `.bsa` v103 (Oblivion), v104 (Fallout 3, New Vegas, Skyrim LE) and v105 (Skyrim SE)
@@ -66,10 +65,78 @@ pub fn names(path: &Path) -> Result<Vec<Vec<u8>>, Error> {
 pub fn read_names<R: Read + Seek>(r: &mut R) -> Result<Vec<Vec<u8>>, Error> {
     let magic = array::<4>(r)?;
     match &magic {
-        b"BSA\0" => bsa(r),
+        b"BSA\0" => bsa(r).map(paths),
         b"BTDX" => ba2(r),
-        [0, 1, 0, 0] => morrowind(r),
+        [0, 1, 0, 0] => morrowind(r).map(paths),
         _ => Err(Error::Unsupported(format!("starts with {magic:02x?}"))),
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Compression {
+    Stored,
+    Zlib,
+    Lz4,
+}
+
+#[derive(Debug)]
+pub struct Entry {
+    pub name: Vec<u8>,
+    offset: u64,
+    size: u32,
+    embedded: bool,
+    compression: Compression,
+}
+
+fn paths(entries: Vec<Entry>) -> Vec<Vec<u8>> {
+    entries.into_iter().map(|entry| entry.name).collect()
+}
+
+/// Read an index without loading any member data.
+///
+/// # Errors
+/// Returns an error for unreadable, malformed or unsupported archives.
+pub fn entries(path: &Path) -> Result<Vec<Entry>, Error> {
+    let mut reader = BufReader::new(File::open(path)?);
+    match &array::<4>(&mut reader)? {
+        b"BSA\0" => bsa(&mut reader),
+        [0, 1, 0, 0] => morrowind(&mut reader),
+        _ => Err(Error::Unsupported("expected BSA".into())),
+    }
+}
+
+impl Entry {
+    /// Read this member from its archive without creating files on disk.
+    ///
+    /// # Errors
+    /// Returns an error on truncation, decompression failure or excessive output.
+    pub fn read(&self, path: &Path, limit: u64) -> Result<Vec<u8>, Error> {
+        let mut file = File::open(path)?;
+        file.seek(SeekFrom::Start(self.offset))?;
+        let mut input = BufReader::new(file.take(u64::from(self.size)));
+        let mut size = u64::from(self.size);
+        if self.embedded {
+            let [n] = array(&mut input)?;
+            block(&mut input, u64::from(n))?;
+            size = size.checked_sub(1 + u64::from(n)).ok_or(Error::Names("invalid embedded path"))?;
+        }
+        if !matches!(self.compression, Compression::Stored) {
+            size = u64::from(u32(&mut input)?);
+        }
+        if size > limit {
+            return Err(Error::Unsupported(format!("member exceeds {limit} bytes")));
+        }
+        let mut output = Vec::new();
+        let decoder: Box<dyn Read> = match self.compression {
+            Compression::Stored => Box::new(input),
+            Compression::Zlib => Box::new(flate2::read::ZlibDecoder::new(input)),
+            Compression::Lz4 => Box::new(lz4_flex::frame::FrameDecoder::new(input)),
+        };
+        decoder.take(size + 1).read_to_end(&mut output)?;
+        if output.len() as u64 != size {
+            return Err(Error::Names("incorrect member size"));
+        }
+        Ok(output)
     }
 }
 
@@ -79,18 +146,33 @@ pub fn read_names<R: Read + Seek>(r: &mut R) -> Result<Vec<Vec<u8>>, Error> {
 /// name offsets    u32 each, into the names
 /// names           null-terminated, up to the hash table
 /// ```
-fn morrowind(r: &mut impl Read) -> Result<Vec<Vec<u8>>, Error> {
+fn morrowind(r: &mut impl Read) -> Result<Vec<Entry>, Error> {
     let hashes_at = u64::from(u32(r)?);
     let count = u64::from(u32(r)?);
     let len = hashes_at.checked_sub(count * 12).ok_or(Error::Names("the hash table overlaps the names"))?;
-    block(r, count * 8)?;
+    let records = block(r, count * 8)?;
     let offsets = block(r, count * 4)?;
     let names = block(r, len)?;
     let name = |offset: &[u8; 4]| {
         let rest = names.get(u32::from_le_bytes(*offset) as usize..)?;
         rest.split(|&b| b == 0).next().map(<[u8]>::to_vec)
     };
-    let all: Option<_> = offsets.as_chunks::<4>().0.iter().map(name).collect();
+    let data_start = 12 + hashes_at + count * 8;
+    let all: Option<Vec<_>> = offsets
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(records.as_chunks::<8>().0)
+        .map(|(offset, record)| {
+            Some(Entry {
+                name: name(offset)?,
+                size: u32::from_le_bytes(record[..4].try_into().ok()?),
+                offset: data_start + u64::from(u32::from_le_bytes(record[4..].try_into().ok()?)),
+                embedded: false,
+                compression: Compression::Stored,
+            })
+        })
+        .collect();
     all.ok_or(Error::Names("a name lies outside the name table"))
 }
 
@@ -102,7 +184,7 @@ fn morrowind(r: &mut impl Read) -> Result<Vec<Vec<u8>>, Error> {
 /// file records    per folder: its name (length u8, null-terminated), count x 16 bytes
 /// file names      null-terminated, in the order of the file records
 /// ```
-fn bsa(r: &mut impl Read) -> Result<Vec<Vec<u8>>, Error> {
+fn bsa(r: &mut impl Read) -> Result<Vec<Entry>, Error> {
     const FOLDER_NAMES: u32 = 1;
     const FILE_NAMES: u32 = 2;
 
@@ -123,18 +205,31 @@ fn bsa(r: &mut impl Read) -> Result<Vec<Vec<u8>>, Error> {
         let [len] = array(r)?;
         let mut folder = block(r, u64::from(len))?;
         folder.pop_if(|b| *b == 0);
-        block(r, u64::from(count) * 16)?;
-        counted.push((folder, count));
+        let members = block(r, u64::from(count) * 16)?;
+        counted.push((folder, members));
     }
     let names = block(r, u64::from(names_len))?;
     let mut names = names.split(|&b| b == 0);
     let mut files = Vec::new();
-    for (folder, count) in counted {
-        for _ in 0..count {
+    for (folder, members) in counted {
+        for record in members.as_chunks::<16>().0 {
             let name = names.next().ok_or(Error::Names("fewer names than files"))?;
             // Files of the root folder.
             let root = matches!(&folder[..], b"" | b".");
-            files.push(if root { name.to_vec() } else { [&folder, &b"\\"[..], name].concat() });
+            let mut fields = &record[8..];
+            let size = u32(&mut fields)?;
+            let compressed = (flags & 4 != 0) != (size & 0x4000_0000 != 0);
+            files.push(Entry {
+                name: if root { name.to_vec() } else { [&folder, &b"\\"[..], name].concat() },
+                offset: u64::from(u32(&mut fields)?),
+                size: size & 0x3fff_ffff,
+                embedded: version >= 104 && flags & 0x100 != 0,
+                compression: match (compressed, version) {
+                    (false, _) => Compression::Stored,
+                    (true, 105) => Compression::Lz4,
+                    _ => Compression::Zlib,
+                },
+            });
         }
     }
     Ok(files)
@@ -225,6 +320,42 @@ mod tests {
         }
         bytes.extend(names);
         bytes
+    }
+
+    #[test]
+    fn reads_only_the_requested_member_and_limits_expansion() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.bsa");
+        let text = b"example";
+        for version in [103, 104, 105] {
+            let mut bytes = bsa_bytes(version, if version == 103 { 7 } else { 0x107 });
+            let mut payload = Vec::new();
+            if version != 103 {
+                payload.extend(b"\x08root.txt");
+                payload.extend(7u32.to_le_bytes());
+                if version == 105 {
+                    let mut enc = lz4_flex::frame::FrameEncoder::new(&mut payload);
+                    enc.write_all(text).unwrap();
+                    enc.finish().unwrap();
+                } else {
+                    let mut enc = flate2::write::ZlibEncoder::new(&mut payload, flate2::Compression::fast());
+                    enc.write_all(text).unwrap();
+                    enc.finish().unwrap();
+                }
+            } else {
+                payload.extend(text);
+            }
+            let size = u32::try_from(payload.len()).unwrap() | if version == 103 { 0x4000_0000 } else { 0 };
+            let offset = u32::try_from(bytes.len()).unwrap();
+            let at = bytes.len() - b"a.nif\0b.nif\0root.txt\0".len() - 8;
+            bytes[at..at + 8].copy_from_slice(&words(&[size, offset]));
+            bytes.extend(payload);
+            std::fs::write(&path, bytes).unwrap();
+            let entry = entries(&path).unwrap().pop().unwrap();
+            assert_eq!(entry.read(&path, 7).unwrap(), text);
+            assert!(entry.read(&path, 6).is_err());
+        }
     }
 
     #[test]

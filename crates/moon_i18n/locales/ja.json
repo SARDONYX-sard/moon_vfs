@@ -827,6 +827,7 @@
     "save_dirty": "保存 *"
   },
   "archives": {
+    "back": "アーカイブの一覧に戻る",
     "col_loaded_by": "読み込むプラグイン",
     "count": "読み込み {loaded}/{n}",
     "game": "<ゲーム>",

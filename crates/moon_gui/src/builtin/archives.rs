@@ -107,6 +107,8 @@ impl Panel for ArchivesPanel {
                     ctx.requests.push(Request::RevealMany(
                         self.picked.targets(index).map(|i| self.list[i].path.clone()).collect(),
                     ));
+                } else if response.double_clicked() && crate::ui::preview::supported(&archive.path) {
+                    ctx.requests.push(Request::Preview(archive.path.clone()));
                 } else if ctx.follow_origin
                     && response.clicked()
                     && ui.input(|i| i.modifiers.is_none())
@@ -115,6 +117,12 @@ impl Panel for ArchivesPanel {
                     ctx.requests.push(Request::Select(id));
                 }
                 response.context_menu(egui_glass::frost::menu_contents(|ui| {
+                    if crate::ui::preview::supported(&archive.path)
+                        && ui.add(MenuItem::new(t(k::mod_info::PREVIEW))).clicked()
+                    {
+                        ctx.requests.push(Request::Preview(archive.path.clone()));
+                        ui.close();
+                    }
                     if let Some(id) = archive.origin
                         && ui.add(MenuItem::new(t(k::tree::SELECT_ORIGIN))).clicked()
                     {

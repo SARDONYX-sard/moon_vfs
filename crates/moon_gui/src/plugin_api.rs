@@ -78,6 +78,7 @@ pub(crate) enum Request {
     OpenPath(std::path::PathBuf),
     /// Inspect a mod file without launching its associated application.
     Preview(std::path::PathBuf),
+    PreviewMember(std::path::PathBuf, String),
     AddExecutable(std::path::PathBuf),
     /// Show a file or directory selected in the system's file manager.
     Reveal(std::path::PathBuf),

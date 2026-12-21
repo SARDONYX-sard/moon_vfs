@@ -109,7 +109,7 @@ impl Index {
     }
 }
 
-fn decode(bytes: &[u8]) -> String {
+pub(crate) fn decode(bytes: &[u8]) -> String {
     std::str::from_utf8(bytes)
         .map(str::to_owned)
         .unwrap_or_else(|_| encoding_rs::WINDOWS_1252.decode(bytes).0.into_owned())

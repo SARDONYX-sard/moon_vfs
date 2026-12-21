@@ -1,12 +1,19 @@
 [package]
 name                   = "bethesda_archive"
-description            = "List the files of Bethesda archives (.bsa, .ba2) without reading their contents"
+description            = "List Bethesda archives (.bsa, .ba2) and read individual BSA members"
 version                = "0.0.0"
 authors.workspace      = true
 edition.workspace      = true
 rust-version.workspace = true
 license.workspace      = true
 repository.workspace   = true
+
+[dependencies]
+flate2.workspace = true
+lz4_flex = { workspace = true, features = ["frame"] }
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -7,6 +7,7 @@ mod archives;
 mod columns;
 mod content;
 mod data;
+pub(crate) use data::archive_name;
 mod downloads;
 mod ini_editor;
 pub(crate) use ini_editor::Ini;

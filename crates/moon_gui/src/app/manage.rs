@@ -342,6 +342,9 @@ impl App {
         match request {
             Request::Install(archive) => self.ask_install(archive),
             Request::AddExecutable(path) => self.add_data_executable(&path),
+            Request::PreviewMember(path, name) => {
+                self.preview = Some(crate::ui::preview::Preview::member(&self.ctx, path, name));
+            }
             Request::Preview(path) => self.preview = Some(crate::ui::preview::Preview::open(&self.ctx, path)),
             Request::OpenPath(path) => self.manage(Manage::OpenPath(path)),
             Request::RevealMany(paths) => self.manage(Manage::RevealMany(paths)),

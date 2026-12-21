@@ -829,6 +829,7 @@
     "save_dirty": "Save *"
   },
   "archives": {
+    "back": "Back to archive",
     "col_loaded_by": "Loaded by",
     "count": "{loaded}/{n} loaded",
     "game": "<game>",
