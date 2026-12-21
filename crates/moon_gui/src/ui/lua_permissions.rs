@@ -14,7 +14,7 @@ use crate::app::{
 /// What a permission allows, in the UI language.
 pub(crate) fn describe(permission: &str) -> String {
     match permission {
-        moon_lua::INI_REDIRECT => t(k::plugins::PERM_INI_REDIRECT).to_owned(),
+        moon_lua::FILE_REDIRECT => t(k::plugins::PERM_FILE_REDIRECT).to_owned(),
         moon_lua::MOD_FILES_READ => t(k::plugins::PERM_MOD_FILES_READ).to_owned(),
         moon_lua::MOD_FILES_WRITE => t(k::plugins::PERM_MOD_FILES_WRITE).to_owned(),
         other => other.to_owned(),
@@ -139,7 +139,7 @@ fn permission_prompt_takes_modal_focus_from_settings_and_returns_it() {
             |_| {
                 egui_glass::GlassWindow::new("settings", "Settings").modal(0.8).show(&ctx, &mut true, |_| {});
                 if ask {
-                    assert_eq!(permission_prompt(&ctx, "test", "Test", &[moon_lua::INI_REDIRECT.into()]), None);
+                    assert_eq!(permission_prompt(&ctx, "test", "Test", &[moon_lua::FILE_REDIRECT.into()]), None);
                 }
             },
         )

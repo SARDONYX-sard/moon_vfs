@@ -20,7 +20,7 @@ use moon_overlay::{MountPlan, Overlay};
 mod backend;
 mod dotnet;
 mod early;
-mod ini_redirect;
+mod file_redirect;
 mod install;
 mod loader;
 
@@ -390,19 +390,16 @@ impl Jobs {
                 // First, so a plugin that cancels leaves nothing mounted or written.
                 if let Some((host, snap)) = &lua {
                     let run = host.before_run(lua_run(&spec), snap.clone()).ok_or("cancelled by a plugin")?;
-                    if !run.ini_redirects.is_empty() {
-                        let docs = dirs::document_dir().ok_or("Cannot locate Documents for INI redirection")?;
-                        redirects = ini_redirect::links(&docs, Path::new(&snap.game.documents_dir), &run.ini_redirects)?;
-                    }
+                    redirects = file_redirect::links(snap, &run.file_redirects, &plan.extra)?;
                     apply_run(&mut spec, run);
                 }
                 let mut backend = backend::make(choice, link_mode, dll, &state_dir, log_level, sink)?;
                 backend_name = backend.name();
                 if !redirects.is_empty() {
                     if backend_name != "usvfs" {
-                        return Err("INI redirection requires usvfs. Select usvfs or disable the INI redirect plugin.".into());
+                        return Err("File redirects require usvfs. Select usvfs or disable the plugin requesting them.".into());
                     }
-                    ini_redirect::prepare(&redirects)?;
+                    file_redirect::prepare(&redirects)?;
                     plan.extra.extend(redirects);
                 }
                 // Reloaded-II's loader runs on .NET: installed first when missing.
@@ -508,7 +505,7 @@ impl Jobs {
 fn lua_run(spec: &LaunchSpec) -> moon_lua::Run {
     let text = |s: &std::ffi::OsStr| s.to_string_lossy().into_owned();
     moon_lua::Run {
-        ini_redirects: Default::default(),
+        file_redirects: Default::default(),
         program: text(spec.program.as_os_str()),
         args: spec.args.iter().map(|a| text(a)).collect(),
         env: spec.env.iter().map(|(k, v)| (text(k), text(v))).collect(),

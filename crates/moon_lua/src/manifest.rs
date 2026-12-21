@@ -159,7 +159,7 @@ impl Info {
         if (mod_action.is_some()
             || permissions
                 .iter()
-                .any(|p| [crate::INI_REDIRECT, crate::MOD_FILES_READ, crate::MOD_FILES_WRITE].contains(&p.as_str())))
+                .any(|p| [crate::FILE_REDIRECT, crate::MOD_FILES_READ, crate::MOD_FILES_WRITE].contains(&p.as_str())))
             && id != folder
         {
             return Err(mlua::Error::runtime(

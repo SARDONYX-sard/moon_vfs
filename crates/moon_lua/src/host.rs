@@ -250,7 +250,7 @@ impl State {
             let changed = self.call(at, snap, |lua, ctx| {
                 let t = ctx::run_table(lua, &run)?;
                 let keep = !matches!(f.call::<LuaValue>((ctx, &t))?, LuaValue::Boolean(false));
-                keep.then(|| ctx::read_run(&t, &run, self.granted(&self.loaded[at].info, crate::INI_REDIRECT)))
+                keep.then(|| ctx::read_run(&t, &run, self.granted(&self.loaded[at].info, crate::FILE_REDIRECT)))
                     .transpose()
             });
             match changed {

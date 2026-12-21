@@ -1,11 +1,12 @@
 //! File moves and bounded UTF-8 replacements within one installed mod.
 
 use std::{
-    fs::{self, File, Metadata},
+    fs::{self, File},
     io::{self, Read},
     path::{Path, PathBuf},
 };
 
+use crate::file_path::{check, linked};
 use rustc_hash::FxHashSet;
 
 use crate::error::{Error, IoAt as _, Result};
@@ -25,72 +26,12 @@ fn invalid(message: impl Into<String>) -> Error {
     Error::Invalid(message.into())
 }
 
-fn reserved_device(name: &str) -> bool {
-    let stem = name.split('.').next().unwrap_or_default().trim_end();
-    if matches!(stem, "con" | "prn" | "aux" | "nul" | "conin$" | "conout$") {
-        return true;
-    }
-
-    let number = stem.strip_prefix("com").or_else(|| stem.strip_prefix("lpt"));
-    matches!(number, Some("1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"))
-}
-
 fn relative(path: &str) -> Result<PathBuf> {
-    let mut relative = PathBuf::new();
-    for (depth, part) in path.split('/').enumerate() {
-        let name = part.to_ascii_lowercase();
-        let manager_file = depth == 0 && (name == "meta.ini" || name.starts_with(WORK_PREFIX));
-        let invalid_name = part.is_empty()
-            || part.ends_with(['.', ' '])
-            || reserved_device(&name)
-            || part.chars().any(|c| c.is_control() || "\\:<>\"|?*".contains(c));
-
-        if manager_file || invalid_name {
-            return Err(invalid(format!("Invalid mod file path: {path}")));
-        }
-        relative.push(part);
+    let name = path.split('/').next().unwrap_or_default().to_ascii_lowercase();
+    if name == "meta.ini" || name.starts_with(WORK_PREFIX) {
+        return Err(invalid(format!("Invalid mod file path: {path}")));
     }
-    Ok(relative)
-}
-
-fn linked(meta: &Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt as _;
-        meta.file_attributes() & 0x400 != 0 // FILE_ATTRIBUTE_REPARSE_POINT
-    }
-    #[cfg(not(windows))]
-    meta.file_type().is_symlink()
-}
-
-/// Check each existing component before any access. The final component may be absent.
-fn check(root: &Path, rel: &Path) -> Result<Option<Metadata>> {
-    let mut at = root.to_path_buf();
-    let mut parts = rel.iter().peekable();
-
-    while let Some(part) = parts.next() {
-        at.push(part);
-        let meta = match fs::symlink_metadata(&at) {
-            Ok(meta) => meta,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e).at(&at),
-        };
-        if linked(&meta) || (parts.peek().is_some() && !meta.is_dir()) {
-            return Err(invalid(format!("Unexpected file or link: {}", at.display())));
-        }
-
-        // Windows aliases (including DOS short names) must not bypass reserved paths.
-        let real = at.canonicalize().at(&at)?;
-        let expected = at.to_string_lossy();
-        if !real.to_string_lossy().eq_ignore_ascii_case(&expected) {
-            return Err(invalid(format!("Mod path resolves to another path: {}", at.display())));
-        }
-
-        if parts.peek().is_none() {
-            return Ok(Some(meta));
-        }
-    }
-    Ok(None)
+    crate::file_path::relative(path)
 }
 
 fn write_replacement(path: &Path, output: &Path, rules: &[(String, String)]) -> Result<()> {

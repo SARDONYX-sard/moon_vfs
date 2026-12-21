@@ -11,6 +11,7 @@
 //! without a window.
 
 pub mod error;
+pub mod file_path;
 pub mod game;
 pub mod home;
 pub mod home_mode;
