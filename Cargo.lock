@@ -2796,6 +2796,7 @@ dependencies = [
  "encoding_rs 0.8.44",
  "esplugin",
  "exe_icon",
+ "flate2",
  "image",
  "jiff",
  "moon_archive",

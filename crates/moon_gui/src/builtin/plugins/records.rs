@@ -1,4 +1,6 @@
 //! Record comparisons are opt-in. Only the worker owns parsed plugins.
+mod detail;
+mod viewer;
 
 use std::{
     path::PathBuf,
@@ -30,10 +32,23 @@ impl Conflict {
 #[derive(Default, Debug)]
 pub(super) struct Scan {
     key: Option<(u64, u64)>,
+    viewer: Option<viewer::Viewer>,
     result: Arc<OnceLock<Result<Vec<Conflict>, String>>>,
 }
 
 impl Scan {
+    pub(super) fn open(&mut self, index: usize, session: &Session, ctx: &egui::Context) {
+        self.viewer = self.get(index).and_then(|c| viewer::Viewer::new(index, c, session, ctx));
+    }
+
+    pub(super) fn show(&mut self, session: &Session, ctx: &egui::Context) {
+        if let Some(viewer) = &mut self.viewer
+            && !viewer.show(ctx, session)
+        {
+            self.viewer = None;
+        }
+    }
+
     pub(super) fn active(&self) -> bool {
         self.key.is_some()
     }
@@ -57,6 +72,7 @@ impl Scan {
             let count = plugins.len();
             let paths =
                 plugins.iter().enumerate().filter(|(_, p)| p.enabled).map(|(i, p)| (i, p.path.clone())).collect();
+            self.viewer = None;
             self.key = Some(key);
             self.result = Arc::default();
             let slot = Arc::downgrade(&self.result);

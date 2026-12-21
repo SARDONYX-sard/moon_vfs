@@ -281,6 +281,7 @@ impl Panel for PluginsPanel {
             self.order = order;
         }
         self.toolbar(ui, ctx);
+        self.records.show(ctx.session, ui.ctx());
         let needle = self.filter.to_lowercase();
         let shown: Vec<usize> = ctx
             .session

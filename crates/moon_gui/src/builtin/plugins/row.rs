@@ -116,6 +116,17 @@ impl PluginsPanel {
             };
             let cell = head.cell(CONFLICTS, rect);
             cells.small(ui, cell, label, color, false);
+            if conflict.rank() != 0
+                && let Some(cell) = cell
+            {
+                let button = ui
+                    .interact(cell, response.id.with("record_details"), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text(t(k::plugins::DETAILS));
+                if button.clicked() {
+                    self.records.open(i, ctx.session, ui.ctx());
+                }
+            }
         }
         // Not the cells' own tooltip (their cut texts): this one shows every cell in full.
         let response = if allow_hover {
@@ -176,7 +187,7 @@ impl PluginsPanel {
                 ctx.requests.push(Request::Select(origin));
             }
         }
-        response.context_menu(egui_glass::frost::menu_contents(|ui| self.menu(ui, ctx, &key, plugin.origin)));
+        response.context_menu(egui_glass::frost::menu_contents(|ui| self.menu(ui, ctx, &key, i)));
         if !can_drag {
             return;
         }
@@ -202,7 +213,7 @@ impl PluginsPanel {
     }
 
     /// MO2's plugin context menu: enable / disable, move, open the origin.
-    fn menu(&mut self, ui: &mut Ui, ctx: &mut PanelCtx<'_>, key: &str, origin: Option<moon_core::ModId>) {
+    fn menu(&mut self, ui: &mut Ui, ctx: &mut PanelCtx<'_>, key: &str, index: usize) {
         if !self.selected.contains(key) {
             self.selected.clear();
             self.anchor = Some(key.to_owned());
@@ -211,6 +222,14 @@ impl PluginsPanel {
         // A copy of the shared reference: the closure below borrows `ctx` mutably.
         let session = ctx.session;
         let list = session.plugins();
+        let origin = list.plugins()[index].origin;
+        if self.records.get(index).is_some_and(|c| c.rank() != 0) {
+            if ui.add(egui_glass::MenuItem::new(t(k::plugins::DETAILS))).clicked() {
+                self.records.open(index, session, ui.ctx());
+                ui.close();
+            }
+            ui.separator();
+        }
         let (locked, movable): (Vec<_>, Vec<_>) = list
             .plugins()
             .iter()

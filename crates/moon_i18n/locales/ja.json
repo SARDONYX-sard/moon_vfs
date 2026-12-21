@@ -168,6 +168,13 @@
     "workarounds": "回避策"
   },
   "plugins": {
+    "details": "レコード競合の詳細",
+    "compare_with": "比較相手",
+    "changes_only": "変更箇所のみ",
+    "no_shared_records": "共通のレコードがありません",
+    "earlier": "先に読み込み",
+    "later": "後に読み込み",
+    "same_fields": "フラグとフィールドの値は同じです",
     "follow": "追従",
     "records": "レコード競合を表示",
     "records_hint": "有効なプラグインのレコードIDをバックグラウンドで照合し、ロード順に上書き関係を表示します。処理に時間とメモリを使います。",

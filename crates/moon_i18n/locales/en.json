@@ -170,6 +170,13 @@
     "workarounds": "Workarounds"
   },
   "plugins": {
+    "details": "Record conflict details",
+    "compare_with": "Compare with",
+    "changes_only": "Changes only",
+    "no_shared_records": "No shared records",
+    "earlier": "Loads earlier",
+    "later": "Loads later",
+    "same_fields": "Flags and field values are identical",
     "follow": "Follow",
     "records": "Show record conflicts",
     "records_hint": "Scans enabled plugins in the background. Shared record IDs are compared in load order. This can take time and memory.",
