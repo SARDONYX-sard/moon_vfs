@@ -29,6 +29,7 @@ egui.workspace              = true
 egui_code_editor.workspace  = true
 egui_extras.workspace       = true
 egui_glass.workspace        = true
+esplugin.workspace          = true
 encoding_rs.workspace       = true
 exe_icon.workspace          = true
 image                       = { workspace = true, features = ["dds", "tga", "webp"] }

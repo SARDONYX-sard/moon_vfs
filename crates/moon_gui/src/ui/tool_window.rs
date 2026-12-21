@@ -27,6 +27,7 @@ impl App {
             |ui| {
                 let mut ctx = PanelCtx {
                     follow_origin: self.settings.follow_origin,
+                    plugin_records: self.settings.plugin_records,
                     session,
                     selection: self.selection.ids(),
                     overwrite: self.overwrite_selected,

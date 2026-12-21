@@ -2794,6 +2794,7 @@ dependencies = [
  "egui_extras",
  "egui_glass",
  "encoding_rs 0.8.44",
+ "esplugin",
  "exe_icon",
  "image",
  "jiff",

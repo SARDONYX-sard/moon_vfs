@@ -17,6 +17,7 @@ pub(super) const ORIGIN: usize = 1;
 pub(super) const FLAGS: usize = 2;
 pub(super) const PRIORITY: usize = 3;
 pub(super) const INDEX: usize = 4;
+pub(super) const CONFLICTS: usize = 5;
 
 impl PluginsPanel {
     fn checkbox_request(&self, plugins: &[moon_core::plugins::Plugin], index: usize, enabled: bool) -> Request {
@@ -39,7 +40,7 @@ impl PluginsPanel {
         &mut self,
         ui: &mut Ui,
         ctx: &mut PanelCtx<'_>,
-        (shown, i): (&[usize], usize),
+        (shown, i, picked): (&[usize], usize, Option<usize>),
         head: &Header,
         can_drag: bool,
         allow_hover: bool,
@@ -53,8 +54,19 @@ impl PluginsPanel {
         let sense = if can_drag { Sense::click_and_drag() } else { Sense::click() };
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), sense);
         let hover = allow_hover && response.hovered();
-        if selected || hover {
-            let fill = list_style::row_fill(&p, egui::Color32::TRANSPARENT, f32::from(hover), f32::from(selected));
+        // Same perspective as the mod list: green when the picked plugin wins.
+        let tint = picked.and_then(|index| self.records.get(index)).and_then(|conflict| {
+            if conflict.earlier.binary_search(&i).is_ok() {
+                Some(p.ok)
+            } else if conflict.later.binary_search(&i).is_ok() {
+                Some(p.danger)
+            } else {
+                None
+            }
+        });
+        if selected || hover || tint.is_some() {
+            let base = tint.unwrap_or(egui::Color32::TRANSPARENT).gamma_multiply(0.22);
+            let fill = list_style::row_fill(&p, base, f32::from(hover), f32::from(selected));
             ui.painter().rect_filled(rect.shrink2(vec2(2.0, 0.5)), 6, fill);
         }
         let mut cells = Cells::new();
@@ -94,6 +106,17 @@ impl PluginsPanel {
         cells.small(ui, head.cell(PRIORITY, rect), &i.to_string(), p.text2, true);
         let mono = egui::FontId::monospace(11.5);
         cells.text(ui, head.cell(INDEX, rect), &self.derived.index[i], mono, p.text, true);
+        if let Some(conflict) = self.records.get(i) {
+            let (label, color) = match conflict.rank() {
+                1 => (t(k::mods::CONFLICT_WINS), p.ok),
+                2 => (t(k::mods::CONFLICT_MIXED), p.warn),
+                3 => (t(k::mods::CONFLICT_LOSES), p.danger),
+                _ if conflict.error.is_some() => ("!", p.warn),
+                _ => ("", p.text),
+            };
+            let cell = head.cell(CONFLICTS, rect);
+            cells.small(ui, cell, label, color, false);
+        }
         // Not the cells' own tooltip (their cut texts): this one shows every cell in full.
         let response = if allow_hover {
             let missing = &self.derived.missing[i];
@@ -103,6 +126,25 @@ impl PluginsPanel {
                 }
                 if !missing.is_empty() {
                     ui.label(RichText::new(tf(k::plugins::MISSING_MASTERS, &[("masters", missing)])).color(p.danger));
+                }
+                if let Some(conflict) = self.records.get(i) {
+                    if let Some(error) = &conflict.error {
+                        ui.colored_label(p.warn, error);
+                    }
+                    for (peers, label, color) in [
+                        (&conflict.earlier, k::plugins::RECORD_WINS, p.ok),
+                        (&conflict.later, k::plugins::RECORD_LOSSES, p.danger),
+                    ] {
+                        if !peers.is_empty() {
+                            ui.colored_label(color, format!("{} ({})", t(label), peers.len()));
+                            for &j in peers.iter().take(12) {
+                                ui.label(&ctx.session.plugins().plugins()[j].name);
+                            }
+                            if peers.len() > 12 {
+                                ui.weak("…");
+                            }
+                        }
+                    }
                 }
                 super::tooltip::show(
                     ui,

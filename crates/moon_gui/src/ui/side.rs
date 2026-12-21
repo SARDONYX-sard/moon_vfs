@@ -177,6 +177,10 @@ impl App {
             let id = panels[tab].id();
             let mut follow_origin = self.settings.follow_origin;
             if id == "plugins" {
+                if ui.checkbox(&mut self.settings.plugin_records, t(k::plugins::RECORDS))
+                    .on_hover_text(t(k::plugins::RECORDS_HINT)).changed() {
+                    self.actions.push(Action::SaveSettings);
+                }
                 follow_origin = self.settings.plugins_follow_origin.unwrap_or(follow_origin);
                 if ui.checkbox(&mut follow_origin, t(k::settings::FOLLOW_ORIGIN)).changed() {
                     self.settings.plugins_follow_origin = Some(follow_origin);
@@ -194,6 +198,7 @@ impl App {
             area.show(ui, |ui| {
                 let mut ctx = PanelCtx {
                     follow_origin,
+                    plugin_records: self.settings.plugin_records,
                     session,
                     selection: self.selection.ids(),
                     overwrite: self.overwrite_selected,

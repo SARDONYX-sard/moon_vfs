@@ -168,6 +168,11 @@
     "workarounds": "回避策"
   },
   "plugins": {
+    "records": "レコード競合を表示",
+    "records_hint": "有効なプラグインのレコードIDをバックグラウンドで照合し、ロード順に上書き関係を表示します。処理に時間とメモリを使います。",
+    "scanning_records": "レコードを照合中…",
+    "record_wins": "上書きする相手",
+    "record_losses": "上書きされる相手",
     "allow": "許可",
     "asked_by": "プラグイン {plugin} からの質問",
     "asks_for": "{plugin} が次の権限を求めています:",

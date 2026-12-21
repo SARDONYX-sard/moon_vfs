@@ -138,6 +138,7 @@ pub(crate) struct Transfer {
 #[derive(Debug)]
 pub(crate) struct PanelCtx<'a> {
     pub follow_origin: bool,
+    pub plugin_records: bool,
     pub(crate) session: &'a Session,
     /// Selected mods, in list order.
     pub(crate) selection: &'a [ModId],

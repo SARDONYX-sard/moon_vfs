@@ -4,6 +4,7 @@
 //! Load order indexes and missing masters depend on the whole list, so they are computed
 //! when the list changes (session generation or an edit from this tab), not every frame.
 
+mod records;
 mod row;
 mod tooltip;
 
@@ -92,6 +93,7 @@ pub(super) struct PluginsPanel {
     /// The generation `derived` was computed for; `None` after an edit from this tab.
     key: Option<u64>,
     derived: Derived,
+    records: records::Scan,
     /// Selected plugins, by lowercase name (names survive reordering, indexes do not).
     selected: FxHashSet<String>,
     anchor: Option<String>,
@@ -166,6 +168,11 @@ impl PluginsPanel {
                     ctx.requests.push(Request::SortPlugins);
                 }
             }
+            if ctx.plugin_records {
+                self.records.update(ui, ctx.session, (ctx.generation, self.order));
+            } else if self.records.active() {
+                self.records = records::Scan::default();
+            }
             if let Some(first) = first {
                 let names = self.movable_names(ctx.session);
                 if ui
@@ -218,6 +225,7 @@ impl PluginsPanel {
         match sort.column {
             row::NAME => shown.sort_by_cached_key(|&i| list[i].name.to_lowercase()),
             row::ORIGIN => shown.sort_by_cached_key(|&i| self.derived.origin[i].to_lowercase()),
+            row::CONFLICTS => shown.sort_by_key(|&i| self.records.get(i).map_or(0, records::Conflict::rank)),
             row::FLAGS => shown.sort_by_key(|&i| std::cmp::Reverse((flag(i), &self.derived.flags[i]))),
             // Disabled plugins have no index: after the enabled ones, in load order.
             row::INDEX => shown.sort_by_key(|&i| (self.derived.index[i].is_empty(), i)),
@@ -272,13 +280,16 @@ impl Panel for PluginsPanel {
             return;
         }
         let mut shown = shown;
-        let columns = [
+        let mut columns = vec![
             Col::new("name", t(k::common::COL_NAME), Width::Fill),
             Col::new("mod", t(k::common::COL_MOD), Width::Share(0.22)),
             Col::new("flags", t(k::plugins::COL_FLAGS), Width::Fixed(self.derived.flag_width)),
             Col::new("priority", t(k::common::COL_PRIORITY), Width::Fixed(46.0)),
             Col::new("index", t(k::plugins::COL_INDEX), Width::Fixed(48.0)),
         ];
+        if ctx.plugin_records {
+            columns.push(Col::new("records", t(k::common::COL_CONFLICTS), Width::Fixed(77.0)));
+        }
         let view = ctx.lists.entry("plugins".to_owned()).or_default();
         let head = list::header(ui, &columns, view, SortBy::new(row::PRIORITY, false));
         let sort = head.sort;
@@ -299,9 +310,14 @@ impl Panel for PluginsPanel {
                         .enumerate()
                         .any(|(i, col)| i != row::NAME && col.is_some_and(|x| x.contains(pos.x)))
                 });
+            let picked = if ctx.plugin_records && self.selected.len() == 1 {
+                ctx.session.plugins().plugins().iter().position(|p| self.selected.contains(&p.name.to_lowercase()))
+            } else {
+                None
+            };
             let rows = &shown[range];
             for &i in rows {
-                self.row(ui, ctx, (&shown, i), &head, can_drag, allow_hover);
+                self.row(ui, ctx, (&shown, i, picked), &head, can_drag, allow_hover);
             }
             if can_drag {
                 self.drop_rows(ui, ctx, rows);

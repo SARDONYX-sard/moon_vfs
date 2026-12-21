@@ -80,6 +80,7 @@ pub(crate) struct GuiSettings {
     pub auto_translate: bool,
     pub follow_files: Vec<String>,
     pub follow_origin: bool,
+    pub plugin_records: bool,
     pub plugins_follow_origin: Option<bool>,
     pub log_level: LogLevel,
     pub toolbar_order: Vec<String>,
@@ -131,6 +132,7 @@ impl Default for GuiSettings {
             auto_translate: false,
             follow_files: Vec::new(),
             follow_origin: true,
+            plugin_records: false,
             plugins_follow_origin: None,
             log_level: LogLevel::default(),
             toolbar_order: Vec::new(),
@@ -200,12 +202,15 @@ mod tests {
         assert_eq!(s.mod_alt_click, ModDoubleClick::OpenFolder);
         s.mod_alt_click = ModDoubleClick::Nothing;
         assert_eq!(s.plugins_follow_origin, None);
+        assert!(!s.plugin_records);
+        s.plugin_records = true;
         s.plugins_follow_origin = Some(false);
         s.auto_translate = true;
         s.follow_files.push("saves".into());
         let loaded: GuiSettings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert_eq!(loaded.mod_alt_click, s.mod_alt_click);
         assert!(loaded.auto_translate);
+        assert!(loaded.plugin_records);
         assert_eq!(loaded.plugins_follow_origin, Some(false));
         assert_eq!(loaded.follow_files, s.follow_files);
     }
