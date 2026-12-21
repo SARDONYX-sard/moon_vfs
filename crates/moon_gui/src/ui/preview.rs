@@ -65,9 +65,23 @@ pub(crate) struct Preview {
     raise: bool,
     filter: String,
     matches: Vec<usize>,
+    member_width: f32,
     parent: Option<Box<Self>>,
     editor: Option<Box<TextPreview>>,
     result: Arc<OnceLock<Result<Content, String>>>,
+}
+
+// Reserve both tracks even when only short lines are visible. The outer
+// viewport follows the window, independently of the current content width.
+fn preview_scroll(ui: &mut egui::Ui) -> ScrollArea {
+    let mut style = egui::style::ScrollStyle::solid();
+    style.bar_width = 8.0;
+    ui.spacing_mut().scroll = style;
+    ScrollArea::both()
+        .auto_shrink(false)
+        .min_scrolled_width(0.0)
+        .min_scrolled_height(0.0)
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
 }
 
 impl Preview {
@@ -98,6 +112,7 @@ impl Preview {
             raise: true,
             filter: String::new(),
             matches: Vec::new(),
+            member_width: 0.0,
             parent: None,
             editor: None,
             result: Arc::default(),
@@ -149,6 +164,7 @@ impl Preview {
                     .changed()
                     {
                         self.matches.clear();
+                        self.member_width = 0.0;
                         if !self.filter.is_empty() {
                             let needle = self.filter.to_lowercase();
                             self.matches.extend(
@@ -161,15 +177,19 @@ impl Preview {
                     }
                     let len = if self.filter.is_empty() { entries.len() } else { self.matches.len() };
                     let mut picked = None;
-                    ScrollArea::vertical().id_salt(("members", &self.path)).show_rows(ui, 22.0, len, |ui, range| {
+                    let height = ui.text_style_height(&egui::TextStyle::Body);
+                    preview_scroll(ui).id_salt(("members", &self.path)).show_rows(ui, height, len, |ui, range| {
+                        // Keep horizontal offsets when the widest row scrolls out of view.
+                        ui.set_min_width(self.member_width);
                         for row in range {
                             let i = if self.filter.is_empty() { row } else { self.matches[row] };
                             let name = &entries[i].0;
-                            let link = egui::Label::new(name).truncate().sense(egui::Sense::click());
+                            let link = egui::Label::new(name).extend().sense(egui::Sense::click());
                             if ui.add_enabled(member_supported(&self.path, name), link).on_hover_text(name).clicked() {
                                 picked = Some(i);
                             }
                         }
+                        self.member_width = ui.min_size().x;
                     });
                     if let Some(i) = picked {
                         let archive = self.path.clone();
@@ -193,8 +213,11 @@ impl Preview {
                 }
                 Some(Ok(Content::Image { texture, dimensions })) => {
                     ui.label(dimensions);
-                    ui.centered_and_justified(|ui| {
-                        ui.add(egui::Image::new(texture).max_size(ui.available_size()).shrink_to_fit());
+                    preview_scroll(ui).id_salt(("image", &self.path)).show_viewport(ui, |ui, viewport| {
+                        let image = egui::Image::new(texture).fit_to_original_size(1.0);
+                        let size = image.calc_size(viewport.size(), image.size());
+                        let (rect, _) = ui.allocate_exact_size(viewport.size().max(size), egui::Sense::hover());
+                        image.paint_at(ui, egui::Rect::from_center_size(rect.center(), size));
                     });
                 }
             }
@@ -226,7 +249,7 @@ impl TextPreview {
     fn show(&mut self, ui: &mut egui::Ui, path: &Path) {
         // Cursor and search offsets belong to a particular decoding of the document.
         let id = ("file_preview", path, self.encoding.map(Encoding::name));
-        ScrollArea::both().id_salt(id).auto_shrink(false).show(ui, |ui| {
+        preview_scroll(ui).id_salt(id).show(ui, |ui| {
             let editor = CodeEditor::new(id, &mut self.text).read_only(true).whitespace(false).minimap(true);
             let editor = match extension(path).as_deref() {
                 Some("ini" | "cfg" | "conf") => editor.language(&crate::builtin::Ini),
@@ -368,6 +391,34 @@ fn read_text(file: impl Read) -> Result<Content, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn viewport_tracks_the_window_and_scrolls_on_both_axes() {
+        let ctx = Context::default();
+        let frame = |width, content, offset| {
+            let mut result = None;
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 300.0));
+            ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
+                let output = preview_scroll(ui).scroll_offset(offset).show(ui, |ui| {
+                    ui.allocate_space(content);
+                });
+                result = Some((output.inner_rect, output.state.clamped_offset()));
+            })
+            .drop_without_applying_deltas();
+            result.unwrap()
+        };
+        let small = egui::vec2(55.0, 30.0);
+        let large = egui::vec2(1200.0, 900.0);
+        let zero = egui::Vec2::ZERO;
+        let offset = egui::vec2(100.0, 150.0);
+        let (short, _) = frame(480.0, small, zero);
+        let (long, scrolled) = frame(480.0, large, offset);
+        assert_eq!(short, long);
+        assert_eq!(scrolled, offset);
+        let (wide, _) = frame(640.0, large, offset);
+        assert_eq!(wide.right() - long.right(), 160.0);
+        assert_eq!(wide.bottom(), long.bottom());
+    }
 
     #[test]
     fn previews_bgrx_dds_inside_bsa() {
