@@ -230,7 +230,7 @@
     "hidden_files": "隠したファイル",
     "hide": "隠す (.mohidden)",
     "no_files_from_mods": "Mod のファイルなし。",
-    "show_archives": "アーカイブ内も表示",
+    "show_archives": "アーカイブ",
     "archive_hint": "BSA・BA2 内のファイルを表示します。ゲーム本体のアーカイブは実データ表示で対象になります。未関連付けのアーカイブも含みます。",
     "reveal_archive": "収録元のアーカイブを表示",
     "only_conflicts": "競合のみ",

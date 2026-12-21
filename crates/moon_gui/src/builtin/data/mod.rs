@@ -19,7 +19,6 @@ mod tree;
 use std::{path::PathBuf, sync::Arc};
 
 use crate::plugin_api::{Panel, PanelCtx, Request};
-use crate::ui::Switch;
 use egui::{
     FontId, Galley, RichText, ScrollArea, Ui,
     text::{LayoutJob, TextWrapping},
@@ -133,28 +132,29 @@ impl DataPanel {
         let mut refresh = false;
         // Wraps in a narrow pane instead of pushing it wider.
         ui.horizontal_wrapped(|ui| {
-            let icon = crate::ui::icons::Icon::Refresh.image();
+            ui.spacing_mut().item_spacing.x = 5.0;
+            ui.spacing_mut().icon_spacing = 2.0;
             refresh = ui
-                .add(Button::new(t(k::tree::REFRESH)).icon(icon, egui::vec2(14.0, 14.0)).small())
+                .add(crate::ui::icons::small(crate::ui::icons::Icon::Refresh))
                 .on_hover_text(tf(k::tree::REFRESH_HINT, &[("app", crate::APP_NAME)]))
                 .clicked();
             if let Some(open) = crate::ui::icons::fold_buttons(ui) {
                 *fold = Some(Fold::All(open));
             }
-        });
-        ui.horizontal_wrapped(|ui| {
             if ui
-                .add(Switch::new(&mut self.real, t(k::tree::REAL_DATA)))
+                .checkbox(&mut self.real, egui::RichText::new(t(k::tree::REAL_DATA)).small())
                 .on_hover_text(t(k::tree::REAL_DATA_HINT))
                 .changed()
             {
                 // The other view: built again, not patched.
                 self.key = None;
             }
-            self.dirty |= ui.add(Switch::new(&mut self.only_conflicts, t(k::tree::ONLY_CONFLICTS))).changed();
+            self.dirty |= ui
+                .checkbox(&mut self.only_conflicts, egui::RichText::new(t(k::tree::ONLY_CONFLICTS)).small())
+                .changed();
             if ctx.session.instance.game.plugins.is_some() {
                 if ui
-                    .add(Switch::new(&mut self.show_archives, t(k::tree::SHOW_ARCHIVES)))
+                    .checkbox(&mut self.show_archives, egui::RichText::new(t(k::tree::SHOW_ARCHIVES)).small())
                     .on_hover_text(t(k::tree::ARCHIVE_HINT))
                     .changed()
                 {
