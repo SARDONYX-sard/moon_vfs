@@ -175,16 +175,6 @@ impl App {
             let tab = shown.get(at).copied().unwrap_or(first);
             ui.add_space(6.0);
             let id = panels[tab].id();
-            if matches!(id, "saves" | "data" | "archives") {
-                let mut follow = self.settings.follow_files.iter().any(|x| x == id);
-                if ui.checkbox(&mut follow, t(k::settings::FOLLOW_FILES)).changed() {
-                    self.settings.follow_files.retain(|x| x != id);
-                    if follow {
-                        self.settings.follow_files.push(id.to_owned());
-                    }
-                    self.actions.push(Action::SaveSettings);
-                }
-            }
             let mut follow_origin = self.settings.follow_origin;
             if id == "plugins" {
                 follow_origin = self.settings.plugins_follow_origin.unwrap_or(follow_origin);

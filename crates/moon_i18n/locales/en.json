@@ -90,6 +90,7 @@
     "list_controls": "List controls",
     "mod_alt_click": "Alt+left-click a mod",
     "auto_translate": "Auto-translate Reloaded-II tooltips (Google Translate)",
+    "follow_sources": "From tabs",
     "follow_files": "Switch to Files when selecting a mod",
     "follow_origin": "Automatically select the source mod",
     "list_click_hint": "Ctrl+click toggles a row. Shift+click selects a range.",

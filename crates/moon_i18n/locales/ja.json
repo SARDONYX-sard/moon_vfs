@@ -89,6 +89,7 @@
     "list_controls": "リスト操作",
     "mod_alt_click": "Mod の Alt＋左クリック",
     "auto_translate": "Reloaded-II の設定説明を自動翻訳（Google 翻訳）",
+    "follow_sources": "切り替え元",
     "follow_files": "Mod 選択時に「ファイル」へ切り替え",
     "follow_origin": "提供元の Mod を自動選択",
     "list_click_hint": "Ctrl＋クリックで個別選択、Shift＋クリックで範囲選択。",

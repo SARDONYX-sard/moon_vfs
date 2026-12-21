@@ -300,6 +300,34 @@ fn background(ui: &mut Ui, s: &mut GuiSettings) {
     );
 }
 
+/// These preferences apply across games, even when no instance is open.
+fn follow_files(ui: &mut Ui, selected: &mut Vec<String>) {
+    let sources = [("data", k::tree::TAB_DATA), ("saves", k::saves::TITLE), ("archives", k::archives::TAB)];
+    ui.horizontal_wrapped(|ui| {
+        let count = sources.iter().filter(|(id, _)| selected.iter().any(|s| s == id)).count();
+        let mut all = count == sources.len();
+        let partial = count > 0 && !all;
+        if ui.add(egui::Checkbox::new(&mut all, t(k::settings::FOLLOW_FILES)).indeterminate(partial)).changed() {
+            selected.retain(|s| !sources.iter().any(|(id, _)| s == id));
+            if all {
+                selected.extend(sources.iter().map(|(id, _)| (*id).to_owned()));
+            }
+        }
+        ui.separator();
+        ui.weak(t(k::settings::FOLLOW_SOURCES));
+        for (id, title) in sources {
+            let mut on = selected.iter().any(|s| s == id);
+            if ui.checkbox(&mut on, t(title)).changed() {
+                if on {
+                    selected.push(id.to_owned());
+                } else {
+                    selected.retain(|s| s != id);
+                }
+            }
+        }
+    });
+}
+
 /// Returns whether the translation file is to be exported.
 fn general(ui: &mut Ui, s: &mut GuiSettings, languages: &[String]) -> bool {
     let p = Palette::get(ui.ctx());
@@ -342,6 +370,7 @@ fn general(ui: &mut Ui, s: &mut GuiSettings, languages: &[String]) -> bool {
         );
     }
     ui.label(RichText::new(t(k::settings::LIST_CLICK_HINT)).small().color(p.text3));
+    follow_files(ui, &mut s.follow_files);
     if ui.add(Switch::new(&mut s.follow_origin, t(k::settings::FOLLOW_ORIGIN))).changed() {
         s.plugins_follow_origin = None;
     }
@@ -510,6 +539,29 @@ mod tests {
                 .drop_without_applying_deltas();
             }
             assert_eq!(selected, target);
+        }
+    }
+
+    #[test]
+    fn files_toggle_selects_and_clears_all_sources() {
+        use egui::{Event, Modifiers, PointerButton, RawInput, pos2};
+        let ctx = egui::Context::default();
+        let mut selected = vec!["archives".to_owned()];
+        let frame = |events, selected: &mut Vec<String>| {
+            ctx.run_ui(RawInput { events, ..Default::default() }, |ui| {
+                follow_files(ui, selected);
+            })
+            .drop_without_applying_deltas();
+        };
+        let pos = pos2(12.0, 12.0);
+        frame(vec![Event::PointerMoved(pos)], &mut selected);
+        for expected in [vec!["data", "saves", "archives"], vec![]] {
+            for pressed in [true, false] {
+                let event =
+                    Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+                frame(vec![event], &mut selected);
+            }
+            assert_eq!(selected, expected);
         }
     }
 
