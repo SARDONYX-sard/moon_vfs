@@ -5,7 +5,7 @@
 
 use crate::plugin_api::{Registry, RowAction, RowCtx};
 use egui::{Align, Layout, Rect, Sense, Ui, UiBuilder, pos2, vec2};
-use egui_glass::{Palette, paint::lerp};
+use egui_glass::Palette;
 use moon_core::{ModKind, Session};
 use moon_grid::{DropTarget, Selection, ViewState, drop_side};
 
@@ -137,7 +137,7 @@ impl Row<'_> {
             (_, false) => egui::Color32::TRANSPARENT,
         };
         let base = self.links.tint(&p, id).unwrap_or(base);
-        let fill = lerp(lerp(base, p.fill2.gamma_multiply(0.65), hover), p.accent.gamma_multiply(0.32), selected);
+        let fill = crate::ui::list_style::row_fill(&p, base, hover, selected);
         ui.painter().rect_filled(rect.shrink2(vec2(2.0, 0.5)), 6, fill);
 
         // --- cells ---------------------------------------------------------------------------

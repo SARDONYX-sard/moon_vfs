@@ -4,14 +4,13 @@
 //! glass UI, and animated (check fill, collapse arrow) so state changes read as motion.
 
 use crate::plugin_api::{Column, RowAction, RowCtx, SortValue};
-use egui::{Align2, Color32, CornerRadius, Sense, Stroke, StrokeKind, TextStyle, Ui, pos2, vec2};
+use egui::{Align2, Color32, Sense, TextStyle, Ui, pos2, vec2};
 use egui_glass::Palette;
 use moon_core::ModKind;
 use moon_i18n::{k, t, tf};
 use moon_overlay::ConflictState;
 
-/// Size of the check box and the collapse arrow.
-const MARK: f32 = 15.0;
+use crate::ui::list_style::MARK;
 
 #[derive(Debug)]
 pub(super) struct Enabled;
@@ -37,29 +36,7 @@ impl Column for Enabled {
         let p = Palette::get(ui.ctx());
         let (rect, resp) = ui.allocate_exact_size(vec2(MARK, MARK), Sense::click());
         let rect = rect.translate(vec2(0.0, (ui.available_height() - MARK).max(0.0) / 2.0));
-        let t = ui.ctx().animate_bool_with_time(resp.id.with(entry.id.0), entry.enabled, 0.12);
-        let painter = ui.painter();
-        let fill = egui_glass::paint::lerp(p.fill2, p.accent, t);
-        let stroke = if resp.hovered() { p.accent } else { p.line_strong };
-        painter.rect(
-            rect,
-            CornerRadius::same(4),
-            fill,
-            Stroke::new(1.0, stroke.gamma_multiply(1.0 - t)),
-            StrokeKind::Inside,
-        );
-        if t > 0.0 {
-            // The tick grows with the animation instead of popping in.
-            let c = rect.center();
-            let s = Stroke::new(1.8, p.on_accent().gamma_multiply(t));
-            let a = c + vec2(-3.5, 0.2);
-            let b = c + vec2(-1.0, 2.8);
-            let d = c + vec2(3.8, -2.8);
-            painter.line_segment([a, a + (b - a) * t.min(0.5) * 2.0], s);
-            if t > 0.5 {
-                painter.line_segment([b, b + (d - b) * (t - 0.5) * 2.0], s);
-            }
-        }
+        crate::ui::list_style::check(ui, &p, rect, &resp, resp.id.with(entry.id.0), entry.enabled);
         resp.clicked().then_some(RowAction::ToggleEnabled(entry.id))
     }
 

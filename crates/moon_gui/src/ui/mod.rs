@@ -15,6 +15,7 @@ pub(crate) mod icons;
 mod switch;
 pub(crate) use switch::Switch;
 pub(crate) mod instance_manager;
+pub(crate) mod list_style;
 mod loading;
 pub(crate) mod log_window;
 pub(crate) mod lua_ask;

@@ -3,6 +3,7 @@
 //! MO2's plugin menu.
 
 use crate::plugin_api::{PanelCtx, Request};
+use crate::ui::list_style;
 use egui::{Rect, RichText, Sense, Ui, pos2, vec2};
 use egui_glass::Palette;
 use moon_i18n::{k, t, tf};
@@ -18,6 +19,20 @@ pub(super) const PRIORITY: usize = 3;
 pub(super) const INDEX: usize = 4;
 
 impl PluginsPanel {
+    fn checkbox_request(&self, plugins: &[moon_core::plugins::Plugin], index: usize, enabled: bool) -> Request {
+        let clicked = &plugins[index];
+        let names = if self.selected.contains(&clicked.name.to_lowercase()) {
+            plugins
+                .iter()
+                .filter(|p| !p.primary && self.selected.contains(&p.name.to_lowercase()))
+                .map(|p| p.name.clone())
+                .collect()
+        } else {
+            vec![clicked.name.clone()]
+        };
+        Request::SetPluginsEnabled(names, enabled)
+    }
+
     /// One row of plugin `i`; `can_drag` is false while sorted by anything but priority
     /// (a drop position in a sorted view would not be a load order position).
     pub(super) fn row(
@@ -37,17 +52,17 @@ impl PluginsPanel {
         let selected = self.selected.contains(&key);
         let sense = if can_drag { Sense::click_and_drag() } else { Sense::click() };
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), sense);
-        if selected {
-            ui.painter().rect_filled(rect, 4.0, p.sel);
-        } else if allow_hover && response.hovered() {
-            ui.painter().rect_filled(rect, 4.0, p.fill2);
+        let hover = allow_hover && response.hovered();
+        if selected || hover {
+            let fill = list_style::row_fill(&p, egui::Color32::TRANSPARENT, f32::from(hover), f32::from(selected));
+            ui.painter().rect_filled(rect.shrink2(vec2(2.0, 0.5)), 6, fill);
         }
         let mut cells = Cells::new();
         // Checkbox, then the name in the rest of the first column.
         if let Some(name_cell) = head.cell(NAME, rect) {
-            let mut enabled = plugin.enabled;
-            if !plugin.primary && checkbox(ui, name_cell, &mut enabled) {
-                self.push(ctx, Request::SetPluginsEnabled(vec![plugin.name.clone()], enabled));
+            if !plugin.primary && checkbox(ui, &p, name_cell, &plugin.name, plugin.enabled) {
+                let request = self.checkbox_request(ctx.session.plugins().plugins(), i, !plugin.enabled);
+                self.push(ctx, request);
             }
             let mut left = name_cell.left() + 24.0;
             if locked {
@@ -208,10 +223,15 @@ impl PluginsPanel {
     }
 }
 
-fn checkbox(ui: &mut Ui, cell: Rect, enabled: &mut bool) -> bool {
-    let check = Rect::from_center_size(pos2(cell.left() + 9.0, cell.center().y), vec2(18.0, 18.0));
-    // The row already advanced the cursor by ROW. A themed checkbox can be taller.
-    ui.place(check, egui::Checkbox::without_text(enabled)).changed()
+fn checkbox(ui: &mut Ui, p: &Palette, cell: Rect, name: &str, enabled: bool) -> bool {
+    // Keep the full hit area without advancing the cursor of the virtualized list.
+    let center = pos2(cell.left() + 9.0, cell.center().y);
+    let hit = Rect::from_center_size(center, vec2(18.0, 18.0));
+    let response = ui.interact(hit, ui.make_persistent_id(("plugin_check", name)), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, ui.is_enabled(), enabled, name));
+    let mark = Rect::from_center_size(center, egui::Vec2::splat(list_style::MARK));
+    list_style::check(ui, p, mark, &response, response.id, enabled);
+    response.clicked()
 }
 
 fn dropped_at(ui: &Ui, rows: &[usize]) -> Option<usize> {
@@ -242,6 +262,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn checkbox_click_does_not_reselect_the_row() {
+        let ctx = egui::Context::default();
+        let mut pos = egui::Pos2::ZERO;
+        let mut clicked = false;
+        for pressed in [None, Some(true), Some(false)] {
+            let mut input = egui::RawInput::default();
+            if let Some(pressed) = pressed {
+                input.events.push(egui::Event::PointerMoved(pos));
+                input.events.push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                });
+            }
+            ctx.run_ui(input, |ui| {
+                let (rect, row) = ui.allocate_exact_size(vec2(200.0, ROW), Sense::click_and_drag());
+                pos = pos2(rect.left() + 9.0, rect.center().y);
+                let p = Palette::get(ui.ctx());
+                assert_ne!(list_style::row_fill(&p, egui::Color32::TRANSPARENT, 0.0, 1.0), p.accent);
+                clicked |= checkbox(ui, &p, rect, "A.esp", true);
+                assert!(!row.clicked());
+            })
+            .drop_without_applying_deltas();
+        }
+        assert!(clicked);
+    }
+
+    #[test]
+    fn checkbox_sets_the_selection_to_one_state_or_only_the_unselected_row() {
+        let plugin = |name: &str, enabled, primary| moon_core::plugins::Plugin {
+            name: name.into(),
+            enabled,
+            primary,
+            origin: None,
+            path: Default::default(),
+            header: Default::default(),
+        };
+        let plugins = [
+            plugin("Base.esm", true, true),
+            plugin("A.esp", true, false),
+            plugin("B.esp", false, false),
+            plugin("C.esp", false, false),
+        ];
+        let panel = PluginsPanel {
+            selected: plugins[..3].iter().map(|p| p.name.to_lowercase()).collect(),
+            ..Default::default()
+        };
+        for (index, enabled) in [(1, false), (2, true)] {
+            assert_eq!(
+                panel.checkbox_request(&plugins, index, enabled),
+                Request::SetPluginsEnabled(vec!["A.esp".into(), "B.esp".into()], enabled)
+            );
+        }
+        assert_eq!(panel.checkbox_request(&plugins, 3, true), Request::SetPluginsEnabled(vec!["C.esp".into()], true));
+    }
+
+    #[test]
     fn drop_in_last_two_slots_after_scrolling() {
         use egui::{Event, PointerButton, RawInput};
         let ctx = egui::Context::default();
@@ -261,7 +339,7 @@ mod tests {
                             let (rect, response) =
                                 ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click_and_drag());
                             response.dnd_set_drag_payload(i);
-                            checkbox(ui, rect, &mut false);
+                            checkbox(ui, &Palette::get(ui.ctx()), rect, &i.to_string(), false);
                             if i == 99 {
                                 assert_eq!(rect.bottom(), ui.clip_rect().bottom());
                             }
