@@ -318,13 +318,7 @@ fn launch(ui: &mut Ui, s: &mut GuiSettings) {
             .show_ui(
                 ui,
                 egui_glass::frost::menu_contents(|ui| {
-                    for b in [
-                        BackendChoice::Auto,
-                        BackendChoice::Usvfs,
-                        BackendChoice::Link,
-                        #[cfg(windows)]
-                        BackendChoice::Steam,
-                    ] {
+                    for &b in BACKENDS {
                         ui.selectable_value(&mut s.backend, b, backend_label(b)).on_hover_text(backend_hint(b));
                     }
                 }),
@@ -380,7 +374,15 @@ fn backdrop_label(b: Backdrop) -> &'static str {
     }
 }
 
-fn backend_label(b: BackendChoice) -> &'static str {
+pub(super) const BACKENDS: &[BackendChoice] = &[
+    BackendChoice::Auto,
+    BackendChoice::Usvfs,
+    BackendChoice::Link,
+    #[cfg(windows)]
+    BackendChoice::Steam,
+];
+
+pub(super) fn backend_label(b: BackendChoice) -> &'static str {
     match b {
         BackendChoice::Auto => t(k::settings::BACKEND_AUTO),
         BackendChoice::Usvfs => t(k::settings::BACKEND_USVFS),
@@ -401,7 +403,7 @@ fn launch_label(ui: &mut Ui, label: &str, hint: &str) {
     ui.add_sized([110.0, 22.0], egui::Label::new(label).halign(egui::Align::Min)).on_hover_text(hint);
 }
 
-fn backend_hint(b: BackendChoice) -> &'static str {
+pub(super) fn backend_hint(b: BackendChoice) -> &'static str {
     match b {
         BackendChoice::Auto => t(k::settings::BACKEND_AUTO_HINT),
         BackendChoice::Usvfs => t(k::settings::BACKEND_USVFS_HINT),

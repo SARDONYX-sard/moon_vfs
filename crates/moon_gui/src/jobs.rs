@@ -137,6 +137,7 @@ pub(crate) struct NexusLogin {
 /// What a launch needs; built on the UI thread from the current session.
 #[derive(Debug)]
 pub(crate) struct Launch {
+    pub backend: crate::settings::BackendChoice,
     /// Only the game definition's primary executable may use Steam's default launch.
     #[cfg(windows)]
     pub steam_app: Option<u32>,
@@ -394,10 +395,11 @@ impl Jobs {
         sink: crate::ui::log_window::LogSink,
     ) {
         let log_level = settings.log_level;
-        let (choice, link_mode, dll) = (settings.backend, settings.link_mode, settings.usvfs_dll.clone());
+        let (link_mode, dll) = (settings.link_mode, settings.usvfs_dll.clone());
         let ctx = self.ctx.clone();
         self.spawn("launch", move || {
             let Launch {
+                backend: choice,
                 #[cfg(windows)]
                 steam_app,
                 title,

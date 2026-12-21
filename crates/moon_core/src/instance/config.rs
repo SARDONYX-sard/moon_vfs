@@ -22,6 +22,17 @@ use serde::{Deserialize, Serialize};
 pub const BASE_DIR: &str = "%BASE_DIR%";
 pub const GAME_DIR: &str = "%GAME_DIR%";
 
+/// Which VFS backend launches a program.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum BackendChoice {
+    /// usvfs on Windows when its DLL is present, links otherwise.
+    #[default]
+    Auto,
+    Usvfs,
+    Link,
+    Steam,
+}
+
 /// A program started through the VFS.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Executable {
@@ -37,6 +48,9 @@ pub struct Executable {
     /// Needed by tools that start the game through Steam's API, as in MO2.
     #[serde(default)]
     pub steam_app_id: String,
+    /// Inherit the global backend unless explicitly overridden, including with Auto.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backend: Option<BackendChoice>,
     /// Mod that receives files the program creates; empty = the overwrite directory
     /// (MO2's "Create files in mod instead of overwrite").
     #[serde(default)]
@@ -269,6 +283,15 @@ impl InstanceConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inherited_backend_is_distinct_from_explicit_auto() {
+        let mut exe: Executable = toml::from_str("title = 'Tool'\nbinary = 'tool.exe'").unwrap();
+        assert_eq!(exe.backend, None);
+        assert!(!toml::to_string(&exe).unwrap().contains("backend"));
+        exe.backend = Some(BackendChoice::Auto);
+        assert_eq!(toml::from_str::<Executable>(&toml::to_string(&exe).unwrap()).unwrap(), exe);
+    }
 
     #[test]
     fn minimizing_is_opt_in_per_program() {

@@ -669,6 +669,7 @@ impl App {
             return;
         }
         let launch = Launch {
+            backend: exe.backend.unwrap_or(self.settings.backend),
             #[cfg(windows)]
             steam_app: primary_steam_app(&session.instance.game, game_dir, &program),
             title: exe.title.clone(),

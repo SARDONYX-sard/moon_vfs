@@ -94,6 +94,7 @@
     "backdrop_wallpaper": "Wallpaper",
     "backend": "Backend",
     "backend_auto": "Automatic",
+    "backend_global": "Use global setting",
     "backend_steam": "Steam (link deployment)",
     "backend_steam_hint": "Launch the default game through Steam. Mods are temporarily deployed and copied if linking fails.",
     "steam_unsupported": "Steam requires the standard game executable. Choose Automatic or usvfs for tools, custom arguments, environment or working directory, or features requiring virtualization.",

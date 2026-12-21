@@ -16,6 +16,7 @@ use moon_i18n::{k, t, tf};
 use crate::ui::{
     exe_icons::{self, ExeIcons},
     icons::{self, Icon},
+    settings_window::{BACKENDS, backend_hint, backend_label},
 };
 
 /// A program being edited.
@@ -146,6 +147,22 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Program>, selected: &mut usize, env
                 path_row(ui, t(k::executables::START_IN), &mut exe.working_dir, env, true);
                 ui.label(t(k::executables::ARGUMENTS));
                 ui.add(egui::TextEdit::singleline(&mut exe.arguments).min_size(egui::vec2(300.0, 0.0)));
+                ui.end_row();
+                ui.label(t(k::settings::BACKEND));
+                let global = t(k::settings::BACKEND_GLOBAL);
+                ComboBox::from_id_salt("exe_backend")
+                    .width(220.0)
+                    .selected_text(exe.backend.map_or(global, backend_label))
+                    .show_ui(
+                        ui,
+                        egui_glass::frost::menu_contents(|ui| {
+                            ui.selectable_value(&mut exe.backend, None, global);
+                            for &b in BACKENDS {
+                                ui.selectable_value(&mut exe.backend, Some(b), backend_label(b))
+                                    .on_hover_text(backend_hint(b));
+                            }
+                        }),
+                    );
                 ui.end_row();
                 ui.label(t(k::executables::STEAM_APP_ID));
                 ui.add(

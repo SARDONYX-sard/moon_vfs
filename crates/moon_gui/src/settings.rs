@@ -31,16 +31,7 @@ pub(crate) enum ModDoubleClick {
     Nothing,
 }
 
-/// Which VFS backend launches games.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) enum BackendChoice {
-    /// usvfs on Windows when its DLL is present, links otherwise.
-    #[default]
-    Auto,
-    Usvfs,
-    Link,
-    Steam,
-}
+pub(crate) use moon_core::instance::config::BackendChoice;
 
 /// The sizes offered in Settings: compact is the layout the widgets are designed at.
 pub(crate) const UI_SCALES: [(moon_i18n::Key, f32); 3] = [
