@@ -22,6 +22,7 @@ bethesda_archive.workspace  = true
 bethesda_save.workspace     = true
 chardetng.workspace         = true
 crossbeam-channel.workspace = true
+dds.workspace               = true
 dirs.workspace              = true
 eframe                      = { workspace = true, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 egui.workspace              = true

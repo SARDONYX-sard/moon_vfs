@@ -260,14 +260,19 @@ fn decode(ctx: &Context, path: &Path, file: impl Read + std::io::Seek) -> Result
     match kind(path) {
         Some(Kind::Text) => read_text(file),
         Some(Kind::Image(format)) => {
-            let mut reader = ImageReader::with_format(BufReader::new(file), format);
-            let mut limits = image::Limits::default();
-            limits.max_image_width = Some(8192);
-            limits.max_image_height = Some(8192);
-            limits.max_alloc = Some(256 * 1024 * 1024);
-            reader.limits(limits);
-            let image = reader.decode().map_err(|e| e.to_string())?;
-            let dimensions = format!("{} × {}", image.width(), image.height());
+            let (image, dimensions) = if format == ImageFormat::Dds {
+                decode_dds(BufReader::new(file))?
+            } else {
+                let mut reader = ImageReader::with_format(BufReader::new(file), format);
+                let mut limits = image::Limits::default();
+                limits.max_image_width = Some(8192);
+                limits.max_image_height = Some(8192);
+                limits.max_alloc = Some(256 * 1024 * 1024);
+                reader.limits(limits);
+                let image = reader.decode().map_err(|e| e.to_string())?;
+                let dimensions = format!("{} × {}", image.width(), image.height());
+                (image, dimensions)
+            };
             let image = if image.width().max(image.height()) > 2048 { image.thumbnail(2048, 2048) } else { image };
             let thumb = image.into_rgba8();
             let size = [thumb.width() as usize, thumb.height() as usize];
@@ -277,6 +282,32 @@ fn decode(ctx: &Context, path: &Path, file: impl Read + std::io::Seek) -> Result
         }
         Some(Kind::Archive) | None => Err(t(k::mod_info::PREVIEW_BINARY).into()),
     }
+}
+
+// Decode the first face of a texture. Prefer an existing preview-sized mip
+// so a 4K or 8K texture need not be expanded to full-size RGBA.
+fn decode_dds(mut file: impl Read + std::io::Seek) -> Result<(image::DynamicImage, String), String> {
+    let len = file.seek(std::io::SeekFrom::End(0)).map_err(|e| e.to_string())?;
+    file.rewind().map_err(|e| e.to_string())?;
+    let options = dds::header::ParseOptions::new_permissive(Some(len));
+    let mut decoder = dds::Decoder::new_with_options(file, &options).map_err(|e| e.to_string())?;
+    let main = decoder.main_size();
+    let dimensions = format!("{} × {} · {:?}", main.width, main.height, decoder.format());
+    let mut size = main;
+    for _ in 1..decoder.header().mipmap_count().get() {
+        if size.width.max(size.height) <= 2048 || decoder.layout().is_volume() {
+            break;
+        }
+        decoder.skip_surface().map_err(|e| e.to_string())?;
+        size = decoder.surface_info().ok_or("Missing DDS mipmap")?.size();
+    }
+    if size.width.max(size.height) > 8192 || size.pixels() == 0 {
+        return Err(format!("Unsupported DDS size: {dimensions}"));
+    }
+    let mut rgba = image::RgbaImage::new(size.width, size.height);
+    let view = dds::ImageViewMut::new(&mut rgba, size, dds::ColorFormat::RGBA_U8).ok_or("Invalid DDS dimensions")?;
+    decoder.read_surface(view).map_err(|e| e.to_string())?;
+    Ok((image::DynamicImage::ImageRgba8(rgba), dimensions))
 }
 
 fn encoding_picker(
@@ -337,6 +368,41 @@ fn read_text(file: impl Read) -> Result<Content, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn previews_bgrx_dds_inside_bsa() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Textures.bsa");
+        let mut dds = Vec::new();
+        dds::header::Header::new_image(2, 2, dds::Format::B8G8R8X8_UNORM).write(&mut dds).unwrap();
+        dds.extend([10, 20, 30, 0].repeat(4));
+        let len = u32::try_from(dds.len()).unwrap();
+        let mut bytes: Vec<u8> = [0x100u32, 18, 1, len, 0, 0].into_iter().flat_map(u32::to_le_bytes).collect();
+        bytes.extend(b"a.dds\0");
+        bytes.extend([0; 8]);
+        bytes.extend(dds);
+        std::fs::write(&path, bytes).unwrap();
+        let ctx = Context::default();
+        let Content::Archive(entries) = load(&ctx, &path).unwrap() else { panic!() };
+        let (name, entry) = &entries[0];
+        assert!(member_supported(&path, name));
+        let Content::Image { texture, .. } = load_member(&ctx, Path::new(name), &path, entry).unwrap() else {
+            panic!()
+        };
+        assert_eq!(texture.resolution(), [2, 2]);
+    }
+
+    #[test]
+    fn dds_preview_supports_modern_block_formats_and_truncated_files() {
+        for format in [dds::Format::BC5_UNORM, dds::Format::BC7_UNORM] {
+            let mut data = Vec::new();
+            dds::header::Header::new_image(4, 4, format).write(&mut data).unwrap();
+            assert!(decode_dds(std::io::Cursor::new(&data)).is_err());
+            data.extend([0x40; 16]);
+            let (image, _) = decode_dds(std::io::Cursor::new(data)).unwrap();
+            assert_eq!((image.width(), image.height()), (4, 4));
+        }
+    }
 
     #[test]
     fn preview_editor_has_a_minimap_and_ignores_typed_edits() {
