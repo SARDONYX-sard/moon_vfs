@@ -94,6 +94,7 @@ pub(super) struct PluginsPanel {
     derived: Derived,
     /// Selected plugins, by lowercase name (names survive reordering, indexes do not).
     selected: FxHashSet<String>,
+    anchor: Option<String>,
     filter: String,
     /// [`order_hash`] of the list `derived` was computed for.
     order: u64,
@@ -110,6 +111,28 @@ pub(super) fn order_hash(session: &Session) -> u64 {
 }
 
 impl PluginsPanel {
+    fn select_row(&mut self, key: &str, shown: impl Iterator<Item = String>, additive: bool, shift: bool) {
+        if shift && let Some(anchor) = &self.anchor {
+            let names: Vec<_> = shown.collect();
+            if let Some(start) = names.iter().position(|n| n == anchor)
+                && let Some(end) = names.iter().position(|n| n == key)
+            {
+                if !additive {
+                    self.selected.clear();
+                }
+                self.selected.extend(names[start.min(end)..=start.max(end)].iter().cloned());
+                return;
+            }
+        }
+        self.anchor = Some(key.to_owned());
+        if !additive {
+            self.selected.clear();
+        }
+        if !self.selected.remove(key) {
+            self.selected.insert(key.to_owned());
+        }
+    }
+
     fn movable_names(&self, session: &Session) -> Vec<String> {
         session
             .plugins()
@@ -265,6 +288,7 @@ impl Panel for PluginsPanel {
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
             if list::select_all(ui) {
                 let plugins = ctx.session.plugins().plugins();
+                self.anchor = None;
                 self.selected = shown.iter().map(|&i| plugins[i].name.to_lowercase()).collect();
             }
             let allow_hover = ui.ctx().dragged_id().is_none()
@@ -277,7 +301,7 @@ impl Panel for PluginsPanel {
                 });
             let rows = &shown[range];
             for &i in rows {
-                self.row(ui, ctx, i, &head, can_drag, allow_hover);
+                self.row(ui, ctx, (&shown, i), &head, can_drag, allow_hover);
             }
             if can_drag {
                 self.drop_rows(ui, ctx, rows);
@@ -290,6 +314,24 @@ impl Panel for PluginsPanel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn range_uses_display_order_and_ctrl_preserves_other_selections() {
+        let mut panel = PluginsPanel::default();
+        let shown = || ["d", "b", "a", "c"].into_iter().map(String::from);
+        panel.select_row("a", shown(), false, false);
+        panel.select_row("d", shown(), false, true);
+        assert_eq!(panel.selected, ["d", "b", "a"].into_iter().map(String::from).collect());
+        panel.select_row("c", shown(), false, true);
+        assert_eq!(panel.selected, ["a", "c"].into_iter().map(String::from).collect());
+        panel.select_row("b", shown(), true, false);
+        panel.select_row("a", shown(), true, false);
+        panel.select_row("d", shown(), true, true);
+        assert_eq!(panel.selected.len(), 4);
+        panel.select_row("b", ["b"].into_iter().map(String::from), false, true);
+        assert_eq!(panel.selected.len(), 1);
+        assert!(panel.selected.contains("b"));
+    }
 
     #[test]
     fn flags_keep_the_plugin_type_and_show_each_companion_type_once() {

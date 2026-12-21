@@ -169,7 +169,7 @@ impl Editor {
 // source/Reloaded.Mod.Launcher.Lib/Models/Model/Configuration/Native/Schema/Property.cs:91
 fn fields(ui: &mut Ui, page: &mut SettingsFile, translator: &crate::app::translate::Translator, target: Option<&str>) {
     if page.properties.is_empty() {
-        generic(ui, &mut page.values);
+        generic(ui, &mut page.values, &page.descriptions, translator, target);
         return;
     }
     let mut category = None;
@@ -187,44 +187,78 @@ fn fields(ui: &mut Ui, page: &mut SettingsFile, translator: &crate::app::transla
                     ui.label(name);
                     field(ui, value, Some(property));
                 });
-                if let Some(description) = &property.description {
-                    row.response.on_hover_ui(|ui| {
-                        use crate::app::translate::Translation;
-                        if let Some(target) = target {
-                            match translator.get(description, target) {
-                                Some(Translation::Done(text)) => {
-                                    ui.label(text);
-                                    return;
-                                }
-                                Some(Translation::Failed(_)) => {}
-                                state => {
-                                    if state.is_none() {
-                                        let ctx = ui.ctx().clone();
-                                        translator.request(description, target, move || ctx.request_repaint());
-                                    }
-                                    ui.spinner();
-                                }
-                            }
-                        }
-                        ui.label(description);
-                    });
-                }
+                row.response.on_hover_ui(|ui| {
+                    let default = property
+                        .default_value
+                        .as_ref()
+                        .filter(|v| !v.is_null())
+                        .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned));
+                    tooltip(ui, name, property.description.as_deref(), default.as_deref(), translator, target);
+                });
             });
         }
     }
 }
 
-fn generic(ui: &mut Ui, value: &mut Value) {
+// Reloaded.Mod.Launcher/Theme/Default/R-II/Controls.xaml: PropertyGridTooltip
+fn tooltip(
+    ui: &mut Ui,
+    name: &str,
+    description: Option<&str>,
+    default: Option<&str>,
+    translator: &crate::app::translate::Translator,
+    target: Option<&str>,
+) {
+    use crate::app::translate::Translation;
+    ui.set_max_width(420.0);
+    ui.strong(name);
+    if let Some(description) = description.filter(|s| !s.trim().is_empty()) {
+        let mut translated = None;
+        if let Some(target) = target {
+            match translator.get(description, target) {
+                Some(Translation::Done(text)) => translated = Some(text),
+                Some(Translation::Failed(_)) => {}
+                state => {
+                    if state.is_none() {
+                        let ctx = ui.ctx().clone();
+                        translator.request(description, target, move || ctx.request_repaint());
+                    }
+                    ui.spinner();
+                }
+            }
+        }
+        ui.label(translated.as_deref().unwrap_or(description));
+    }
+    if let Some(value) = default {
+        ui.small(moon_i18n::tf(k::mods::RELOADED_DEFAULT, &[("value", value)]));
+    }
+}
+
+fn generic(
+    ui: &mut Ui,
+    value: &mut Value,
+    descriptions: &rustc_hash::FxHashMap<String, settings::Help>,
+    translator: &crate::app::translate::Translator,
+    target: Option<&str>,
+) {
     match value {
         Value::Object(map) => {
             for (name, child) in map {
                 ui.push_id(name, |ui| {
-                    if child.is_object() || child.is_array() {
-                        ui.collapsing(name, |ui| generic(ui, child));
+                    let help = descriptions.get(name);
+                    let title = help.and_then(|h| h.display_name.as_deref()).unwrap_or(name);
+                    let response = if child.is_object() || child.is_array() {
+                        ui.collapsing(title, |ui| generic(ui, child, descriptions, translator, target)).header_response
                     } else {
                         ui.horizontal(|ui| {
-                            ui.label(name);
+                            ui.label(title);
                             field(ui, child, None);
+                        })
+                        .response
+                    };
+                    if let Some(h) = help {
+                        response.on_hover_ui(|ui| {
+                            tooltip(ui, title, h.description.as_deref(), h.default.as_deref(), translator, target);
                         });
                     }
                 });
@@ -232,7 +266,7 @@ fn generic(ui: &mut Ui, value: &mut Value) {
         }
         Value::Array(array) => {
             for (index, child) in array.iter_mut().enumerate() {
-                ui.collapsing(index.to_string(), |ui| generic(ui, child));
+                ui.collapsing(index.to_string(), |ui| generic(ui, child, descriptions, translator, target));
             }
         }
         _ => field(ui, value, None),
@@ -300,6 +334,41 @@ mod tests {
     use super::*;
     use moon_core::{AppHome, GameRegistry, Instance, InstanceConfig, ModKind, ModList};
     use std::fs;
+
+    #[test]
+    fn managed_field_hover_shows_help_without_changing_the_json() {
+        let ctx = egui::Context::default();
+        let translator = Default::default();
+        let mut value = serde_json::json!({"Notify": false});
+        let mut descriptions = rustc_hash::FxHashMap::default();
+        descriptions.insert(
+            "Notify".into(),
+            settings::Help {
+                display_name: Some("Notification tone".into()),
+                description: Some("Change the sound".into()),
+                default: Some("true".into()),
+            },
+        );
+        let mut labels = Vec::new();
+        for frame in 0..8 {
+            let input = egui::RawInput {
+                time: Some(f64::from(frame) * 0.25),
+                events: if frame == 1 { vec![egui::Event::PointerMoved(egui::pos2(20.0, 12.0))] } else { vec![] },
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| generic(ui, &mut value, &descriptions, &translator, None));
+            for shape in &output.shapes {
+                if let egui::Shape::Text(text) = &shape.shape {
+                    labels.push(text.galley.text().to_owned());
+                }
+            }
+            output.drop_without_applying_deltas();
+        }
+        assert!(labels.iter().any(|label| label == "Notification tone"));
+        assert!(labels.iter().any(|label| label == "Change the sound"), "{labels:?}");
+        assert!(labels.iter().any(|label| label.ends_with("true")));
+        assert_eq!(value, serde_json::json!({"Notify": false}));
+    }
 
     #[test]
     fn editor_uses_the_selected_mod_id_and_reports_invalid_json() {

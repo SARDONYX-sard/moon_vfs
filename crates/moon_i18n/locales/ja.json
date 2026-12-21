@@ -483,6 +483,7 @@
     "reloaded_empty": "編集できる設定がありません。初回起動時に設定を作成する Mod は、有効にしてゲームを起動してください。",
     "reloaded_missing": "Reloaded-II が見つかりません。設定のパスを確認してください。",
     "reloaded_saved": "設定を保存しました",
+    "reloaded_default": "既定値：{value}",
     "reloaded_fields": "設定項目",
     "reloaded_switch": "このファイルの変更を保存してから切り替えてください。",
     "information": "インフォメーション…",

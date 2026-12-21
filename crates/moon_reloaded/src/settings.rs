@@ -16,6 +16,9 @@ use serde_json::Value;
 
 use crate::{LoaderConfig, ModConfig, text::strip_bom};
 
+mod managed;
+pub use managed::Help;
+
 // ModConfigSchema.Parse reads the Configurations array.
 // source/Reloaded.Mod.Launcher.Lib/Models/Model/Configuration/Native/ModConfigSchema.cs:53
 #[derive(Debug, Deserialize)]
@@ -47,7 +50,7 @@ pub struct Property {
     pub order: i32,
     #[serde(rename = "Type", default)]
     kind: String,
-    default_value: Option<Value>,
+    pub default_value: Option<Value>,
     pub slider: Option<Slider>,
     #[serde(default)]
     pub values: Vec<Choice>,
@@ -105,6 +108,7 @@ pub struct SettingsFile {
     pub title: String,
     pub properties: Vec<Property>,
     pub values: Value,
+    pub descriptions: std::sync::Arc<rustc_hash::FxHashMap<String, Help>>,
     path: PathBuf,
     original: Option<Vec<u8>>,
 }
@@ -219,6 +223,14 @@ pub fn for_mod(loader: &LoaderConfig, manifest: &Path) -> io::Result<Vec<Setting
             pages.push(SettingsFile::load(id, legacy, None, Vec::new())?);
         }
         pages.sort_by(|a, b| a.path.cmp(&b.path));
+        if !pages.is_empty()
+            && let Some(descriptions) = managed::descriptions(dir, strip_bom(&bytes))
+        {
+            let descriptions = std::sync::Arc::new(descriptions);
+            for page in &mut pages {
+                page.descriptions = descriptions.clone();
+            }
+        }
     }
     Ok(pages)
 }
@@ -236,7 +248,14 @@ impl SettingsFile {
         };
         let label = label.unwrap_or_else(|| path.file_name().unwrap_or_default().to_string_lossy().into_owned());
         properties.sort_by_key(|p| p.order);
-        Ok(Self { title: format!("{id} · {label}"), properties, values, path, original })
+        Ok(Self {
+            title: format!("{id} · {label}"),
+            properties,
+            values,
+            descriptions: Default::default(),
+            path,
+            original,
+        })
     }
 
     fn apply_defaults(&mut self) -> io::Result<()> {

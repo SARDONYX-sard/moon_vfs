@@ -293,7 +293,9 @@ fn general(ui: &mut Ui, s: &mut GuiSettings, languages: &[String]) -> bool {
         );
     }
     ui.label(RichText::new(t(k::settings::LIST_CLICK_HINT)).small().color(p.text3));
-    ui.add(Switch::new(&mut s.follow_origin, t(k::settings::FOLLOW_ORIGIN)));
+    if ui.add(Switch::new(&mut s.follow_origin, t(k::settings::FOLLOW_ORIGIN))).changed() {
+        s.plugins_follow_origin = None;
+    }
     ui.separator();
     widgets::section_label(ui, t(k::settings::WINDOW));
     ui.add(Switch::new(&mut s.transparent, t(k::settings::TRANSPARENT_WINDOW)));

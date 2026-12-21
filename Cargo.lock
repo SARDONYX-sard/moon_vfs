@@ -738,6 +738,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "clrmeta"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "55b79baced645960d480f3ee57ebc38dc7d5100d061359e384b672edca2de5cf"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "cmake"
 version = "0.1.58"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2839,6 +2848,7 @@ dependencies = [
 name = "moon_reloaded"
 version = "0.0.0"
 dependencies = [
+ "clrmeta",
  "dirs 7.0.0",
  "rustc-hash 2.1.5",
  "serde",

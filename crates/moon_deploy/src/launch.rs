@@ -92,12 +92,19 @@ impl Running {
 #[test]
 fn finds_the_running_image_by_full_path() {
     let path = std::env::current_exe().unwrap();
-    let running = Running::find_executable(&path).unwrap();
-    assert_eq!(running.pid(), std::process::id());
-    let mut found = Running::in_install(running.pid(), path.parent().unwrap()).unwrap();
-    assert_eq!(found.try_wait().unwrap(), None);
+    // Parallel nextest workers share this image. Any matching worker may be
+    // found first, and it can exit before the next assertion.
+    assert!(Running::find_executable(&path).is_some());
     let other = tempfile::tempdir().unwrap();
-    assert!(Running::in_install(running.pid(), other.path()).is_none());
+    let same_name = other.path().join(path.file_name().unwrap());
+    std::fs::File::create(&same_name).unwrap();
+    assert!(Running::find_executable(&same_name).is_none());
+
+    let pid = std::process::id();
+    let mut found = Running::in_install(pid, path.parent().unwrap()).unwrap();
+    assert_eq!(found.pid(), pid);
+    assert_eq!(found.try_wait().unwrap(), None);
+    assert!(Running::in_install(pid, other.path()).is_none());
 }
 
 /// Wait up to `timeout` for any of `pids` to exit, or for all to be gone already. Returns

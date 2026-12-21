@@ -24,7 +24,7 @@ impl PluginsPanel {
         &mut self,
         ui: &mut Ui,
         ctx: &mut PanelCtx<'_>,
-        i: usize,
+        (shown, i): (&[usize], usize),
         head: &Header,
         can_drag: bool,
         allow_hover: bool,
@@ -104,14 +104,16 @@ impl PluginsPanel {
         if crate::ui::explorer_click(&response) {
             ctx.requests.push(Request::Reveal(plugin.path.clone()));
         } else if response.clicked() {
-            let additive = ui.input(|i| i.modifiers.command);
-            if !additive {
-                self.selected.clear();
-            }
-            if !self.selected.remove(&key) || !additive {
-                self.selected.insert(key.clone());
-            }
+            let mods = ui.input(|i| i.modifiers);
+            let plugins = ctx.session.plugins().plugins();
+            self.select_row(
+                &key,
+                shown.iter().map(|&j| plugins[j].name.to_lowercase()),
+                mods.command || mods.ctrl,
+                mods.shift,
+            );
             if ctx.follow_origin
+                && self.selected.contains(&key)
                 && let Some(origin) = plugin.origin
             {
                 ctx.requests.push(Request::Select(origin));
@@ -123,6 +125,7 @@ impl PluginsPanel {
         }
         if response.drag_started() && !selected {
             self.selected.clear();
+            self.anchor = Some(key.clone());
             self.selected.insert(key);
         }
         response.dnd_set_drag_payload(i);
@@ -145,6 +148,7 @@ impl PluginsPanel {
     fn menu(&mut self, ui: &mut Ui, ctx: &mut PanelCtx<'_>, key: &str, origin: Option<moon_core::ModId>) {
         if !self.selected.contains(key) {
             self.selected.clear();
+            self.anchor = Some(key.to_owned());
             self.selected.insert(key.to_owned());
         }
         // A copy of the shared reference: the closure below borrows `ctx` mutably.

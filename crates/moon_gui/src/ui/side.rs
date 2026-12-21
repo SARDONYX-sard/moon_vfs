@@ -185,6 +185,14 @@ impl App {
                     self.actions.push(Action::SaveSettings);
                 }
             }
+            let mut follow_origin = self.settings.follow_origin;
+            if id == "plugins" {
+                follow_origin = self.settings.plugins_follow_origin.unwrap_or(follow_origin);
+                if ui.checkbox(&mut follow_origin, t(k::settings::FOLLOW_ORIGIN)).changed() {
+                    self.settings.plugins_follow_origin = Some(follow_origin);
+                    self.actions.push(Action::SaveSettings);
+                }
+            }
             let mut requests = Vec::new();
             // Small map; compared after the panel to save a changed layout.
             let lists_before = self.settings.lists.clone();
@@ -195,7 +203,7 @@ impl App {
             let area = ScrollArea::horizontal().id_salt(("side_body", tab)).auto_shrink(false).scroll_source(sources);
             area.show(ui, |ui| {
                 let mut ctx = PanelCtx {
-                    follow_origin: self.settings.follow_origin,
+                    follow_origin,
                     session,
                     selection: self.selection.ids(),
                     overwrite: self.overwrite_selected,
