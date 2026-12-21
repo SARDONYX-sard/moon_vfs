@@ -12,7 +12,7 @@ use crate::{
     ui::paths_form::PathsForm,
 };
 
-/// The tabs, in MO2's order (its Plugins and Diagnostics tabs come later).
+/// Stable indices used by menu shortcuts, independent of the visual grouping.
 pub(crate) mod tab {
     pub(crate) const GENERAL: usize = 0;
     pub(crate) const THEME: usize = 1;
@@ -34,6 +34,70 @@ pub(crate) mod tab {
         k::plugins::TAB,
         k::mod_menu::TAB,
     ];
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Scope {
+    Global,
+    Game,
+    Instance,
+}
+
+impl Scope {
+    const GROUPS: [(Self, &'static [usize]); 3] = [
+        (Self::Global, &[tab::GENERAL, tab::THEME, tab::NEXUS, tab::WORKAROUNDS, tab::PLUGINS]),
+        (Self::Game, &[tab::GAME]),
+        (Self::Instance, &[tab::PATHS, tab::MOD_MENU]),
+    ];
+
+    fn title(self) -> &'static str {
+        t(match self {
+            Self::Global => k::settings::SCOPE_GLOBAL,
+            Self::Game => k::settings::SCOPE_GAME,
+            Self::Instance => k::settings::SCOPE_INSTANCE,
+        })
+    }
+
+    fn target(self, session: Option<&moon_core::Session>) -> String {
+        match (self, session) {
+            (Self::Global, _) => t(k::settings::TARGET_GLOBAL).to_owned(),
+            (Self::Game, Some(s)) => tf(k::settings::TARGET_GAME, &[("name", &s.instance.game.name)]),
+            (Self::Instance, Some(s)) => tf(k::settings::TARGET_INSTANCE, &[("name", s.instance.name())]),
+            (_, None) => t(k::settings::TARGET_MISSING).to_owned(),
+        }
+    }
+}
+
+fn navigation(ui: &mut Ui, selected: &mut usize, session: Option<&moon_core::Session>) {
+    let p = Palette::get(ui.ctx());
+    let mut scope = Scope::Global;
+    ui.scope(|ui| {
+        let mut bar = egui::style::ScrollStyle::solid();
+        bar.bar_width = 4.0;
+        bar.bar_inner_margin = 2.0;
+        bar.bar_outer_margin = 0.0;
+        ui.spacing_mut().scroll = bar;
+        egui::ScrollArea::horizontal().id_salt("settings_tabs").show(ui, |ui| {
+            ui.horizontal(|ui| {
+                for (group, tabs) in Scope::GROUPS {
+                    if group != Scope::Global {
+                        ui.separator();
+                    }
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(group.title()).small().strong().color(p.text2));
+                        let items: Vec<_> = tabs.iter().map(|&i| (i, t(tab::TITLES[i]))).collect();
+                        widgets::tabs(ui, "settings_tabs", selected, &items);
+                        if tabs.contains(selected) {
+                            scope = group;
+                        }
+                    });
+                }
+            });
+        });
+    });
+    ui.add_space(4.0);
+    ui.label(RichText::new(scope.target(session)).color(p.accent).strong());
+    ui.separator();
 }
 
 impl App {
@@ -64,22 +128,10 @@ impl App {
         let ctx = self.ctx.clone();
         let settings = egui_glass::GlassWindow::new("settings", t(k::settings::SETTINGS)).modal(0.8);
         settings.show(&ctx, &mut open, |ui| {
-            ui.scope(|ui| {
-                let mut bar = egui::style::ScrollStyle::solid();
-                bar.bar_width = 4.0;
-                bar.bar_inner_margin = 2.0;
-                bar.bar_outer_margin = 0.0;
-                ui.spacing_mut().scroll = bar;
-                egui::ScrollArea::horizontal()
-                    .id_salt("settings_tabs")
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::VisibleWhenNeeded)
-                    .show(ui, |ui| {
-                        widgets::segmented(ui, "settings_tab", &mut self.settings_tab, &tab::TITLES.map(t), true);
-                    });
-            });
-            ui.add_space(8.0);
-            egui::ScrollArea::vertical().id_salt("settings_body").auto_shrink(false).show(ui, |ui| {
-                match self.settings_tab {
+            navigation(ui, &mut self.settings_tab, self.session.as_ref());
+            egui::ScrollArea::vertical().id_salt(("settings_body", self.settings_tab)).auto_shrink(false).show(
+                ui,
+                |ui| match self.settings_tab {
                     tab::GENERAL => {
                         export = general(ui, &mut self.settings, &self.language_names);
                         self.data_section(ui);
@@ -92,8 +144,8 @@ impl App {
                     tab::PLUGINS => self.lua_tab(ui),
                     tab::MOD_MENU => self.mod_menu_tab(ui),
                     _ => {}
-                }
-            });
+                },
+            );
         });
         if export {
             self.export_translation();
@@ -139,11 +191,8 @@ impl App {
 
     /// MO2's Paths tab, for the open instance. Returns the requested save or import.
     fn paths_tab(&mut self, ui: &mut Ui) -> Option<Action> {
+        let session = self.session.as_ref()?;
         let p = Palette::get(ui.ctx());
-        let Some(session) = &self.session else {
-            ui.label(RichText::new(t(k::settings::OPEN_AN_INSTANCE_TO_SET_ITS_PATHS)).color(p.text3));
-            return None;
-        };
         if self.paths_first_run {
             ui.label(
                 RichText::new(
@@ -419,5 +468,63 @@ fn link_hint(m: LinkMode) -> &'static str {
         LinkMode::Hardlink => t(k::settings::HARD_LINKS_HINT),
         LinkMode::Symlink => t(k::settings::SYMBOLIC_LINKS_HINT),
         LinkMode::Copy => t(k::settings::COPIES_HINT),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tabs_in_other_scopes_are_immediately_clickable() {
+        let ctx = egui::Context::default();
+        let mut selected = tab::PLUGINS;
+        for target in [tab::MOD_MENU, tab::GAME, tab::GENERAL, tab::PATHS] {
+            let mut frame = |events| {
+                ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+                    navigation(ui, &mut selected, None);
+                })
+            };
+            let output = frame(vec![]);
+            let pos = output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.text() == t(tab::TITLES[target]) => {
+                        Some(text.pos + text.galley.size() * 0.5)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            output.drop_without_applying_deltas();
+            for pressed in [true, false] {
+                frame(vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ])
+                .drop_without_applying_deltas();
+            }
+            assert_eq!(selected, target);
+        }
+    }
+
+    #[test]
+    fn every_settings_tab_has_one_scope() {
+        let mut scopes = [None; tab::TITLES.len()];
+        for (scope, tabs) in Scope::GROUPS {
+            for &index in tabs {
+                assert!(scopes[index].replace(scope).is_none());
+            }
+        }
+        assert!(scopes.iter().all(Option::is_some));
+        assert_eq!(scopes[tab::GAME], Some(Scope::Game));
+        assert_eq!(scopes[tab::PATHS], Some(Scope::Instance));
+        assert_eq!(scopes[tab::MOD_MENU], Some(Scope::Instance));
+        assert_eq!(scopes[tab::WORKAROUNDS], Some(Scope::Global));
     }
 }

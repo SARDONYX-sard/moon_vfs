@@ -155,15 +155,9 @@ impl App {
     /// The open instance's game definition: folders and force loads. Apply stores it as the
     /// user's own definition of the game.
     pub(super) fn game_tab(&mut self, ui: &mut Ui) {
-        let p = Palette::get(ui.ctx());
-        let Some(session) = &self.session else {
-            ui.label(RichText::new(t(k::settings::OPEN_AN_INSTANCE_TO_SET_ITS_PATHS)).color(p.text3));
-            return;
-        };
+        let Some(session) = &self.session else { return };
         // Edit the shared definition without copying the instance's loader override.
         let game = self.games.get(&session.instance.game.id).unwrap_or(&session.instance.game);
-        ui.label(RichText::new(tf(k::game_form::EDITING, &[("name", &game.name)])).color(p.text2));
-        ui.add_space(4.0);
         let shipped = self.games.shipped(&game.id);
         let form = self.game_form.get_or_insert_with(|| GameForm::new(game));
         if let Some(dir) = form.ui(ui, game, &session.instance.config.game_dir, shipped) {

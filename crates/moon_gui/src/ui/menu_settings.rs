@@ -40,7 +40,6 @@ struct Drop {
 impl App {
     pub(super) fn mod_menu_tab(&mut self, ui: &mut Ui) {
         let Some(session) = &self.session else {
-            ui.label(t(k::mod_menu::OPEN_INSTANCE));
             return;
         };
         let actions = self.lua_mod_actions(&session.instance.game.id);
@@ -48,7 +47,6 @@ impl App {
         let id = ui.make_persistent_id(("mod_menu_editor", instance.name()));
         let mut editor: Editor = ui.data_mut(|data| data.get_temp(id)).unwrap_or_default();
 
-        ui.label(tf(k::mod_menu::INSTANCE, &[("instance", instance.name())]));
         let previous = editor.menu;
         ComboBox::from_id_salt("mod_menu_kind").selected_text(editor.menu.title()).show_ui(
             ui,
