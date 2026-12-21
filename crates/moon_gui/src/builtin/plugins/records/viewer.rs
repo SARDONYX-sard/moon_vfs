@@ -89,11 +89,11 @@ impl Viewer {
                 let before = self.peer;
                 egui::ComboBox::from_id_salt("peer").width(280.0).selected_text(&list[self.peer].name).show_ui(
                     ui,
-                    |ui| {
+                    egui_glass::frost::menu_contents(|ui| {
                         for &peer in &self.peers {
                             ui.selectable_value(&mut self.peer, peer, &list[peer].name);
                         }
-                    },
+                    }),
                 );
                 if self.peer != before {
                     (self.pair, self.rows) = load(ctx, session, self.current, self.peer);
