@@ -27,6 +27,17 @@ A fast, portable mod manager with a virtual file system, in the spirit of
 - Import and export Mod Organizer 2 instances.
 - Customize menus and themes, and extend the app with Lua plugins.
 
+## Steam on Windows
+
+Select **Steam (link deployment)** in Settings to launch the registered
+game through Steam with its active account and launch options. Mods are
+temporarily placed in the installation. The default uses hard links and
+falls back to copying when linking fails, including across volumes.
+
+Automatic, usvfs and Links still launch executables directly. Use these for
+tools such as SKSE or custom launch arguments. Choose usvfs for profile-local
+INIs and saves or DLL injection.
+
 ## Data layout
 
 ```text

@@ -6,6 +6,24 @@
 
 use std::path::PathBuf;
 
+/// Steam desktop account for the current Windows user, as a public individual SteamID64.
+pub fn active_steam_id() -> Option<u64> {
+    #[cfg(windows)]
+    {
+        registry::active_user().map(|id| 76_561_197_960_265_728 + u64::from(id))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// Steam's per-app running flag covers handoffs between a launcher and the game.
+#[cfg(windows)]
+pub fn app_running(id: u32) -> Option<bool> {
+    registry::dword(&format!(r"Software\Valve\Steam\Apps\{id}"), "Running").map(|v| v != 0)
+}
+
 /// Candidate Steam roots, most likely first. Only existing directories are returned.
 pub fn steam_roots() -> Vec<PathBuf> {
     let mut roots = platform_roots();
@@ -57,6 +75,30 @@ mod registry {
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(Some(0)).collect()
+    }
+
+    pub(super) fn active_user() -> Option<u32> {
+        dword(r"Software\Valve\Steam\ActiveProcess", "ActiveUser").filter(|id| *id != 0)
+    }
+
+    pub(super) fn dword(key: &str, value: &str) -> Option<u32> {
+        use windows_sys::Win32::System::Registry::RRF_RT_REG_DWORD;
+        let (key, value) = (wide(key), wide(value));
+        let mut user = 0u32;
+        let mut size = 4;
+        // SAFETY: buffers live through the call and the output holds exactly one DWORD.
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                key.as_ptr(),
+                value.as_ptr(),
+                RRF_RT_REG_DWORD,
+                ptr::null_mut(),
+                (&raw mut user).cast(),
+                &raw mut size,
+            )
+        };
+        (status == 0).then_some(user)
     }
 
     pub(super) fn steam_path() -> Option<PathBuf> {

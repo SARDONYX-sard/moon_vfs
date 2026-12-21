@@ -307,8 +307,11 @@ impl App {
         {
             self.error(format!("{title}: not built: {}", notes.join("; ")));
         }
-        if matches!(done, Done::Exited { .. }) {
+        if let Done::Exited { result, .. } = &done {
             self.running = None;
+            if std::mem::take(&mut self.close_after_run) && result.is_ok() {
+                self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
         }
         match done {
             Done::Opened(Ok(session), import) => {
@@ -666,6 +669,8 @@ impl App {
             return;
         }
         let launch = Launch {
+            #[cfg(windows)]
+            steam_app: primary_steam_app(&session.instance.game, game_dir, &program),
             title: exe.title.clone(),
             spec: LaunchSpec { program, args: split_args(&exe.arguments), cwd, env },
             plan,
@@ -763,6 +768,14 @@ const fn priority(p: moon_core::instance::ProcessPriority) -> moon_deploy::Prior
     }
 }
 
+/// Steam starts its own default executable. Only delegate a launch when the
+/// selected program is the primary one for this game, never an alternate tool.
+#[cfg(windows)]
+fn primary_steam_app(game: &moon_core::GameDef, dir: &std::path::Path, program: &std::path::Path) -> Option<u32> {
+    let main = game.program(dir)?;
+    same_path(&main, program).then(|| game.steam_ids.first().copied()).flatten()
+}
+
 /// Whether two paths name the same file (case and separators aside on Windows).
 fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
     let norm = |p: &std::path::Path| {
@@ -775,6 +788,17 @@ fn same_path(a: &std::path::Path, b: &std::path::Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn client_only_for_selected_game_executable() {
+        let games = moon_core::GameRegistry::default();
+        let game = games.get("skyrimse").unwrap();
+        let dir = std::path::Path::new("game");
+        assert_eq!(primary_steam_app(game, dir, &dir.join("skyrimse.EXE")), Some(489_830));
+        assert_eq!(primary_steam_app(game, dir, &dir.join("skse64_loader.exe")), None);
+        assert_eq!(primary_steam_app(game, dir, &dir.join("tools/SkyrimSE.exe")), None);
+    }
 
     #[test]
     fn splits_quoted_arguments() {

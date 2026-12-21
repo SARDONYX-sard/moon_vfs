@@ -93,6 +93,11 @@
     "backdrop_wallpaper": "壁紙",
     "backend": "バックエンド",
     "backend_auto": "自動",
+    "backend_steam": "Steam 経由 (リンク配置)",
+    "backend_steam_hint": "Steam から標準のゲームを起動します。Mod は一時配置され、リンクできない場合はコピーされます。",
+    "steam_unsupported": "Steam 経由では標準のゲーム実行ファイルを指定してください。ツール、追加引数、環境変数、独自の作業フォルダー、仮想化が必要な設定には自動または usvfs を選択してください。",
+    "steam_missing": "Steam クライアントまたは対応するゲームのインストール先を確認できません。",
+    "close_after_run": "ゲーム終了後に Mod の撤去が完了してから終了します。",
     "backend_link": "リンク (配置)",
     "backend_usvfs": "usvfs (フック)",
     "background_image": "背景画像",
@@ -588,6 +593,7 @@
     "program_to_run_right_click_one_to_pin_it": "実行するプログラム (右クリックでピン留め)",
     "run": "実行",
     "shortcut": "ショートカット",
+    "cleaning": "撤去中",
     "stop": "停止"
   },
   "status": {

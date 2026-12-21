@@ -39,6 +39,7 @@ pub(crate) enum BackendChoice {
     Auto,
     Usvfs,
     Link,
+    Steam,
 }
 
 /// The sizes offered in Settings: compact is the layout the widgets are designed at.

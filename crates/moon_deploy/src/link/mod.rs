@@ -28,6 +28,7 @@ use crate::{
 };
 
 const MANIFEST: &str = "deploy.msgpack";
+const REMOVING: &str = "deploy.removing.msgpack";
 const BACKUP_DIR: &str = "deploy_backup";
 
 #[derive(Debug)]
@@ -51,7 +52,51 @@ impl LinkBackend {
 
     /// Whether a deployment is currently in place.
     pub fn is_deployed(&self) -> bool {
-        self.manifest_path().is_file()
+        self.manifest_path().is_file() || self.state_dir.join(REMOVING).is_file()
+    }
+
+    /// Resume only an interrupted removal. Opening a profile must leave active games alone.
+    ///
+    /// # Errors
+    /// Returns the filesystem error if cleanup still cannot finish.
+    pub fn resume_cleanup(state_dir: &Path) -> Result<()> {
+        let path = state_dir.join(REMOVING);
+        let Some(manifest) = Manifest::load(&path)? else { return Ok(()) };
+        let backup_dir = state_dir.join(BACKUP_DIR);
+        let target = &manifest.target;
+        let originals: BTreeSet<_> = manifest.backups.iter().collect();
+        let remove = |path: &Path| match std::fs::remove_file(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            result => result.at(path),
+        };
+        // A missing backup on retry can mean the original is already back in place.
+        // Never include those destinations in the unconditional removal pass.
+        let deleted = manifest
+            .files
+            .par_iter()
+            .filter(|rel| !originals.contains(*rel))
+            .try_for_each(|rel| remove(&join(target, rel)));
+        for rel in &manifest.backups {
+            let backup = join(&backup_dir, rel);
+            let dest = join(target, rel);
+            match backup.symlink_metadata() {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    dest.symlink_metadata().at(&dest)?;
+                    continue;
+                }
+                result => {
+                    result.at(&backup)?;
+                }
+            }
+            remove(&dest)?;
+            place::move_file(&backup, &dest).at(backup)?;
+        }
+        deleted?;
+        for rel in manifest.dirs.iter().rev() {
+            let _ = std::fs::remove_dir(join(target, rel));
+        }
+        let _ = std::fs::remove_dir_all(&backup_dir);
+        std::fs::remove_file(&path).at(path)
     }
 
     /// Create the missing parent directories of `files`, parents first, and return them.
@@ -155,25 +200,14 @@ impl Backend for LinkBackend {
     }
 
     fn unmount(&mut self) -> Result<()> {
+        Self::resume_cleanup(&self.state_dir)?;
         let path = self.manifest_path();
-        let Some(manifest) = Manifest::load(&path)? else { return Ok(()) };
-        let target = &manifest.target;
-
-        // A file the user deleted meanwhile is fine: the goal state is "not there".
-        manifest.files.par_iter().for_each(|rel| {
-            let _ = std::fs::remove_file(join(target, rel));
-        });
-        let backup_dir = self.backup_dir();
-        for rel in &manifest.backups {
-            let backup = join(&backup_dir, rel);
-            place::move_file(&backup, &join(target, rel)).at(backup)?;
+        if !path.try_exists().at(&path)? {
+            return Ok(());
         }
-        // Children first; a directory the game wrote new files into stays (remove_dir fails).
-        for rel in manifest.dirs.iter().rev() {
-            let _ = std::fs::remove_dir(join(target, rel));
-        }
-        let _ = std::fs::remove_dir_all(&backup_dir);
-        std::fs::remove_file(&path).at(path)
+        // Mark the transition before touching any game files.
+        std::fs::rename(&path, self.state_dir.join(REMOVING)).at(path)?;
+        Self::resume_cleanup(&self.state_dir)
     }
 }
 
@@ -222,6 +256,37 @@ mod tests {
             assert!(!backend.is_deployed());
             assert_eq!(read(&game, "Skyrim.esm").as_deref(), Some("original"));
             assert!(!game.join("textures").exists());
+        }
+    }
+
+    #[test]
+    fn interrupted_removal_preserves_restored_files_and_retries_failures() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = tmp.path().join("game");
+        let state = tmp.path().join("state");
+        let backend = LinkBackend::new(&state, LinkMode::Copy);
+        write(&game, "a", "original");
+        write(&game, "b", "mod");
+        write(&backend.backup_dir(), "b", "original");
+        fs::create_dir(game.join("locked")).unwrap();
+        Manifest {
+            target: game.clone(),
+            files: vec!["a".into(), "b".into(), "locked".into()],
+            backups: vec!["a".into(), "b".into()],
+            ..Manifest::default()
+        }
+        .save(&backend.manifest_path())
+        .unwrap();
+        LinkBackend::resume_cleanup(&state).unwrap();
+        assert_eq!(read(&game, "b").as_deref(), Some("mod"));
+        fs::rename(backend.manifest_path(), state.join(REMOVING)).unwrap();
+        assert!(LinkBackend::resume_cleanup(&state).is_err());
+        assert!(backend.is_deployed());
+        fs::remove_dir(game.join("locked")).unwrap();
+        LinkBackend::resume_cleanup(&state).unwrap();
+        assert!(!backend.is_deployed());
+        for name in ["a", "b"] {
+            assert_eq!(read(&game, name).as_deref(), Some("original"));
         }
     }
 

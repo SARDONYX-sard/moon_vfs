@@ -181,6 +181,14 @@ fn my_games(id: &str) -> Option<&'static str> {
     })
 }
 
+/// Local save locations for Steam installs imported without a save template.
+/// Explicit game definitions always take precedence.
+pub(crate) fn steam_save_path(app: u32) -> Option<&'static str> {
+    const LOCAL_SAVES: &[(u32, &str)] =
+        &[(3_489_700, "%LOCALAPPDATA%/SB/Saved/SaveGames/7656*"), (1_627_720, "%GAME_PATH%/LiesofP/Saved/SaveGames/*")];
+    LOCAL_SAVES.iter().find_map(|&(id, path)| (id == app).then_some(path))
+}
+
 /// Morrowind keeps its saves in the game folder; the others in their documents folder.
 fn saves_dir(id: &str) -> &'static str {
     if id == "morrowind" { "%GAME_PATH%/Saves" } else { "%GAME_DOCUMENTS%/Saves" }

@@ -101,6 +101,7 @@ pub(crate) struct App {
     /// The program started by Run, while it runs: its title and handle (for Stop).
     pub running: Option<(String, std::sync::Arc<crate::jobs::Launched>)>,
     run_window: RunWindow,
+    close_after_run: bool,
     /// The FOMOD wizard of an archive being installed.
     pub fomod: Option<Box<crate::ui::fomod::FomodWindow>>,
     /// The open "where do these files go" question of an install.
@@ -208,6 +209,7 @@ impl App {
             gamebanana: None,
             running: None,
             run_window: RunWindow::Idle,
+            close_after_run: false,
             new_game: None,
             instance_manager: None,
             show_settings: false,
@@ -305,6 +307,11 @@ impl App {
 impl eframe::App for App {
     // A minimized window receives logic calls on job completion even when no UI is drawn.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.running.is_some() && ctx.input(|i| i.viewport().close_requested()) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.close_after_run = true;
+            self.info(moon_i18n::t(moon_i18n::k::settings::CLOSE_AFTER_RUN));
+        }
         self.poll_jobs();
         if self.run_window != RunWindow::Idle {
             let running = self.running.as_ref().map(|(_, launch)| launch.started());

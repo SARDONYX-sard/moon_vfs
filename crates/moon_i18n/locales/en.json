@@ -94,6 +94,11 @@
     "backdrop_wallpaper": "Wallpaper",
     "backend": "Backend",
     "backend_auto": "Automatic",
+    "backend_steam": "Steam (link deployment)",
+    "backend_steam_hint": "Launch the default game through Steam. Mods are temporarily deployed and copied if linking fails.",
+    "steam_unsupported": "Steam requires the standard game executable. Choose Automatic or usvfs for tools, custom arguments, environment or working directory, or features requiring virtualization.",
+    "steam_missing": "Could not verify the Steam client or the matching game installation.",
+    "close_after_run": "Moon VFS will close after the game exits and mod cleanup finishes.",
     "backend_link": "Links (deploy)",
     "backend_usvfs": "usvfs (hooks)",
     "background_image": "BACKGROUND IMAGE",
@@ -590,6 +595,7 @@
     "program_to_run_right_click_one_to_pin_it": "Program to run (right-click one to pin it)",
     "run": "Run",
     "shortcut": "Shortcut",
+    "cleaning": "Cleaning up",
     "stop": "Stop"
   },
   "status": {

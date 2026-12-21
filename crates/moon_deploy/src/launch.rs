@@ -33,6 +33,37 @@ impl Running {
         Self { inner: Inner::Handle { process, pid } }
     }
 
+    /// Attach to a game launched by a client. Match the whole path before retaining
+    /// the handle, so an unrelated executable with the same name cannot be stopped.
+    #[cfg(windows)]
+    pub fn find_executable(path: &std::path::Path) -> Option<Self> {
+        win::find_executable(&path.canonicalize().ok()?)
+    }
+
+    /// A Steam PID is a hint only. Keep a handle only for an executable physically
+    /// below the confirmed installation directory. Never attach to the client itself.
+    #[cfg(windows)]
+    pub fn in_install(pid: u32, install: &std::path::Path) -> Option<Self> {
+        let (running, path) = win::image(pid)?;
+        let root = install.canonicalize().ok()?;
+        path.ancestors().skip(1).any(|p| p.as_os_str().eq_ignore_ascii_case(root.as_os_str())).then_some(running)
+    }
+
+    /// A non-blocking wait for clients that may have several live game processes.
+    ///
+    /// # Errors
+    /// Fails if the operating system cannot provide the process exit status.
+    #[cfg(windows)]
+    pub fn try_wait(&mut self) -> Result<Option<i32>> {
+        match &mut self.inner {
+            Inner::Child(child) => child
+                .try_wait()
+                .map(|s| s.and_then(|x| x.code()))
+                .map_err(|source| Error::Io { path: "<child>".into(), source }),
+            Inner::Handle { process, .. } => win::try_wait(process),
+        }
+    }
+
     pub fn pid(&self) -> u32 {
         match &self.inner {
             Inner::Child(child) => child.id(),
@@ -55,6 +86,18 @@ impl Running {
             Inner::Handle { process, .. } => win::wait(process).map(Some),
         }
     }
+}
+
+#[cfg(all(windows, test))]
+#[test]
+fn finds_the_running_image_by_full_path() {
+    let path = std::env::current_exe().unwrap();
+    let running = Running::find_executable(&path).unwrap();
+    assert_eq!(running.pid(), std::process::id());
+    let mut found = Running::in_install(running.pid(), path.parent().unwrap()).unwrap();
+    assert_eq!(found.try_wait().unwrap(), None);
+    let other = tempfile::tempdir().unwrap();
+    assert!(Running::in_install(running.pid(), other.path()).is_none());
 }
 
 /// Wait up to `timeout` for any of `pids` to exit, or for all to be gone already. Returns
@@ -121,7 +164,7 @@ mod win {
         let mut doomed = vec![root];
         // The whole tree is gathered first: once its parent is gone, a child's parent id
         // no longer leads back to the root.
-        let parents = parent_map();
+        let parents = process_list(None);
         let mut i = 0;
         while let Some(&pid) = doomed.get(i) {
             doomed.extend(parents.iter().filter(|(_, parent)| *parent == pid).map(|(child, _)| *child));
@@ -140,7 +183,7 @@ mod win {
     }
 
     /// (process, parent) for every running process.
-    fn parent_map() -> Vec<(u32, u32)> {
+    fn process_list(name: Option<&std::ffi::OsStr>) -> Vec<(u32, u32)> {
         let mut out = Vec::new();
         // SAFETY: the snapshot handle is checked and closed; the entry's size is set as the
         // API requires before the first call.
@@ -152,7 +195,14 @@ mod win {
             let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
             let mut ok = Process32FirstW(snap, &raw mut entry);
             while ok != 0 {
-                if entry.th32ProcessID != 0 {
+                if entry.th32ProcessID != 0
+                    && name.is_none_or(|name| {
+                        let n = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+                        name.eq_ignore_ascii_case(std::ffi::OsStr::new(&String::from_utf16_lossy(
+                            &entry.szExeFile[..n],
+                        )))
+                    })
+                {
                     out.push((entry.th32ProcessID, entry.th32ParentProcessID));
                 }
                 ok = Process32NextW(snap, &raw mut entry);
@@ -163,6 +213,43 @@ mod win {
     }
 
     use crate::error::{Error, Result};
+
+    pub(super) fn find_executable(path: &std::path::Path) -> Option<super::Running> {
+        process_list(Some(path.file_name()?)).into_iter().find_map(|(pid, _)| {
+            let (running, image) = image(pid)?;
+            image.as_os_str().eq_ignore_ascii_case(path.as_os_str()).then_some(running)
+        })
+    }
+
+    pub(super) fn image(pid: u32) -> Option<(super::Running, std::path::PathBuf)> {
+        use std::os::windows::{ffi::OsStringExt as _, io::FromRawHandle as _};
+        use windows_sys::Win32::System::Threading::{PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
+        // SAFETY: take ownership of a successful OpenProcess result exactly once.
+        let raw = unsafe { OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if raw.is_null() {
+            return None;
+        }
+        // SAFETY: raw is non-null and has no other owner.
+        let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+        let mut size = 32768u32;
+        let mut buf = vec![0u16; size as usize];
+        // SAFETY: size is in UTF-16 units and handle remains live throughout.
+        if unsafe { QueryFullProcessImageNameW(raw, 0, buf.as_mut_ptr(), &raw mut size) } != 0 {
+            let image = std::ffi::OsString::from_wide(&buf[..size as usize]);
+            return Some((super::Running::handle(handle, pid), std::path::Path::new(&image).canonicalize().ok()?));
+        }
+        None
+    }
+
+    pub(super) fn try_wait(process: &OwnedHandle) -> Result<Option<i32>> {
+        use windows_sys::Win32::Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT};
+        // SAFETY: the handle is owned for the duration of the zero-timeout wait.
+        match unsafe { WaitForSingleObject(process.as_raw_handle(), 0) } {
+            WAIT_TIMEOUT => Ok(None),
+            WAIT_OBJECT_0 => wait(process).map(Some),
+            _ => Err(Error::Io { path: "<game>".into(), source: std::io::Error::last_os_error() }),
+        }
+    }
 
     pub(super) fn wait(process: &OwnedHandle) -> Result<i32> {
         let handle = process.as_raw_handle();

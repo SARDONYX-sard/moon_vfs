@@ -17,12 +17,20 @@ use moon_core::{Instance, Session};
 use moon_deploy::{Backend, LaunchSpec, link::LinkBackend};
 use moon_overlay::{MountPlan, Overlay};
 
+fn resume_cleanup(dir: &Path) -> moon_deploy::Result<()> {
+    LinkBackend::resume_cleanup(dir)?;
+    LinkBackend::resume_cleanup(&dir.join("early"))?;
+    LinkBackend::resume_cleanup(&dir.join("root"))
+}
+
 mod backend;
 mod dotnet;
 mod early;
 mod file_redirect;
 mod install;
 mod loader;
+#[cfg(windows)]
+mod steam;
 
 pub(crate) use install::{FomodReady, InstallLayout, PlaceAsk};
 
@@ -43,7 +51,7 @@ pub(crate) enum Done {
     /// and saves were skipped by the backend), or the error.
     Exited {
         title: String,
-        /// The backend that showed the mods (`usvfs`, `link`): Automatic falls back to links
+        /// The backend that showed the mods (`usvfs`, `link`, `steam`): Automatic falls back to links
         /// when the usvfs DLL is missing, and that must not go unnoticed.
         backend: &'static str,
         result: Result<(Option<i32>, bool), String>,
@@ -129,6 +137,9 @@ pub(crate) struct NexusLogin {
 /// What a launch needs; built on the UI thread from the current session.
 #[derive(Debug)]
 pub(crate) struct Launch {
+    /// Only the game definition's primary executable may use Steam's default launch.
+    #[cfg(windows)]
+    pub steam_app: Option<u32>,
     pub title: String,
     pub spec: LaunchSpec,
     pub plan: MountPlan,
@@ -160,17 +171,27 @@ pub(crate) struct Launch {
 #[derive(Debug, Default)]
 pub(crate) struct Launched {
     pids: std::sync::Mutex<Vec<u32>>,
+    // Steam can report a running app even if its process is inaccessible to the shell.
+    started: std::sync::atomic::AtomicBool,
+    cleaning: std::sync::atomic::AtomicBool,
     stop: std::sync::atomic::AtomicBool,
 }
 
 impl Launched {
     fn set(&self, pids: Vec<u32>) {
+        if !pids.is_empty() {
+            self.started.store(true, Ordering::Relaxed);
+        }
         *self.pids.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = pids;
     }
 
     /// The backend has successfully launched the program.
     pub(crate) fn started(&self) -> bool {
-        !self.pids.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_empty()
+        self.started.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn cleaning(&self) -> bool {
+        self.cleaning.load(Ordering::Relaxed)
     }
 
     fn stopped(&self) -> bool {
@@ -326,11 +347,20 @@ impl Jobs {
     pub(crate) fn open(&mut self, instance: Instance, profile: String, import: bool) {
         self.spawn("open", move || {
             let mut instance = instance;
-            // Definitions stored before the id was read from the Steam library get it now.
-            if instance.game.steam_ids.is_empty()
+            if let Err(e) = resume_cleanup(instance.dir()) {
+                return Done::Opened(Err(e.to_string()), import);
+            }
+            // Fill missing IDs and prefer the installed edition for games with several IDs.
+            // The same first ID drives the launch environment and the save directory.
+            if instance.game.steam_ids.len() != 1
                 && let Some(app) = moon_steam::app_at(&instance.config.game_dir)
             {
-                instance.game.steam_ids = vec![app.app_id];
+                let ids = &mut instance.game.steam_ids;
+                if ids.is_empty() {
+                    ids.push(app.app_id);
+                } else if let Some(at) = ids.iter().position(|id| *id == app.app_id) {
+                    ids.swap(0, at);
+                }
             }
             moon_core::install::clean_stale(&instance.mods_dir());
             Done::Opened(Session::open(instance, &profile).map(Box::new).map_err(|e| e.to_string()), import)
@@ -365,8 +395,11 @@ impl Jobs {
     ) {
         let log_level = settings.log_level;
         let (choice, link_mode, dll) = (settings.backend, settings.link_mode, settings.usvfs_dll.clone());
+        let ctx = self.ctx.clone();
         self.spawn("launch", move || {
             let Launch {
+                #[cfg(windows)]
+                steam_app,
                 title,
                 mut spec,
                 mut plan,
@@ -393,8 +426,17 @@ impl Jobs {
                     redirects = file_redirect::links(snap, &run.file_redirects, &plan.extra)?;
                     apply_run(&mut spec, run);
                 }
+                #[cfg(windows)]
+                let steam = steam::ClientLaunch::detect(
+                    steam_app,
+                    &spec,
+                    &game_dir,
+                    choice,
+                    plan.extra.is_empty() && force_load.is_empty() && redirects.is_empty(),
+                )?;
+                resume_cleanup(&state_dir).map_err(|e| e.to_string())?;
                 let mut backend = backend::make(choice, link_mode, dll, &state_dir, log_level, sink)?;
-                backend_name = backend.name();
+                backend_name = if choice == crate::settings::BackendChoice::Steam { "steam" } else { backend.name() };
                 if !redirects.is_empty() {
                     if backend_name != "usvfs" {
                         return Err("File redirects require usvfs. Select usvfs or disable the plugin requesting them.".into());
@@ -418,12 +460,17 @@ impl Jobs {
                 // otherwise read other INIs than MO2 gives it, silently.
                 let skipped = backend.name() == "link" && !plan.extra.is_empty();
                 let overlay = loader::build_flagrum(flagrum.as_ref(), overlay, &mut notes)?;
-                backend.mount(&plan, &overlay).map_err(|e| e.to_string())?;
                 // Hooks come too late for the proxy DLLs the loader reads at start: usvfs loads
                 // them once hooked; a DLL that cannot makes them real files for the run (left
                 // over ones of a crashed run go first).
                 let mut early = LinkBackend::new(state_dir.join("early"), link_mode);
                 early.unmount().map_err(|e| e.to_string())?;
+                if let Err(e) = backend.mount(&plan, &overlay) {
+                    if matches!(e, moon_deploy::Error::Partial(..)) {
+                        backend.unmount().map_err(|e| e.to_string())?;
+                    }
+                    return Err(e.to_string());
+                }
                 // Reloaded-II's loader comes in only by being loaded into the game once hooked,
                 // which the link backend cannot do: the game would run without mods, silently.
                 let injects = |r: &moon_core::game::ForceLoad| {
@@ -467,15 +514,25 @@ impl Jobs {
                         host.event(moon_lua::Event::Started { run: lua_run(&spec), pid }, snap.clone());
                     }
                 };
-                let run = backend.launch(&spec).and_then(|mut running| {
-                    launched.set(vec![running.pid()]);
-                    started(running.pid());
-                    // Not fatal: the game runs as it would without the option.
-                    if let Err(e) = moon_deploy::tune(running.pid(), tuning.0, tuning.1) {
+                let mut on_start = |pid| {
+                    started(pid);
+                    if let Err(e) = moon_deploy::tune(pid, tuning.0, tuning.1) {
                         tune_error = Some(e.to_string());
                     }
+                };
+                let mut direct = |on_start: &mut dyn FnMut(u32)| {
+                    let mut running = backend.launch(&spec)?;
+                    launched.set(vec![running.pid()]);
+                    on_start(running.pid());
                     running.wait()
-                });
+                };
+                #[cfg(windows)]
+                let run = match steam {
+                    Some(client) => client.run(&launched, &mut on_start),
+                    None => direct(&mut on_start),
+                };
+                #[cfg(not(windows))]
+                let run = direct(&mut on_start);
                 // A launcher exits once it has started the game, hooked as its child: the
                 // overlay stays while any hooked process runs (MO2 waits the same way).
                 while run.is_ok() && !launched.stopped() {
@@ -487,6 +544,9 @@ impl Jobs {
                     pids.iter().for_each(|&pid| started(pid));
                     moon_deploy::wait_any(&pids, std::time::Duration::from_millis(500));
                 }
+                launched.set(Vec::new());
+                launched.cleaning.store(true, Ordering::Relaxed);
+                ctx.request_repaint();
                 let unmounted = backend.unmount().and(early.unmount()).and(root.unmount().map(drop));
                 let code = run.map_err(|e| e.to_string())?;
                 exit = Some(code);

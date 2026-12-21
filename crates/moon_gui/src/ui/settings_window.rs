@@ -318,7 +318,13 @@ fn launch(ui: &mut Ui, s: &mut GuiSettings) {
             .show_ui(
                 ui,
                 egui_glass::frost::menu_contents(|ui| {
-                    for b in [BackendChoice::Auto, BackendChoice::Usvfs, BackendChoice::Link] {
+                    for b in [
+                        BackendChoice::Auto,
+                        BackendChoice::Usvfs,
+                        BackendChoice::Link,
+                        #[cfg(windows)]
+                        BackendChoice::Steam,
+                    ] {
                         ui.selectable_value(&mut s.backend, b, backend_label(b)).on_hover_text(backend_hint(b));
                     }
                 }),
@@ -379,6 +385,7 @@ fn backend_label(b: BackendChoice) -> &'static str {
         BackendChoice::Auto => t(k::settings::BACKEND_AUTO),
         BackendChoice::Usvfs => t(k::settings::BACKEND_USVFS),
         BackendChoice::Link => t(k::settings::BACKEND_LINK),
+        BackendChoice::Steam => t(k::settings::BACKEND_STEAM),
     }
 }
 
@@ -399,6 +406,7 @@ fn backend_hint(b: BackendChoice) -> &'static str {
         BackendChoice::Auto => t(k::settings::BACKEND_AUTO_HINT),
         BackendChoice::Usvfs => t(k::settings::BACKEND_USVFS_HINT),
         BackendChoice::Link => t(k::settings::BACKEND_LINK_HINT),
+        BackendChoice::Steam => t(k::settings::BACKEND_STEAM_HINT),
     }
 }
 

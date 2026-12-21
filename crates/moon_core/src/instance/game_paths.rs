@@ -68,17 +68,58 @@ impl GameDef {
     /// game.
     pub fn saves_template(&self) -> String {
         match (self.saves_dir.trim(), self.steam_ids.first()) {
-            ("", Some(id)) => format!("%STEAM%/userdata/*/{id}/remote"),
+            ("", Some(id)) => crate::game::steam_save_path(*id)
+                .map_or_else(|| format!("%STEAM%/userdata/*/{id}/remote"), str::to_owned),
             (template, _) => template.to_owned(),
         }
     }
 
-    /// Where the game installed in `game_dir` writes its saves. Patterns pick the folder
-    /// written last (the Steam account played last, on a shared computer).
+    /// Prefer the active Steam user over the most recently modified directory.
     pub fn saves_dir_in(&self, game_dir: &Path) -> Option<PathBuf> {
         let docs = self.documents_dir_in(game_dir);
-        resolve(expand(&self.saves_template(), game_dir, docs.as_deref())?)
+        let template = self.saves_template();
+        let path = expand(&template, game_dir, docs.as_deref())?;
+        if !self.steam_ids.is_empty()
+            && template.contains('*')
+            && let Some(id) = moon_steam::active_steam_id()
+        {
+            return account_saves(path, &template, id);
+        }
+        resolve(path)
     }
+}
+
+// Steam Cloud uses the low 32 bits, while game-defined save paths may use
+// either representation. Only specialize bare wildcards when a matching
+// account directory exists. Other wildcards may represent character names.
+fn account_saves(path: PathBuf, template: &str, id: u64) -> Option<PathBuf> {
+    let account = (id as u32).to_string();
+    let steam_id = id.to_string();
+    if template.replace('\\', "/").starts_with("%STEAM%/userdata/*/") {
+        let mut scoped = PathBuf::new();
+        let mut replaced = false;
+        for part in &path {
+            if !replaced && part == "*" && scoped.ends_with("userdata") {
+                scoped.push(&account);
+                replaced = true;
+            } else {
+                scoped.push(part);
+            }
+        }
+        return resolve(scoped).filter(|p| p.is_dir());
+    }
+    if path.ends_with("7656*") {
+        return Some(path.with_file_name(steam_id));
+    }
+    if path.ends_with("*") {
+        for name in [steam_id, account] {
+            let candidate = path.with_file_name(name);
+            if candidate.is_dir() {
+                return Some(candidate);
+            }
+        }
+    }
+    resolve(path)
 }
 
 impl Instance {
@@ -159,6 +200,33 @@ mod tests {
         assert_eq!(expand("%GAME_DOCUMENTS%/Saves", game, None), None);
         assert_eq!(expand("%UNKNOWN%/x", game, None), None);
         assert_eq!(expand("", game, None), None);
+    }
+
+    #[test]
+    fn steam_accounts_are_selected_by_template() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let id = 76_561_197_960_265_770;
+        let cloud = "%STEAM%/userdata/*/77/remote";
+        let pattern = root.join("userdata/*/77/remote");
+        std::fs::create_dir_all(root.join("userdata/55/77/remote")).unwrap();
+        assert_eq!(account_saves(pattern.clone(), cloud, id), None);
+        let active = root.join("userdata/42/77/remote");
+        std::fs::create_dir_all(&active).unwrap();
+        assert_eq!(account_saves(pattern, cloud, id), Some(active));
+        assert_eq!(account_saves(root.join("7656*"), "7656*", id), Some(root.join(id.to_string())));
+        assert_eq!(account_saves(root.join("userdata/*"), "userdata/*", id), Some(root.join("userdata/42")));
+        let other = root.join("characters/hero");
+        std::fs::create_dir_all(&other).unwrap();
+        assert_eq!(account_saves(root.join("characters/*"), "characters/*", id), Some(other));
+    }
+
+    #[test]
+    fn stellar_blade_uses_account_saves_unless_configured() {
+        let mut game = GameDef { steam_ids: vec![3_489_700], ..Default::default() };
+        assert_eq!(game.saves_template(), "%LOCALAPPDATA%/SB/Saved/SaveGames/7656*");
+        game.saves_dir = "%GAME_PATH%/custom".into();
+        assert_eq!(game.saves_dir_in(Path::new("game")), Some(PathBuf::from("game/custom")));
     }
 
     #[test]

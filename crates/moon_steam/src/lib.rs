@@ -11,6 +11,8 @@
 //! 3. The game lives in `<library>/steamapps/common/<installdir>`.
 
 mod locate;
+#[cfg(windows)]
+pub use locate::app_running;
 pub mod vdf;
 
 use std::{
@@ -18,7 +20,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub use self::locate::steam_roots;
+pub use self::locate::{active_steam_id, steam_roots};
 
 /// A game installed in a Steam library.
 #[derive(Debug, Clone, PartialEq, Eq)]

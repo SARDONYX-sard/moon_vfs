@@ -21,6 +21,10 @@ pub(super) fn make(
     match choice {
         BackendChoice::Link => link(),
         #[cfg(windows)]
+        BackendChoice::Steam => link(),
+        #[cfg(not(windows))]
+        BackendChoice::Steam => Err("Steam launch requires Windows".into()),
+        #[cfg(windows)]
         BackendChoice::Usvfs | BackendChoice::Auto => {
             use moon_deploy::usvfs::UsvfsBackend;
             let dll = dll.or_else(UsvfsBackend::default_dll);

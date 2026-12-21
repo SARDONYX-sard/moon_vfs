@@ -81,9 +81,17 @@ impl App {
                 if let Some((title, launched)) = &self.running {
                     // Running: MO2's lock window as a button: what runs, and Stop.
                     ui.add(egui::Spinner::new().size(16.0));
-                    let stop = Button::new(RichText::new(t(k::run::STOP)).size(15.0)).danger();
-                    if ui.add(stop).on_hover_text(format!("{title} is running: end it and what it started")).clicked() {
-                        launched.kill();
+                    if launched.cleaning() {
+                        ui.label(t(k::run::CLEANING));
+                    } else {
+                        let stop = Button::new(RichText::new(t(k::run::STOP)).size(15.0)).danger();
+                        if ui
+                            .add(stop)
+                            .on_hover_text(format!("{title} is running: end it and what it started"))
+                            .clicked()
+                        {
+                            launched.kill();
+                        }
                     }
                 } else {
                     let can_run = !visible.is_empty() && !self.jobs.is_busy();

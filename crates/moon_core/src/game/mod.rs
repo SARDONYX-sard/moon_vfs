@@ -31,6 +31,7 @@
 
 pub mod author;
 mod builtin;
+pub(crate) use builtin::steam_save_path;
 
 use std::path::Path;
 
