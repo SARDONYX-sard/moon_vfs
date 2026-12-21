@@ -27,6 +27,24 @@ pub(crate) struct Editor {
     error: Option<String>,
 }
 
+pub(crate) fn available(session: &Session, id: ModId) -> bool {
+    if !session.instance.game.reloaded {
+        return false;
+    }
+    let manifests = session.reloaded_manifests(id);
+    if manifests.is_empty() {
+        return false;
+    }
+    let Some(loader) = session.instance.reloaded_loader() else { return false };
+    // The editor opens every manifest together. A broken page prevents opening the package.
+    let mut found = false;
+    for path in manifests {
+        let Ok(has_pages) = settings::has_settings(&loader, &path) else { return false };
+        found |= has_pages;
+    }
+    found
+}
+
 impl App {
     pub(crate) fn open_reloaded_settings(&mut self, id: ModId) {
         let Some(session) = self.session.as_ref().filter(|s| s.instance.game.reloaded) else { return };
@@ -385,7 +403,6 @@ mod tests {
         let user = loader.join("User/Mods/p5r.costume");
         fs::create_dir_all(&user).unwrap();
         let path = user.join("Config.json");
-        fs::write(&path, r#"{"Enabled":false,"Names":["A"],"Volume":10}"#).unwrap();
         let mut list = ModList::new();
         list.push("Costume", false, ModKind::Regular);
         instance.create_profile("Default", list).unwrap();
@@ -395,7 +412,14 @@ mod tests {
         let ctx = egui::Context::default();
         let menu = |session: &Session| {
             let output = ctx.run_ui(Default::default(), |ui| {
-                crate::ui::mod_menu::row(ui, session, &moon_grid::Selection::default(), id, &[]);
+                crate::ui::mod_menu::row(
+                    ui,
+                    session,
+                    &moon_grid::Selection::default(),
+                    id,
+                    &[],
+                    available(session, id),
+                );
             });
             let visible = output.shapes.iter().any(|shape| {
                 matches!(&shape.shape,
@@ -404,8 +428,53 @@ mod tests {
             output.drop_without_applying_deltas();
             visible
         };
+        let mut registry = crate::plugin_api::Registry::default();
+        registry.register(&crate::builtin::Builtin);
+        let column = registry.column("reloaded_settings").unwrap();
+        assert!(column.applies(&session));
+        let click = |session: &Session| {
+            use egui::{Event, Modifiers, PointerButton, pos2};
+            let ctx = egui::Context::default();
+            let pos = pos2(12.0, 12.0);
+            let row = crate::plugin_api::RowCtx {
+                entry: session.mods().get(id).unwrap(),
+                priority: 0,
+                session,
+                collapsed: false,
+                configurable: available(session, id),
+            };
+            let mut action = None;
+            for events in [
+                vec![Event::PointerMoved(pos)],
+                vec![
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        modifiers: Modifiers::NONE,
+                    },
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            ] {
+                ctx.run_ui(egui::RawInput { events, ..Default::default() }, |ui| {
+                    action = column.cell(ui, &row);
+                })
+                .drop_without_applying_deltas();
+            }
+            action
+        };
+        assert!(!menu(&session), "a manifest alone has no settings");
+        assert_eq!(click(&session), None);
+        fs::write(&path, r#"{"Enabled":false,"Names":["A"],"Volume":10}"#).unwrap();
         assert!(menu(&session));
+        assert_eq!(click(&session), Some(crate::plugin_api::RowAction::ReloadedSettings(id)));
         session.instance.game.reloaded = false;
+        assert!(!column.applies(&session));
         assert!(!menu(&session));
         session.instance.game.reloaded = true;
         let mut editor = Editor::load(&session, id).unwrap();

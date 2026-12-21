@@ -22,6 +22,7 @@ pub(crate) enum RowAction {
     /// Flip the enabled state of a mod.
     ToggleEnabled(ModId),
     HiddenFiles(ModId),
+    ReloadedSettings(ModId),
 }
 
 /// Everything a cell may read about its row.
@@ -33,6 +34,7 @@ pub(crate) struct RowCtx<'a> {
     pub(crate) session: &'a Session,
     /// The separator's group is folded (only meaningful for separators).
     pub(crate) collapsed: bool,
+    pub(crate) configurable: bool,
 }
 
 /// A column of the mod grid.
@@ -41,6 +43,10 @@ pub(crate) trait Column {
     fn id(&self) -> &'static str;
 
     fn title(&self) -> &str;
+
+    fn applies(&self, _session: &Session) -> bool {
+        true
+    }
 
     /// Initial width in points.
     fn width(&self) -> f32 {

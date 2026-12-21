@@ -111,6 +111,43 @@ impl Column for Name {
 }
 
 #[derive(Debug)]
+pub(super) struct ReloadedSettings;
+
+impl Column for ReloadedSettings {
+    fn id(&self) -> &'static str {
+        "reloaded_settings"
+    }
+
+    fn title(&self) -> &str {
+        t(k::settings::SETTINGS)
+    }
+
+    fn applies(&self, session: &moon_core::Session) -> bool {
+        session.instance.game.reloaded
+    }
+
+    fn width(&self) -> f32 {
+        68.0
+    }
+
+    fn cell(&self, ui: &mut Ui, row: &RowCtx<'_>) -> Option<RowAction> {
+        if !row.configurable {
+            return None;
+        }
+        let icon = crate::ui::icons::Icon::Settings.image().fit_to_exact_size(vec2(18.0, 18.0));
+        if ui.input(|i| !i.modifiers.is_none()) {
+            ui.add(icon);
+            return None;
+        }
+        ui.add(icon.sense(Sense::click()))
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .on_hover_text(t(k::mods::RELOADED_SETTINGS))
+            .clicked()
+            .then_some(RowAction::ReloadedSettings(row.entry.id))
+    }
+}
+
+#[derive(Debug)]
 pub(super) struct Flags;
 
 impl Column for Flags {

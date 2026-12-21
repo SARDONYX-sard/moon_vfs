@@ -18,6 +18,7 @@ const DRAG_START: f32 = 6.0;
 /// first column (the conflict-link gutter). Returns the state the user clicked the checkbox to.
 pub(super) fn show(
     ui: &mut Ui,
+    session: &moon_core::Session,
     registry: &Registry,
     cols: &[(usize, f32)],
     view: &mut ViewState,
@@ -90,7 +91,7 @@ pub(super) fn show(
                 view.click_header(if is_priority { SortBy::Priority } else { SortBy::Column(column.id().to_owned()) });
             }
             reorder = reorder.or_else(|| drag_title(ui, &resp, column.id()));
-            resp.context_menu(|ui| egui_glass::frost::menu(ui, |ui| column_menu(ui, registry, view)));
+            resp.context_menu(|ui| egui_glass::frost::menu(ui, |ui| column_menu(ui, session, registry, view)));
         }
         let next = cols.get(at + 1).map(|&(i, w)| (columns[i].id(), w));
         edges.push((cell, column.id(), next));
@@ -111,7 +112,7 @@ pub(super) fn show(
     if let Some((id, pointer_x)) = reorder {
         drop_column(ui, &cells, &shown, id, pointer_x, view, &p);
     }
-    back.context_menu(|ui| egui_glass::frost::menu(ui, |ui| column_menu(ui, registry, view)));
+    back.context_menu(|ui| egui_glass::frost::menu(ui, |ui| column_menu(ui, session, registry, view)));
     set_all
 }
 
@@ -190,10 +191,10 @@ fn resize_edge(
 }
 
 /// Show or hide columns, or go back to the default layout.
-fn column_menu(ui: &mut Ui, registry: &Registry, view: &mut ViewState) {
+fn column_menu(ui: &mut Ui, session: &moon_core::Session, registry: &Registry, view: &mut ViewState) {
     for column in registry.columns() {
         // The name and enabled columns are the list itself: always shown.
-        if matches!(column.id(), "name" | "enabled") {
+        if !column.applies(session) || matches!(column.id(), "name" | "enabled") {
             continue;
         }
         let shown = !view.columns.is_hidden(column.id());

@@ -164,6 +164,18 @@ fn check_directory(dir: &Path) -> io::Result<()> {
 /// # Errors
 /// Invalid manifest, unsafe file name, malformed schema or unreadable configuration.
 pub fn for_mod(loader: &LoaderConfig, manifest: &Path) -> io::Result<Vec<SettingsFile>> {
+    pages_for_mod(loader, manifest, true)
+}
+
+/// Check for editable pages without reading the managed assembly for tooltips.
+///
+/// # Errors
+/// Returns the same manifest, schema and configuration errors as [`for_mod`].
+pub fn has_settings(loader: &LoaderConfig, manifest: &Path) -> io::Result<bool> {
+    pages_for_mod(loader, manifest, false).map(|pages| !pages.is_empty())
+}
+
+fn pages_for_mod(loader: &LoaderConfig, manifest: &Path, with_help: bool) -> io::Result<Vec<SettingsFile>> {
     let bytes = fs::read(manifest)?;
     let config = ModConfig::parse(&bytes)?;
     let id = component(config.mod_id.as_str())?;
@@ -223,7 +235,8 @@ pub fn for_mod(loader: &LoaderConfig, manifest: &Path) -> io::Result<Vec<Setting
             pages.push(SettingsFile::load(id, legacy, None, Vec::new())?);
         }
         pages.sort_by(|a, b| a.path.cmp(&b.path));
-        if !pages.is_empty()
+        if with_help
+            && !pages.is_empty()
             && let Some(descriptions) = managed::descriptions(dir, strip_bom(&bytes))
         {
             let descriptions = std::sync::Arc::new(descriptions);
@@ -335,6 +348,7 @@ mod tests {
             {"FileName":"Other.json","Properties":[{"Name":"Enabled","Type":"bool","DefaultValue":true}]}
         ]});
         fs::write(manifest.with_file_name("ConfigSchema.json"), schema.to_string()).unwrap();
+        assert!(has_settings(&loader, &manifest).unwrap());
         let shipped = manifest.with_file_name("Config.json");
         fs::write(&shipped, r#"{"Quality":"High","Extra":42}"#).unwrap();
         let mut pages = for_mod(&loader, &manifest).unwrap();

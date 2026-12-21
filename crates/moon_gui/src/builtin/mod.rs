@@ -30,6 +30,7 @@ impl Plugin for Builtin {
         vec![
             Box::new(columns::Enabled),
             Box::new(columns::Name),
+            Box::new(columns::ReloadedSettings),
             Box::new(columns::Flags),
             Box::new(content::Content),
             Box::new(columns::Conflicts),

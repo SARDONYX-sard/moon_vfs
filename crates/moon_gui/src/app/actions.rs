@@ -309,6 +309,10 @@ impl App {
         }
         if let Done::Exited { result, .. } = &done {
             self.running = None;
+            // Managed mods may create their settings on first launch.
+            if self.session.as_ref().is_some_and(|s| s.instance.game.reloaded) {
+                self.rows.invalidate();
+            }
             if std::mem::take(&mut self.close_after_run) && result.is_ok() {
                 self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }

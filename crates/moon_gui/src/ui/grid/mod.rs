@@ -27,6 +27,7 @@ pub(crate) const ROW_H: f32 = 22.0;
 pub(crate) struct RowsCache {
     /// Bumped by the app on every edit of the list.
     generation: u64,
+    configurable: rustc_hash::FxHashMap<ModId, bool>,
     view: Option<ViewState>,
     /// Indexes into the mod list, in display order.
     rows: Vec<usize>,
@@ -93,6 +94,7 @@ impl RowsCache {
     pub(crate) fn invalidate(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.view = None;
+        self.configurable.clear();
     }
 
     fn refresh(&mut self, session: &Session, view: &ViewState, registry: &Registry) {
@@ -103,7 +105,7 @@ impl RowsCache {
         let list = session.mods();
         self.rows = visible_rows(list, view, |column, entry| {
             let priority = list.position(entry.id).unwrap_or(0);
-            let ctx = RowCtx { entry, priority, session, collapsed: false };
+            let ctx = RowCtx { entry, priority, session, configurable: false, collapsed: false };
             registry.column(column).and_then(|c| c.sort_value(&ctx)).unwrap_or(SortValue::Int(0))
         });
         if view.version_filter != moon_grid::VersionFilter::All {
@@ -168,9 +170,9 @@ impl Grid<'_> {
             double_click,
             alt_click,
         } = self;
-        let cols = column_layout(registry, view, ui.available_width() - links::GUTTER);
+        let cols = column_layout(session, registry, view, ui.available_width() - links::GUTTER);
         cache.refresh(session, view, registry);
-        if let Some(enabled) = header::show(ui, registry, &cols, view, links::GUTTER, cache.enabled) {
+        if let Some(enabled) = header::show(ui, session, registry, &cols, view, links::GUTTER, cache.enabled) {
             let ids = toggle_targets(session.mods(), &cache.rows, enabled);
             actions.push(Action::Manage(crate::app::Manage::SetAllVisible(ids, enabled)));
         }
@@ -209,7 +211,15 @@ impl Grid<'_> {
         let links = &cache.links;
         let body = area.show_rows(ui, ROW_H, cache.rows.len(), |ui, range| {
             for (slot, &index) in cache.rows[range.clone()].iter().enumerate() {
+                let entry = &session.mods().entries()[index];
+                let configurable = session.instance.game.reloaded
+                    && entry.kind == moon_core::ModKind::Regular
+                    && *cache
+                        .configurable
+                        .entry(entry.id)
+                        .or_insert_with(|| super::reloaded_settings::available(session, entry.id));
                 let row = row::Row {
+                    configurable,
                     double_click,
                     alt_click,
                     session,
@@ -294,13 +304,14 @@ impl EnabledCount {
 /// Column widths in points: declared widths, the name column takes what is left.
 /// The columns to draw, in the user's order: (index in the registry, width). The name column
 /// takes the room the others leave, as MO2's stretching column does.
-fn column_layout(registry: &Registry, view: &ViewState, available: f32) -> Vec<(usize, f32)> {
+fn column_layout(session: &Session, registry: &Registry, view: &ViewState, available: f32) -> Vec<(usize, f32)> {
     let columns = registry.columns();
     let ids: Vec<&str> = columns.iter().map(|c| c.id()).collect();
     let mut cols: Vec<(usize, f32)> = view
         .columns
         .order(&ids)
         .into_iter()
+        .filter(|&i| columns[i].applies(session))
         .map(|i| (i, view.columns.width(ids[i]).unwrap_or_else(|| columns[i].width())))
         .collect();
     let fixed: f32 = cols.iter().filter(|(i, _)| ids[*i] != "name").map(|(_, w)| w).sum();

@@ -14,6 +14,7 @@ use crate::app::{Action, Drag, Manage};
 use crate::settings::ModDoubleClick;
 
 pub(super) struct Row<'a> {
+    pub configurable: bool,
     pub double_click: ModDoubleClick,
     pub alt_click: ModDoubleClick,
     pub session: &'a Session,
@@ -140,8 +141,13 @@ impl Row<'_> {
         ui.painter().rect_filled(rect.shrink2(vec2(2.0, 0.5)), 6, fill);
 
         // --- cells ---------------------------------------------------------------------------
-        let row_ctx =
-            RowCtx { entry, priority: self.index, session: self.session, collapsed: self.view.collapsed.contains(&id) };
+        let row_ctx = RowCtx {
+            configurable: self.configurable,
+            entry,
+            priority: self.index,
+            session: self.session,
+            collapsed: self.view.collapsed.contains(&id),
+        };
         let mut x = rect.left();
         let opacity = 1.0 - 0.55 * fade;
         // A separator is a band up to the priority column (MO2 keeps that column visible).
@@ -185,7 +191,9 @@ impl Row<'_> {
         }
         resp.context_menu(|ui| {
             egui_glass::frost::menu(ui, |ui| {
-                if let Some(action) = crate::ui::mod_menu::row(ui, self.session, selection, id, self.mod_actions) {
+                if let Some(action) =
+                    crate::ui::mod_menu::row(ui, self.session, selection, id, self.mod_actions, self.configurable)
+                {
                     out.action = Some(action);
                 }
             });
@@ -198,6 +206,7 @@ impl Row<'_> {
 /// which is how bulk enable/disable works without a separate menu.
 fn to_action(action: RowAction, selection: &Selection) -> Action {
     match action {
+        RowAction::ReloadedSettings(id) => Action::ReloadedSettings(id),
         RowAction::HiddenFiles(id) => Action::HiddenFiles(id),
         RowAction::ToggleEnabled(id) => {
             let ids = if selection.contains(id) { selection.ids().to_vec() } else { vec![id] };
