@@ -175,18 +175,13 @@ impl App {
             let tab = shown.get(at).copied().unwrap_or(first);
             ui.add_space(6.0);
             let id = panels[tab].id();
-            let mut follow_origin = self.settings.follow_origin;
-            if id == "plugins" {
-                if ui.checkbox(&mut self.settings.plugin_records, t(k::plugins::RECORDS))
-                    .on_hover_text(t(k::plugins::RECORDS_HINT)).changed() {
-                    self.actions.push(Action::SaveSettings);
-                }
-                follow_origin = self.settings.plugins_follow_origin.unwrap_or(follow_origin);
-                if ui.checkbox(&mut follow_origin, t(k::settings::FOLLOW_ORIGIN)).changed() {
-                    self.settings.plugins_follow_origin = Some(follow_origin);
-                    self.actions.push(Action::SaveSettings);
-                }
-            }
+            let plugins_tab = id == "plugins";
+            let follow_origin = if plugins_tab {
+                self.settings.plugins_follow_origin.unwrap_or(self.settings.follow_origin)
+            } else {
+                self.settings.follow_origin
+            };
+            let mut plugin_settings_changed = false;
             let mut requests = Vec::new();
             // Small map; compared after the panel to save a changed layout.
             let lists_before = self.settings.lists.clone();
@@ -214,9 +209,19 @@ impl App {
                 // still showed the bar (fractional widths round up).
                 ui.set_max_width((ui.available_width() - 1.0).floor());
                 panels[tab].ui(ui, &mut ctx);
+                if plugins_tab {
+                    if ctx.follow_origin != follow_origin {
+                        self.settings.plugins_follow_origin = Some(ctx.follow_origin);
+                        plugin_settings_changed = true;
+                    }
+                    if ctx.plugin_records != self.settings.plugin_records {
+                        self.settings.plugin_records = ctx.plugin_records;
+                        plugin_settings_changed = true;
+                    }
+                }
             });
             self.pending_requests.extend(requests);
-            if self.settings.lists != lists_before {
+            if plugin_settings_changed || self.settings.lists != lists_before {
                 self.actions.push(Action::SaveSettings);
             }
         });

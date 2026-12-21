@@ -153,6 +153,9 @@ impl PluginsPanel {
 
     fn toolbar(&mut self, ui: &mut Ui, ctx: &mut PanelCtx<'_>) {
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().icon_spacing = 2.0;
+            let compact = ui.available_width() < 420.0;
             let plugins = ctx.session.plugins();
             let list = plugins.plugins();
             let first =
@@ -163,16 +166,24 @@ impl PluginsPanel {
                 ui.add(egui::Spinner::new().size(14.0));
                 ui.label(RichText::new(t(k::plugins::SORTING)).size(12.0));
             } else {
-                let sort = Button::new(t(k::plugins::SORT)).icon(Icon::Sort.image(), egui::vec2(14.0, 14.0)).small();
+                let sort = if compact {
+                    crate::ui::icons::small(Icon::Sort)
+                } else {
+                    Button::new(t(k::plugins::SORT)).icon(Icon::Sort.image(), egui::vec2(14.0, 14.0)).small()
+                };
                 if ui.add_enabled(loot, sort).on_hover_text(t(k::plugins::SORT_HINT)).clicked() {
                     ctx.requests.push(Request::SortPlugins);
                 }
             }
+            ui.checkbox(&mut ctx.plugin_records, RichText::new(t(k::common::COL_CONFLICTS)).small())
+                .on_hover_text(format!("{}\n{}", t(k::plugins::RECORDS), t(k::plugins::RECORDS_HINT)));
             if ctx.plugin_records {
                 self.records.update(ui, ctx.session, (ctx.generation, self.order));
             } else if self.records.active() {
                 self.records = records::Scan::default();
             }
+            ui.checkbox(&mut ctx.follow_origin, RichText::new(t(k::plugins::FOLLOW)).small())
+                .on_hover_text(t(k::settings::FOLLOW_ORIGIN));
             if let Some(first) = first {
                 let names = self.movable_names(ctx.session);
                 if ui
@@ -195,7 +206,12 @@ impl PluginsPanel {
             }
             let active = list.iter().filter(|p| p.enabled).count();
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new(format!("Active {active} / {}", list.len())).small());
+                let count = if compact {
+                    format!("{active}/{}", list.len())
+                } else {
+                    format!("Active {active} / {}", list.len())
+                };
+                ui.label(RichText::new(count).small());
                 // MO2's save / restore buttons of the plugins tab.
                 if ui
                     .add(crate::ui::icons::small(crate::ui::icons::Icon::Save))

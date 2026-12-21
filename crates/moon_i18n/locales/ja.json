@@ -168,6 +168,7 @@
     "workarounds": "回避策"
   },
   "plugins": {
+    "follow": "追従",
     "records": "レコード競合を表示",
     "records_hint": "有効なプラグインのレコードIDをバックグラウンドで照合し、ロード順に上書き関係を表示します。処理に時間とメモリを使います。",
     "scanning_records": "レコードを照合中…",

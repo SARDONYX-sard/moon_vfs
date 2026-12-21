@@ -170,6 +170,7 @@
     "workarounds": "Workarounds"
   },
   "plugins": {
+    "follow": "Follow",
     "records": "Show record conflicts",
     "records_hint": "Scans enabled plugins in the background. Shared record IDs are compared in load order. This can take time and memory.",
     "scanning_records": "Comparing plugin records…",
