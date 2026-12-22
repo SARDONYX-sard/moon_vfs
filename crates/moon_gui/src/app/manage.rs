@@ -134,6 +134,11 @@ impl App {
                 | Manage::RenameProfile(..)
                 | Manage::RemoveProfile(_)
         );
+        // MO2 opens a profile as soon as it is created or copied.
+        let open_profile = match &request {
+            Manage::CreateProfile(name) | Manage::CopyProfile(_, name) => Some(name.trim().to_owned()),
+            _ => None,
+        };
         let result = match request {
             Manage::OpenPath(_) | Manage::Reveal(_) | Manage::RevealMany(_) | Manage::ImportStore(_) => {
                 Ok(String::new())
@@ -272,7 +277,13 @@ impl App {
                 s.save().map(|()| String::new())
             }),
             Manage::CreateProfile(name) => {
-                self.with_instance(|i| i.create_profile(&name, Default::default()).map(drop))
+                self.with_instance(|i| {
+                    // `create_profile` replaces: a taken name would empty that profile.
+                    if i.profile_names()?.contains(&name) {
+                        return Err(moon_core::Error::Invalid(format!("profile `{name}` already exists")));
+                    }
+                    i.create_profile(&name, Default::default()).map(drop)
+                })
             }
             Manage::CopyProfile(from, to) => self.with_instance(|i| i.copy_profile(&from, &to).map(drop)),
             Manage::RenameProfile(from, to) => {
@@ -300,7 +311,11 @@ impl App {
         self.rows.invalidate();
         match result {
             Ok(message) if !message.is_empty() => self.info(message),
-            Ok(_) => {}
+            Ok(_) => {
+                if let Some(name) = open_profile {
+                    self.apply(super::Action::SwitchProfile(name));
+                }
+            }
             Err(e) => self.error(e),
         }
     }
