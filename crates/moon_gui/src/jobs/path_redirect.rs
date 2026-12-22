@@ -23,6 +23,11 @@ fn resolve(snap: &Snapshot, value: &str) -> Result<(PathBuf, ExtraKind), String>
         "%OVERWRITE%" => PathBuf::from(&snap.instance.overwrite_dir),
         _ => return Err(format!("Unknown path redirect root: {var}")),
     };
+    if rel.is_empty() {
+        // The root folder itself, as `%GAME_DOCUMENTS%/`.
+        let known = base.is_absolute().then_some((base, ExtraKind::Folder));
+        return known.ok_or_else(|| format!("Unknown folder here: {value}"));
+    }
     match rel.strip_suffix('/') {
         Some(rel) => moon_core::file_path::dir_below(&base, rel).map(|path| (path, ExtraKind::Folder)),
         None => moon_core::file_path::file_below(&base, rel).map(|path| (path, ExtraKind::File)),
@@ -52,6 +57,9 @@ pub(super) fn links(
     for (from, to) in requests {
         // usvfs uses source for the physical file and target for the virtual name.
         let (target, kind) = resolve(snap, from)?;
+        if from.ends_with("%/") || from.ends_with("%\\") {
+            return Err(format!("Only the backing folder may be a whole root: {from}"));
+        }
         let (source, source_kind) = resolve(snap, to)?;
         if kind != source_kind {
             return Err(format!("End both paths with / to redirect a folder, or neither: {from} -> {to}"));
@@ -130,6 +138,15 @@ mod tests {
             assert!(map(from, to).is_err(), "{from} -> {to}");
         }
         assert!(map("a/", "ab/").is_ok());
+        // A whole root backs a folder outside it, but is not shown as another one.
+        let mut snap = snap.clone();
+        snap.game.documents_dir = tmp.path().join("Skyrim Special Edition").to_string_lossy().into_owned();
+        let one = |from: &str, to: &str| links(&snap, &BTreeMap::from([(from.into(), to.into())]), &[]);
+        let root = one("%GAME_PATH%/Skyrim.INI/", "%GAME_DOCUMENTS%/").unwrap();
+        assert_eq!(root[0].source, tmp.path().join("Skyrim Special Edition"));
+        assert!(one("%GAME_DOCUMENTS%/", "%GAME_PATH%/b/").is_err());
+        assert!(one("%GAME_PATH%/a/", "%GAME_PATH%/").is_err());
+        assert!(one("%GAME_PATH%/a/", "%PROFILE%/").is_err(), "no profile here");
         fs::write(tmp.path().join("file"), "x").unwrap();
         assert!(map("a/", "file/").is_err());
         assert!(map("a", "SKSE").is_err());

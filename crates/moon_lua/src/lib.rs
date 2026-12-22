@@ -200,7 +200,7 @@ mod tests {
         assert!(host.before_run(Run::default(), snap.clone()).unwrap().path_redirects.is_empty());
         host.set_granted(id.into(), host.plugins()[0].info.as_ref().unwrap().permissions.iter().cloned().collect());
         let run = host.before_run(Run::default(), snap.clone()).unwrap();
-        assert_eq!(run.path_redirects["%DOCUMENTS%/My Games/Skyrim.INI/"], "%GAME_DOCUMENTS%/SKSE/Skyrim.INI/");
+        assert_eq!(run.path_redirects["%DOCUMENTS%/My Games/Skyrim.INI/"], "%GAME_DOCUMENTS%/");
         snap.game.id = "skyrimvr".into();
         assert!(host.before_run(Run::default(), snap).unwrap().path_redirects.is_empty());
     }
