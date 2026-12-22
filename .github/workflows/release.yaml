@@ -1,7 +1,7 @@
 name: Release
 
 # `cargo xtask release <version>` tags and pushes; the tag (`v0.1.0`) builds every platform
-# and publishes the packages.
+# and publishes the packages. Windows and Linux are required; macOS is added when it builds.
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
@@ -45,6 +45,10 @@ jobs:
   release:
     name: Publish
     needs: build
+    # Not skipped when a build fails: GitHub cancels the macOS job when it has no free runner,
+    # and that must not hold back the others. "Check the packages" stops a release that lacks
+    # a required one.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -54,6 +58,17 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Check the packages
+        run: |
+          for os in windows linux; do
+            if ! ls dist/*-"$os"-*.zip; then
+              echo "::error::No $os package: nothing is published"
+              exit 1
+            fi
+          done
+          if ! ls dist/*-macos-*.zip; then
+            echo "::warning::No macOS package. Re-run the failed jobs to add it to the release"
+          fi
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
