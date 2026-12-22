@@ -7,14 +7,14 @@ use mlua::{Lua, Table};
 /// Every permission a manifest may ask for, with what it allows.
 pub const PERMISSIONS: &[(&str, &str)] = &[
     (
-        FILE_REDIRECT,
-        "Redirect file reads and writes in game, profile, overwrite and user document folders while a program runs.",
+        PATH_REDIRECT,
+        "Redirect files and folders in game, profile, overwrite and user document folders while a program runs.",
     ),
     (MOD_FILES_READ, "List the files in a mod you open from its context menu."),
     (MOD_FILES_WRITE, "Rename and edit files in a mod you open from its context menu."),
 ];
 
-pub const FILE_REDIRECT: &str = "file_redirect";
+pub const PATH_REDIRECT: &str = "path_redirect";
 
 pub const MOD_FILES_READ: &str = "mod_files_read";
 pub const MOD_FILES_WRITE: &str = "mod_files_write";

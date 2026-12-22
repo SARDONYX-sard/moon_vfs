@@ -38,7 +38,7 @@ pub use self::{
     manifest::{Field, FieldKind, Info, Value, Values},
     mod_action::{FileEdit, ModEdit, ModTarget, Replacement},
     paths::PATHS,
-    privileged::{FILE_REDIRECT, MOD_FILES_READ, MOD_FILES_WRITE, PERMISSIONS},
+    privileged::{MOD_FILES_READ, MOD_FILES_WRITE, PATH_REDIRECT, PERMISSIONS},
     snapshot::{Run, Snapshot},
 };
 
@@ -189,19 +189,19 @@ mod tests {
     }
 
     #[test]
-    fn file_redirect_requires_permission_and_matching_game() {
+    fn path_redirect_requires_permission_and_matching_game() {
         let tmp = tempfile::tempdir().unwrap();
         let id = "skyrim_ini_redirect";
         write(tmp.path(), id, include_str!("../../../examples/plugins/skyrim_ini_redirect/init.lua"));
         let host = Host::start(tmp.path().to_owned(), [id.to_owned()].into(), BTreeMap::new(), |_| {});
         let mut snap = Snapshot::default();
         snap.game.id = "skyrimse".into();
-        assert!(host.before_run(Run::default(), snap.clone()).unwrap().file_redirects.is_empty());
-        host.set_granted(id.into(), [FILE_REDIRECT.into()].into());
+        assert!(host.before_run(Run::default(), snap.clone()).unwrap().path_redirects.is_empty());
+        host.set_granted(id.into(), [PATH_REDIRECT.into()].into());
         let run = host.before_run(Run::default(), snap.clone()).unwrap();
-        assert_eq!(run.file_redirects["%DOCUMENTS%/My Games/Skyrim.INI"], "%GAME_DOCUMENTS%/SKSE/Skyrim.INI");
+        assert_eq!(run.path_redirects["%DOCUMENTS%/My Games/Skyrim.INI/"], "%GAME_DOCUMENTS%/SKSE/Skyrim.INI/");
         snap.game.id = "skyrimvr".into();
-        assert!(host.before_run(Run::default(), snap).unwrap().file_redirects.is_empty());
+        assert!(host.before_run(Run::default(), snap).unwrap().path_redirects.is_empty());
     }
 
     #[test]

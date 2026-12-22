@@ -164,7 +164,7 @@ pub(crate) fn run_table(lua: &Lua, run: &Run) -> mlua::Result<Table> {
     }
     t.set("env", env)?;
     t.set("cwd", run.cwd.as_str())?;
-    t.set("file_redirects", run.file_redirects.clone())?;
+    t.set("path_redirects", run.path_redirects.clone())?;
     Ok(t)
 }
 
@@ -173,8 +173,8 @@ pub(crate) fn read_run(t: &Table, before: &Run, can_redirect: bool) -> mlua::Res
     let mut env: Vec<(String, String)> =
         t.get::<Table>("env")?.pairs::<String, String>().collect::<mlua::Result<_>>()?;
     env.sort();
-    let file_redirects = if can_redirect { t.get("file_redirects")? } else { before.file_redirects.clone() };
-    Ok(Run { file_redirects, program: before.program.clone(), args: t.get("args")?, env, cwd: t.get("cwd")? })
+    let path_redirects = if can_redirect { t.get("path_redirects")? } else { before.path_redirects.clone() };
+    Ok(Run { path_redirects, program: before.program.clone(), args: t.get("args")?, env, cwd: t.get("cwd")? })
 }
 
 #[cfg(test)]

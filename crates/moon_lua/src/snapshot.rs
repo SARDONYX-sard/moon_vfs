@@ -67,5 +67,5 @@ pub struct Run {
     /// Empty: the program's folder.
     pub cwd: String,
     /// Virtual file path -> physical file path for reads and writes.
-    pub file_redirects: std::collections::BTreeMap<String, String>,
+    pub path_redirects: std::collections::BTreeMap<String, String>,
 }

@@ -1,4 +1,4 @@
-//! Path validation shared by mod editing and file redirects.
+//! Path validation shared by mod editing and path redirects.
 use crate::error::{Error, IoAt as _, Result};
 use std::{
     fs::{self, Metadata},
@@ -83,6 +83,18 @@ pub(crate) fn check(root: &Path, rel: &Path) -> Result<Option<Metadata>> {
 /// # Errors
 /// Rejects invalid names, links, directory targets and inaccessible paths.
 pub fn file_below(root: &Path, path: &str) -> Result<PathBuf> {
+    below(root, path, false)
+}
+
+/// As [`file_below`], for a folder.
+///
+/// # Errors
+/// Rejects invalid names, links, file targets and inaccessible paths.
+pub fn dir_below(root: &Path, path: &str) -> Result<PathBuf> {
+    below(root, path, true)
+}
+
+fn below(root: &Path, path: &str, dir: bool) -> Result<PathBuf> {
     let rel = relative(path)?;
     if !root.is_absolute() {
         return Err(invalid(format!("Missing file root for {path}")));
@@ -96,8 +108,9 @@ pub fn file_below(root: &Path, path: &str) -> Result<PathBuf> {
         Ok(_) => {}
     }
     let base = root.canonicalize().at(root)?;
-    if check(&base, &rel)?.is_some_and(|meta| !meta.is_file()) {
-        return Err(invalid(format!("Expected a file: {path}")));
+    if check(&base, &rel)?.is_some_and(|meta| if dir { !meta.is_dir() } else { !meta.is_file() }) {
+        let expected = if dir { "folder" } else { "file" };
+        return Err(invalid(format!("Expected a {expected}: {path}")));
     }
     Ok(root.join(rel))
 }

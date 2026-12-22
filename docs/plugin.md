@@ -17,26 +17,6 @@
 
 Working examples, comments, and tests are kept together in [examples/plugins](../examples/plugins).
 
-## Redirect file reads and writes
-
-Declare the `file_redirect` permission and use usvfs. In `before_run`, map the path the program opens to the physical file it should read and write.
-
-```lua
-run.file_redirects["%GAME_PATH%/config/settings.json"] = "%PROFILE%/custom/options.json"
-```
-
-Both paths start with `%DOCUMENTS%`, `%GAME_DOCUMENTS%`, `%GAME_PATH%`, `%PROFILE%` or `%OVERWRITE%`.
-Use a complete filename on each side. Nested folders and different filenames are supported.
-The host rejects traversal, symbolic links, duplicate virtual paths and chained redirects.
-It creates missing parent directories for the backing file. Existing files stay in place.
-Disabling the plugin restores normal access on the next launch. Writes to the backing file persist.
-
-The host ignores requests without a grant. Other backends stop before launch if a redirect is requested.
-Plugins using the old `ini_redirect` permission must request `file_redirect` and switch to full paths.
-
-The [Skyrim SE example](../examples/plugins/skyrim_ini_redirect) redirects
-`%DOCUMENTS%/My Games/Skyrim.INI` to `%GAME_DOCUMENTS%/SKSE/Skyrim.INI` for Skyrim SE only.
-
 ## Editor setup
 
 - Open the plugins root in a LuaLS-enabled editor. Use completion and hover for the manifest, callbacks, and API.

@@ -66,7 +66,7 @@ function require(name) end
 ---@field mod_action { title: string?, run: fun(ctx: moon.Ctx<S>, target: moon.ModTarget) }? An entry in a mod row's context menu. The id must match the folder name.
 ---@field on { instance_opened: (fun(ctx: moon.Ctx<S>))?, profile_changed: (fun(ctx: moon.Ctx<S>, old: string, new: string))?, installed: (fun(ctx: moon.Ctx<S>, name: string))?, mod_toggled: (fun(ctx: moon.Ctx<S>, names: string[], enabled: boolean))?, before_run: (fun(ctx: moon.Ctx<S>, run: moon.Run): boolean?)?, after_run: (fun(ctx: moon.Ctx<S>, run: moon.Run, exit_code: integer?))?, started: (fun(ctx: moon.Ctx<S>, run: moon.Run, pid: integer))? }? Functions called on events.
 ---@field game_db moon.GameDef[]? Games it adds, or fixes; read while the plugin is on.
----@field permissions ("file_redirect"|"mod_files_read"|"mod_files_write")[]? Permissions requested by this plugin. Moon VFS asks once for each new permission.
+---@field permissions ("path_redirect"|"mod_files_read"|"mod_files_write")[]? Permissions requested by this plugin. Moon VFS asks once for each new permission.
 
 ---A setting, or a field of `ctx.ui.ask`.
 ---@class moon.Field
@@ -349,7 +349,7 @@ function Ui.choose(question) end
 ---@field args string[]
 ---@field env table<string, string> Variables added to the environment.
 ---@field cwd string Empty: the program's folder.
----@field file_redirects table<string, string> Map the path opened by the program to its backing file for reads and writes (file_redirect permission, usvfs). Roots: %DOCUMENTS%, %GAME_DOCUMENTS%, %GAME_PATH%, %PROFILE%, %OVERWRITE%.
+---@field path_redirects table<string, string> Map the file or folder opened by the program to the one that backs it (path_redirect permission, usvfs). Roots: %DOCUMENTS%, %GAME_DOCUMENTS%, %GAME_PATH%, %PROFILE%, %OVERWRITE%. End both paths with / to redirect a folder.
 
 ---An archive's files as paths (`/` between folders; letter case ignored). Moving them changes where they are installed; nothing on disk changes while the plugin runs.
 ---@class moon.Tree

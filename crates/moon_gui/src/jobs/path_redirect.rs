@@ -1,4 +1,8 @@
-//! Lua names the file a program opens and the file that backs it for this run.
+//! Lua names the file or folder a program opens and the one that backs it for this run.
+//!
+//! A trailing `/` on both sides means a folder. The kind must be stated, not guessed from the
+//! disk: a virtual name that does not exist yet may look like a file (SKSE plugins create a
+//! folder called `Skyrim.INI`), and a folder linked as a file cannot hold anything.
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -8,7 +12,7 @@ use std::{
 use moon_lua::Snapshot;
 use moon_overlay::{ExtraKind, ExtraLink};
 
-fn resolve(snap: &Snapshot, value: &str) -> Result<PathBuf, String> {
+fn resolve(snap: &Snapshot, value: &str) -> Result<(PathBuf, ExtraKind), String> {
     let value = value.replace('\\', "/");
     let (var, rel) = value.split_once('/').ok_or_else(|| format!("Expected a file path: {value}"))?;
     let base = match var {
@@ -17,13 +21,22 @@ fn resolve(snap: &Snapshot, value: &str) -> Result<PathBuf, String> {
         "%GAME_PATH%" => PathBuf::from(&snap.game.dir),
         "%PROFILE%" => PathBuf::from(&snap.profile.dir),
         "%OVERWRITE%" => PathBuf::from(&snap.instance.overwrite_dir),
-        _ => return Err(format!("Unknown file redirect root: {var}")),
+        _ => return Err(format!("Unknown path redirect root: {var}")),
     };
-    moon_core::file_path::file_below(&base, rel).map_err(|e| e.to_string())
+    match rel.strip_suffix('/') {
+        Some(rel) => moon_core::file_path::dir_below(&base, rel).map(|path| (path, ExtraKind::Folder)),
+        None => moon_core::file_path::file_below(&base, rel).map(|path| (path, ExtraKind::File)),
+    }
+    .map_err(|e| e.to_string())
 }
 
 fn key(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/").to_lowercase()
+}
+
+/// Whether the [`key`] `path` is `dir` or lies below it.
+fn within(path: &str, dir: &str) -> bool {
+    path.strip_prefix(dir).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 pub(super) fn links(
@@ -38,16 +51,23 @@ pub(super) fn links(
     let mut links = Vec::with_capacity(requests.len());
     for (from, to) in requests {
         // usvfs uses source for the physical file and target for the virtual name.
-        let target = resolve(snap, from)?;
-        let source = resolve(snap, to)?;
+        let (target, kind) = resolve(snap, from)?;
+        let (source, source_kind) = resolve(snap, to)?;
+        if kind != source_kind {
+            return Err(format!("End both paths with / to redirect a folder, or neither: {from} -> {to}"));
+        }
         if !targets.insert(key(&target)) {
             return Err(format!("Duplicate virtual file: {from}"));
         }
-        links.push(ExtraLink { source, target, kind: ExtraKind::File });
+        if kind == ExtraKind::Folder && within(&key(&target), &key(&source)) {
+            return Err(format!("Folder redirected into itself: {from}"));
+        }
+        links.push(ExtraLink { source, target, kind });
     }
     for link in links.iter().chain(existing) {
-        if targets.contains(&key(&link.source)) {
-            return Err(format!("Chained file redirect: {}", link.source.display()));
+        let source = key(&link.source);
+        if targets.iter().any(|target| within(&source, target)) {
+            return Err(format!("Chained path redirect: {}", link.source.display()));
         }
     }
     Ok(links)
@@ -55,7 +75,10 @@ pub(super) fn links(
 
 pub(super) fn prepare(links: &[ExtraLink]) -> Result<(), String> {
     for link in links {
-        let dir = link.source.parent().ok_or("Missing backing directory")?;
+        let dir = match link.kind {
+            ExtraKind::File => link.source.parent().ok_or("Missing backing directory")?,
+            ExtraKind::Folder => &link.source,
+        };
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     Ok(())
@@ -87,11 +110,37 @@ mod tests {
     }
 
     #[test]
+    fn trailing_slash_redirects_a_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut snap = Snapshot::default();
+        snap.game.dir = tmp.path().to_string_lossy().into_owned();
+        let map = |from: &str, to: &str| {
+            links(&snap, &BTreeMap::from([(format!("%GAME_PATH%/{from}"), format!("%GAME_PATH%/{to}"))]), &[])
+        };
+        let mapped = map("Skyrim.INI/", "SKSE/Skyrim.INI/").unwrap();
+        assert_eq!(mapped[0].kind, ExtraKind::Folder);
+        assert_eq!(mapped[0].target, tmp.path().join("Skyrim.INI"));
+        // The backing folder exists before the program asks for it, the shown one is not made.
+        prepare(&mapped).unwrap();
+        assert!(tmp.path().join("SKSE/Skyrim.INI").is_dir());
+        assert!(!mapped[0].target.exists());
+        // It is there on the next launch, too.
+        assert!(map("Skyrim.INI/", "SKSE/Skyrim.INI/").is_ok());
+        for (from, to) in [("a/", "b"), ("a", "b/"), ("a/", "a/b/"), ("a/b/", "a/"), ("a//", "b//"), ("/", "b/")] {
+            assert!(map(from, to).is_err(), "{from} -> {to}");
+        }
+        assert!(map("a/", "ab/").is_ok());
+        fs::write(tmp.path().join("file"), "x").unwrap();
+        assert!(map("a/", "file/").is_err());
+        assert!(map("a", "SKSE").is_err());
+    }
+
+    #[test]
     fn rejects_invalid_paths_and_ambiguous_mappings() {
         let tmp = tempfile::tempdir().unwrap();
         let mut snap = Snapshot::default();
         snap.game.dir = tmp.path().to_string_lossy().into_owned();
-        for bad in ["../x", "a/./b", "a//b", "x:stream", "NUL.ini", "C:/x", "a/", "foo."] {
+        for bad in ["../x", "a/./b", "a//b", "x:stream", "NUL.ini", "C:/x", "a//", "foo."] {
             assert!(resolve(&snap, &format!("%GAME_PATH%/{bad}")).is_err());
         }
         assert!(resolve(&snap, "%UNKNOWN%/a").is_err());

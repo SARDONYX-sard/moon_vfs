@@ -26,9 +26,9 @@ fn resume_cleanup(dir: &Path) -> moon_deploy::Result<()> {
 mod backend;
 mod dotnet;
 mod early;
-mod file_redirect;
 mod install;
 mod loader;
+mod path_redirect;
 #[cfg(windows)]
 mod steam;
 
@@ -425,7 +425,7 @@ impl Jobs {
                 // First, so a plugin that cancels leaves nothing mounted or written.
                 if let Some((host, snap)) = &lua {
                     let run = host.before_run(lua_run(&spec), snap.clone()).ok_or("cancelled by a plugin")?;
-                    redirects = file_redirect::links(snap, &run.file_redirects, &plan.extra)?;
+                    redirects = path_redirect::links(snap, &run.path_redirects, &plan.extra)?;
                     apply_run(&mut spec, run);
                 }
                 #[cfg(windows)]
@@ -441,9 +441,9 @@ impl Jobs {
                 backend_name = if choice == crate::settings::BackendChoice::Steam { "steam" } else { backend.name() };
                 if !redirects.is_empty() {
                     if backend_name != "usvfs" {
-                        return Err("File redirects require usvfs. Select usvfs or disable the plugin requesting them.".into());
+                        return Err("Path redirects require usvfs. Select usvfs or disable the plugin requesting them.".into());
                     }
-                    file_redirect::prepare(&redirects)?;
+                    path_redirect::prepare(&redirects)?;
                     plan.extra.extend(redirects);
                 }
                 // Reloaded-II's loader runs on .NET: installed first when missing.
@@ -567,7 +567,7 @@ impl Jobs {
 fn lua_run(spec: &LaunchSpec) -> moon_lua::Run {
     let text = |s: &std::ffi::OsStr| s.to_string_lossy().into_owned();
     moon_lua::Run {
-        file_redirects: Default::default(),
+        path_redirects: Default::default(),
         program: text(spec.program.as_os_str()),
         args: spec.args.iter().map(|a| text(a)).collect(),
         env: spec.env.iter().map(|(k, v)| (text(k), text(v))).collect(),
