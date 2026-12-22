@@ -2,6 +2,8 @@
 //! plugins load, put between the built-in games and the user's own (see
 //! `moon_core::game`).
 
+use std::collections::BTreeSet;
+
 use moon_core::{GameDef, GameRegistry};
 
 use super::{Action, App};
@@ -14,8 +16,10 @@ impl App {
         let mut games = Vec::new();
         let mut errors = Vec::new();
         for info in lua.plugins.iter().filter(|p| p.enabled).filter_map(|p| p.info.as_ref()) {
-            for (i, value) in info.game_db.iter().enumerate() {
-                match serde_json::from_value::<GameDef>(value.clone()) {
+            let none = BTreeSet::new();
+            let granted = lua.stored.granted.get(&info.id).unwrap_or(&none);
+            for (i, value) in info.granted_games(granted).into_iter().enumerate() {
+                match serde_json::from_value::<GameDef>(value) {
                     Ok(game) => games.push(game),
                     Err(e) => errors.push(format!("Plugin {}: game_db[{}]: {e}", info.id, i + 1)),
                 }
@@ -26,7 +30,16 @@ impl App {
         // keeps the list: no file read, no error shown twice.
         if lua.games.as_ref() != Some(&games) {
             match GameRegistry::load_with(&self.home, games.clone()) {
-                Ok(registry) => self.games = registry,
+                Ok(registry) => {
+                    self.games = registry;
+                    // The open instance has a copy: a library just refused must not be loaded by
+                    // its next launch, nor one just allowed wait for a reopen.
+                    if let Some(session) = &mut self.session
+                        && let Some(game) = self.games.get(&session.instance.game.id)
+                    {
+                        session.instance.game.force_load.clone_from(&game.force_load);
+                    }
+                }
                 Err(e) => errors.push(e.to_string()),
             }
             if let Some(lua) = &mut self.lua {

@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use egui::{RichText, Ui};
 use egui_glass::{Button, Palette};
 use moon_i18n::{k, t, tf};
+use moon_lua::permission::{self, Verb};
 
 use crate::app::{
     App,
@@ -13,11 +14,15 @@ use crate::app::{
 
 /// What a permission allows, in the UI language.
 pub(crate) fn describe(permission: &str) -> String {
-    match permission {
-        moon_lua::PATH_REDIRECT => t(k::plugins::PERM_PATH_REDIRECT).to_owned(),
-        moon_lua::MOD_FILES_READ => t(k::plugins::PERM_MOD_FILES_READ).to_owned(),
-        moon_lua::MOD_FILES_WRITE => t(k::plugins::PERM_MOD_FILES_WRITE).to_owned(),
-        other => other.to_owned(),
+    let Some((verb, scope)) = permission::split(permission) else { return permission.to_owned() };
+    match (verb, scope) {
+        (Verb::Read, _) => t(k::plugins::PERM_READ).to_owned(),
+        (Verb::Write, _) => t(k::plugins::PERM_WRITE).to_owned(),
+        (Verb::Redirect, path) => tf(k::plugins::PERM_REDIRECT, &[("path", path)]),
+        (Verb::Launch, "args") => t(k::plugins::PERM_LAUNCH_ARGS).to_owned(),
+        (Verb::Launch, "env") => t(k::plugins::PERM_LAUNCH_ENV).to_owned(),
+        (Verb::Launch, _) => t(k::plugins::PERM_LAUNCH_CWD).to_owned(),
+        (Verb::Load, path) => tf(k::plugins::PERM_LOAD, &[("path", path)]),
     }
 }
 
@@ -139,7 +144,7 @@ fn permission_prompt_takes_modal_focus_from_settings_and_returns_it() {
             |_| {
                 egui_glass::GlassWindow::new("settings", "Settings").modal(0.8).show(&ctx, &mut true, |_| {});
                 if ask {
-                    assert_eq!(permission_prompt(&ctx, "test", "Test", &[moon_lua::PATH_REDIRECT.into()]), None);
+                    assert_eq!(permission_prompt(&ctx, "test", "Test", &[permission::WRITE_TARGET_MOD.into()]), None);
                 }
             },
         )

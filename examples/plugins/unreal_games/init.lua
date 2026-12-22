@@ -39,6 +39,7 @@ return {
       saves_dir = moon.path.GAME_PATH .. "/LiesofP/Saved/SaveGames/*",
       save_ext = "sav",
       -- A library to load as soon as the VFS hooks the game, were it not imported:
+      -- (it also needs `permissions = { load = { "LiesofP/Binaries/Win64/dinput8.dll" } }` below `license`)
       -- force_load = { { process = "LOP-Win64-Shipping.exe", libraries = { "LiesofP/Binaries/Win64/dinput8.dll" } } },
     },
   },

@@ -131,10 +131,13 @@ pub(crate) fn run(
 }
 
 impl State {
-    fn granted(&self, plugin: &Info, permission: &str) -> bool {
-        plugin.permissions.iter().any(|p| p == permission)
-            && self.granted.get(&plugin.id).is_some_and(|g| g.contains(permission))
+    /// Only what the plugin asks for and the user allowed: an allowance outlives a plugin
+    /// update that drops the request.
+    fn granted(&self, plugin: &Info) -> BTreeSet<String> {
+        let allowed = self.granted.get(&plugin.id);
+        plugin.permissions.iter().filter(|p| allowed.is_some_and(|a| a.contains(*p))).cloned().collect()
     }
+
     /// Load the plugins that are on; the others are listed by folder only. Their code does
     /// not run until the user turns them on: plugins are code from strangers.
     fn reload(&mut self, enabled: &BTreeSet<String>) {
@@ -168,13 +171,7 @@ impl State {
         let empty = Values::new();
         let stored = self.settings.get(&plugin.info.id).unwrap_or(&empty);
         let settings = plugin.info.settings_with(stored);
-        // Only what the plugin asked for and the user allowed: an allowance outlives a plugin
-        // update that drops the request.
-        let granted: BTreeSet<String> = self
-            .granted
-            .get(&plugin.info.id)
-            .map(|g| plugin.info.permissions.iter().filter(|p| g.contains(*p)).cloned().collect())
-            .unwrap_or_default();
+        let granted = self.granted(&plugin.info);
         let result = ctx::build(lua, snap, &settings, &granted).and_then(|ctx| sandbox::timed(lua, || f(lua, ctx)));
         lua.remove_app_data::<Asker>();
         lua.remove_app_data::<Tr>();
@@ -208,7 +205,7 @@ impl State {
             })
             .ok_or_else(|| format!("Mod action is unavailable: {id}"))?;
         let plugin = &self.loaded[at];
-        let can_read = self.granted(&plugin.info, crate::MOD_FILES_READ);
+        let can_read = self.granted(&plugin.info).contains(crate::permission::READ_TARGET_MOD);
         let scope = crate::mod_action::Scope::default();
         plugin.lua.set_app_data(scope.clone());
 
@@ -250,8 +247,7 @@ impl State {
             let changed = self.call(at, snap, |lua, ctx| {
                 let t = ctx::run_table(lua, &run)?;
                 let keep = !matches!(f.call::<LuaValue>((ctx, &t))?, LuaValue::Boolean(false));
-                keep.then(|| ctx::read_run(&t, &run, self.granted(&self.loaded[at].info, crate::PATH_REDIRECT)))
-                    .transpose()
+                keep.then(|| ctx::read_run(lua, &t, &run, &self.granted(&self.loaded[at].info))).transpose()
             });
             match changed {
                 Ok(Some(next)) => run = next,

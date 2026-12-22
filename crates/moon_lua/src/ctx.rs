@@ -2,13 +2,18 @@
 //! ask the host for something. Requests are collected as [`Effect`]s during the call and
 //! handed to the GUI afterwards, which applies them through its usual edit path.
 
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 
 use mlua::{Lua, Table};
 
 use crate::{
     api::bind::{self, MOD, Typed},
     manifest::Values,
+    permission::{Verb, allows},
     snapshot::{Mod, Run, Snapshot},
 };
 
@@ -43,12 +48,7 @@ pub(crate) fn push(lua: &Lua, effect: Effect) {
 }
 
 /// `ctx` for one call.
-pub(crate) fn build(
-    lua: &Lua,
-    snap: &Snapshot,
-    settings: &Values,
-    granted: &std::collections::BTreeSet<String>,
-) -> mlua::Result<Table> {
+pub(crate) fn build(lua: &Lua, snap: &Snapshot, settings: &Values, granted: &BTreeSet<String>) -> mlua::Result<Table> {
     let ctx = lua.create_table()?;
     let strings = |pairs: &[(&str, &str)]| -> mlua::Result<Table> {
         let t = lua.create_table()?;
@@ -106,7 +106,7 @@ pub(crate) fn build(
     })?;
     crate::dialog::add(lua, &ui)?;
     crate::locale::add(lua, &ctx)?;
-    crate::privileged::add(lua, &ctx, granted)?;
+    crate::permission::add_modules(lua, &ctx, granted)?;
     ctx.set("ui", ui)?;
     Ok(ctx)
 }
@@ -168,13 +168,45 @@ pub(crate) fn run_table(lua: &Lua, run: &Run) -> mlua::Result<Table> {
     Ok(t)
 }
 
-/// The run after `before_run`: the program stays what the user chose.
-pub(crate) fn read_run(t: &Table, before: &Run, can_redirect: bool) -> mlua::Result<Run> {
-    let mut env: Vec<(String, String)> =
-        t.get::<Table>("env")?.pairs::<String, String>().collect::<mlua::Result<_>>()?;
-    env.sort();
-    let path_redirects = if can_redirect { t.get("path_redirects")? } else { before.path_redirects.clone() };
-    Ok(Run { path_redirects, program: before.program.clone(), args: t.get("args")?, env, cwd: t.get("cwd")? })
+/// The run after `before_run`: the program stays what the user chose, and so does what the
+/// plugin changed without a grant. That is logged: the launch goes on, unlike the plugin meant.
+pub(crate) fn read_run(lua: &Lua, t: &Table, before: &Run, granted: &BTreeSet<String>) -> mlua::Result<Run> {
+    let env: BTreeMap<String, String> = t.get("env")?;
+    let may = |verb, scope: &str, shown: &str| {
+        let ok = allows(granted, verb, scope);
+        if !ok {
+            push(lua, Effect::Log(Level::Warn, format!("{shown} ignored: permission not granted")));
+        }
+        ok
+    };
+    let mut run = before.clone();
+    let args = t.get("args")?;
+    if args != run.args && may(Verb::Launch, "args", "run.args") {
+        run.args = args;
+    }
+    // As maps: the order of the variables is not a change.
+    if env != run.env.iter().cloned().collect() && may(Verb::Launch, "env", "run.env") {
+        run.env = env.into_iter().collect();
+    }
+    let cwd = t.get("cwd")?;
+    if cwd != run.cwd && may(Verb::Launch, "cwd", "run.cwd") {
+        run.cwd = cwd;
+    }
+    let redirects: BTreeMap<String, String> = t.get("path_redirects")?;
+    for (from, to) in &redirects {
+        if before.path_redirects.get(from) != Some(to)
+            && [from, to].iter().all(|path| may(Verb::Redirect, path, &format!("run.path_redirects: {path}")))
+        {
+            run.path_redirects.insert(from.clone(), to.clone());
+        }
+    }
+    // Taking back another plugin's redirect changes the same path.
+    for from in before.path_redirects.keys().filter(|from| !redirects.contains_key(*from)) {
+        if may(Verb::Redirect, from, &format!("run.path_redirects: {from}")) {
+            run.path_redirects.remove(from);
+        }
+    }
+    Ok(run)
 }
 
 #[cfg(test)]
@@ -189,7 +221,7 @@ mod tests {
             mods: vec![Mod { name: "SkyUI".into(), enabled: true, kind: "regular", ..Mod::default() }],
             ..Snapshot::default()
         };
-        let ctx = build(&lua, &snap, &Values::new(), &std::collections::BTreeSet::new()).unwrap();
+        let ctx = build(&lua, &snap, &Values::new(), &BTreeSet::new()).unwrap();
         lua.globals().set("ctx", ctx).unwrap();
         let n: i64 = lua
             .load(
@@ -208,15 +240,43 @@ mod tests {
     }
 
     #[test]
-    fn before_run_keeps_the_program() {
+    fn before_run_takes_only_granted_changes() {
         let lua = Lua::new();
-        let run = Run { program: "game.exe".into(), args: vec!["-a".into()], ..Run::default() };
+        lua.set_app_data(Effects::default());
+        let redirects = BTreeMap::from([("%PROFILE%/other".to_owned(), "%PROFILE%/x".to_owned())]);
+        let run = Run {
+            program: "game.exe".into(),
+            args: vec!["-a".into()],
+            env: vec![("B".into(), "2".into()), ("A".into(), "1".into())],
+            path_redirects: redirects.clone(),
+            ..Run::default()
+        };
         let t = run_table(&lua, &run).unwrap();
         lua.globals().set("run", &t).unwrap();
-        lua.load(r#"run.program = "evil.exe"; run.args[#run.args + 1] = "-b"; run.env.X = "1""#).exec().unwrap();
-        let after = read_run(&t, &run, false).unwrap();
+        // Left alone, nothing is refused (whatever the order of the variables).
+        assert_eq!(read_run(&lua, &t, &run, &BTreeSet::new()).unwrap(), run);
+        assert!(lua.app_data_ref::<Effects>().unwrap().0.borrow().is_empty());
+        lua.load(
+            r#"run.program = "evil.exe"; run.args[#run.args + 1] = "-b"; run.env.X = "1"; run.cwd = "C:/"
+            run.path_redirects = { ["%PROFILE%/a"] = "%PROFILE%/b", ["%PROFILE%/a/"] = "%OVERWRITE%/b/" }"#,
+        )
+        .exec()
+        .unwrap();
+        let logged = || std::mem::take(&mut *lua.app_data_ref::<Effects>().unwrap().0.borrow_mut()).len();
+        // Without a grant nothing changes, and each attempt is logged.
+        assert_eq!(read_run(&lua, &t, &run, &BTreeSet::new()).unwrap(), run);
+        assert_eq!(logged(), 6);
+        let granted = ["launch:args", "launch:env", "redirect:%PROFILE%/a", "redirect:%PROFILE%/b"];
+        let after = read_run(&lua, &t, &run, &granted.map(str::to_owned).into()).unwrap();
+        // The folder redirect, the folder and the other plugin's redirect stay out of reach.
+        assert_eq!(logged(), 3);
+        assert_eq!(after.cwd, "");
+        let mut expected = redirects;
+        expected.insert("%PROFILE%/a".into(), "%PROFILE%/b".into());
+        assert_eq!(after.path_redirects, expected);
         assert_eq!(after.program, "game.exe");
         assert_eq!(after.args, ["-a", "-b"]);
-        assert_eq!(after.env, [("X".to_owned(), "1".to_owned())]);
+        let env = [("A", "1"), ("B", "2"), ("X", "1")].map(|(k, v)| (k.to_owned(), v.to_owned()));
+        assert_eq!(after.env, env);
     }
 }

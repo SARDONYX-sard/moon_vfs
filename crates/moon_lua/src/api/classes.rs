@@ -42,9 +42,27 @@ pub(super) const ALL: &[Class] = &[
             p("game_db", "moon.GameDef[]?", "Games it adds, or fixes; read while the plugin is on."),
             p(
                 "permissions",
-                "(\"path_redirect\"|\"mod_files_read\"|\"mod_files_write\")[]?",
-                "Permissions requested by this plugin. Moon VFS asks once for each new permission.",
+                "moon.Permissions?",
+                "What it does beyond the sandbox. The user is asked once for each new scope. The id must match the folder name.",
             ),
+        ],
+    },
+    Class {
+        generic: "",
+        inline: false,
+        extends: "",
+        name: "moon.Permissions",
+        summary: "What a plugin may do, and to what. A path ending with `/` is a folder and all below it; any other is that path alone.",
+        fields: &[
+            p("read", "(\"%TARGET_MOD%\")[]?", "List files: `moon.path.TARGET_MOD`, the mod of a `mod_action`."),
+            p("write", "(\"%TARGET_MOD%\")[]?", "Rename and edit files: `moon.path.TARGET_MOD`."),
+            p(
+                "redirect",
+                "string[]?",
+                "Both sides of `run.path_redirects`, below `moon.path` `DOCUMENTS`, `GAME_DOCUMENTS`, `GAME_PATH`, `PROFILE` or `OVERWRITE`.",
+            ),
+            p("launch", "(\"args\"|\"env\"|\"cwd\")[]?", "What `before_run` changes of the run."),
+            p("load", "string[]?", "Libraries `force_load` of `game_db` names, as written there."),
         ],
     },
     Class {
@@ -114,7 +132,7 @@ pub(super) const ALL: &[Class] = &[
         summary: "A snapshot of the regular mod clicked by the user.",
         fields: &[
             p("name", "string", "The mod name."),
-            p("files", "string[]?", "Scanned relative file paths with `/` separators. Requires `mod_files_read`."),
+            p("files", "string[]?", "Scanned relative file paths with `/` separators. Requires `permissions.read`."),
         ],
     },
     Class {
@@ -266,7 +284,7 @@ pub(super) const ALL: &[Class] = &[
         extends: "",
         name: "moon.Unsafe",
         summary: "Modules of the permissions the plugin has (`permissions` of the plugin table).",
-        fields: &[p("mod_files", "moon.ModFileAccess?", "During a mod action with the `mod_files_write` permission.")],
+        fields: &[p("mod_files", "moon.ModFileAccess?", "During a mod action with `permissions.write`.")],
     },
     Class {
         generic: "",
@@ -276,13 +294,17 @@ pub(super) const ALL: &[Class] = &[
         summary: "A program about to start, or that ended.",
         fields: &[
             p("program", "string", "Read only: what the user chose to run."),
-            p("args", "string[]", ""),
-            p("env", "table<string, string>", "Variables added to the environment."),
-            p("cwd", "string", "Empty: the program's folder."),
+            p("args", "string[]", "Changing it needs `permissions.launch`: `args`."),
+            p(
+                "env",
+                "table<string, string>",
+                "Variables added to the environment. Changing it needs `permissions.launch`: `env`.",
+            ),
+            p("cwd", "string", "Empty: the program's folder. Changing it needs `permissions.launch`: `cwd`."),
             p(
                 "path_redirects",
                 "table<string, string>",
-                "Map the file or folder opened by the program to the one that backs it (path_redirect permission, usvfs). Roots: %DOCUMENTS%, %GAME_DOCUMENTS%, %GAME_PATH%, %PROFILE%, %OVERWRITE%. End both paths with / to redirect a folder.",
+                "Map the file or folder opened by the program to the one that backs it (usvfs). Both need `permissions.redirect`. End both paths with / to redirect a folder.",
             ),
         ],
     },
@@ -348,7 +370,7 @@ pub(super) const ALL: &[Class] = &[
             ),
             p("game_files", "string[]?", "What `ctx.game.glob` sees in the data folder."),
             p("lang", "string?", "The UI language for `ctx.tr` and `@key` labels. Default: `en`."),
-            p("permissions", "string[]?", "Permissions the test grants (the plugin must ask for them too)."),
+            p("permissions", "moon.Permissions?", "Permissions the test grants (the plugin must ask for them too)."),
         ],
     },
 ];

@@ -3,10 +3,12 @@
 //! Only the descriptive part is read here; the functions (`installer.install`, `tool.run`,
 //! `on.*`) stay in the plugin's Lua state and are looked up when called.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use mlua::{Table, Value as LuaValue};
 use serde::{Deserialize, Serialize};
+
+use crate::permission;
 
 /// A setting's (or a dialog field's) value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -112,7 +114,7 @@ pub struct Info {
     pub mod_action: Option<String>,
     /// Names of the events it handles.
     pub events: Vec<String>,
-    /// The `ctx.unsafe` modules it asks for (see [`crate::PERMISSIONS`]).
+    /// What it asks to do beyond the sandbox, as `verb:scope` (see [`crate::permission`]).
     pub permissions: Vec<String>,
     /// Games it adds (`game_db`), as JSON: the front end reads them as its game definitions,
     /// a shape this crate does not know.
@@ -141,9 +143,11 @@ impl Info {
             Some(i) => Some(i.get::<Option<i64>>("priority")?.unwrap_or(50)),
             None => None,
         };
-        let permissions: Vec<String> = t.get::<Option<Vec<String>>>("permissions")?.unwrap_or_default();
-        if let Some(unknown) = permissions.iter().find(|p| !crate::PERMISSIONS.iter().any(|(k, _)| k == *p)) {
-            return Err(mlua::Error::runtime(format!("permissions: no permission `{unknown}`")));
+        let permissions = permission::from_table(t.get("permissions")?)?;
+        let game_db = game_db(t.get("game_db")?)?;
+        for (i, game) in game_db.iter().enumerate() {
+            permission::check_game(game, &permissions)
+                .map_err(|e| mlua::Error::runtime(format!("game_db[{}]: {e}", i + 1)))?;
         }
         let tool = match t.get::<Option<Table>>("tool")? {
             Some(tool) => Some(tool.get::<Option<String>>("title")?.unwrap_or_else(|| id.clone())),
@@ -156,14 +160,10 @@ impl Info {
                 action.get::<Option<String>>("title").map(|title| title.unwrap_or_else(|| id.clone()))
             })
             .transpose()?;
-        if (mod_action.is_some()
-            || permissions
-                .iter()
-                .any(|p| [crate::PATH_REDIRECT, crate::MOD_FILES_READ, crate::MOD_FILES_WRITE].contains(&p.as_str())))
-            && id != folder
-        {
+        // Grants are stored by id: another folder must not take them over by naming it.
+        if (mod_action.is_some() || !permissions.is_empty()) && id != folder {
             return Err(mlua::Error::runtime(
-                "mod actions and file permissions require the plugin id to match its folder name",
+                "mod actions and permissions require the plugin id to match its folder name",
             ));
         }
         let mut events = Vec::new();
@@ -190,13 +190,18 @@ impl Info {
             mod_action,
             events,
             permissions,
-            game_db: game_db(t.get("game_db")?)?,
+            game_db,
         })
     }
 
     /// Whether the plugin is for game `id`.
     pub fn applies_to(&self, game: &str) -> bool {
         self.games.is_empty() || self.games.iter().any(|g| g.eq_ignore_ascii_case(game))
+    }
+
+    /// The games it adds, without the libraries the user has not allowed (`granted`).
+    pub fn granted_games(&self, granted: &BTreeSet<String>) -> Vec<serde_json::Value> {
+        self.game_db.iter().map(|game| permission::granted_game(game, granted)).collect()
     }
 
     /// The declared settings' defaults overlaid with the stored `values`.

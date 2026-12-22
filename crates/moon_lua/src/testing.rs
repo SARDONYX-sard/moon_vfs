@@ -280,8 +280,7 @@ fn fake_ctx(lua: &Lua, info: &Info, locales: &Rc<Locales>, spec: Option<Table>) 
         }
     }
     // A test grants what it names; the plugin must also ask for it, as in the app.
-    let named: BTreeSet<String> =
-        spec.get::<Option<Vec<String>>>("permissions")?.unwrap_or_default().into_iter().collect();
+    let named: BTreeSet<String> = crate::permission::from_table(spec.get("permissions")?)?.into_iter().collect();
     let granted = info.permissions.iter().filter(|p| named.contains(*p)).cloned().collect();
     let ctx = ctx::build(lua, &snap, &info.settings_with(&given), &granted)?;
     let calls = lua.create_table()?;

@@ -71,6 +71,8 @@ impl App {
                 if super::lua_permissions::switches(ui, &mut lua.stored, &lua.host, &info.id, &info.permissions) {
                     // Saved without a reload: the plugin thread has the new grant already.
                     let _ = self.home.store().put(moon_core::home::ns::SETTINGS, "lua_plugins", &lua.stored);
+                    // But the libraries of the games it adds are taken when the plugins load.
+                    reload |= !info.game_db.is_empty();
                 }
                 if info.settings.is_empty() {
                     return;

@@ -8,7 +8,7 @@
 return {
   id = "launch_args",
   name = "Launch arguments",
-  version = "1.0.0",
+  version = "1.1.0",
   author = "moon_vfs",
   description = "Adds the arguments below to every program run from moon_vfs. Leave empty to change nothing.",
   license = "MIT OR Apache-2.0",
@@ -17,6 +17,9 @@ return {
     { id = "args", kind = "text", label = "Arguments (space separated)", default = "" },
     { id = "cancel", kind = "bool", label = "Cancel every launch (to try before_run)", default = false },
   },
+
+  -- What before_run changes of the run: without it, the change is ignored and logged.
+  permissions = { launch = { "args" } },
 
   on = {
     before_run = function(ctx, run)

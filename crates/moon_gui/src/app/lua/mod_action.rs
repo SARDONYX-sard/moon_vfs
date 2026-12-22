@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use moon_core::{ModId, ModKind, Session};
-use moon_lua::{MOD_FILES_WRITE, ModEdit, ModTarget, Plugin};
+use moon_lua::{ModEdit, ModTarget, Plugin, permission::WRITE_TARGET_MOD};
 
 use super::{App, Stored, snapshot_of};
 use crate::jobs::Done;
@@ -42,7 +42,7 @@ impl ModAction {
 }
 
 fn permits_mod_edit(plugins: &[Plugin], stored: &Stored, id: &str) -> bool {
-    if !stored.enabled.contains(id) || !stored.granted.get(id).is_some_and(|grants| grants.contains(MOD_FILES_WRITE)) {
+    if !stored.enabled.contains(id) || !stored.granted.get(id).is_some_and(|grants| grants.contains(WRITE_TARGET_MOD)) {
         return false;
     }
 
@@ -52,7 +52,7 @@ fn permits_mod_edit(plugins: &[Plugin], stored: &Stored, id: &str) -> bool {
             && plugin
                 .info
                 .as_ref()
-                .is_some_and(|info| info.permissions.iter().any(|permission| permission == MOD_FILES_WRITE))
+                .is_some_and(|info| info.permissions.iter().any(|permission| permission == WRITE_TARGET_MOD))
     })
 }
 

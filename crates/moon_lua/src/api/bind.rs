@@ -171,8 +171,8 @@ pub(crate) fn record() -> Vec<Record> {
     let built = (|| -> mlua::Result<()> {
         let lua = Lua::new();
         lua.set_app_data(crate::mod_action::Scope::default());
-        // Every permission granted: their modules are part of the API.
-        let all = crate::PERMISSIONS.iter().map(|(p, _)| (*p).to_owned()).collect();
+        // The permission with a module granted: it is part of the API.
+        let all = [crate::permission::WRITE_TARGET_MOD.to_owned()].into();
         crate::ctx::build(&lua, &crate::Snapshot::default(), &crate::Values::new(), &all)?;
         // The userdata types register their methods when the first value is made.
         let tree = crate::tree::Tree::new(&["a/b".to_owned()]);

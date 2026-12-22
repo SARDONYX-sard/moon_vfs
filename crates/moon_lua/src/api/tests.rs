@@ -76,9 +76,9 @@ fn all_bound(class: &str, path: &str, t: &Table, records: &[Record]) {
 #[test]
 fn every_function_in_ctx_went_through_bind() {
     let lua = Lua::new();
-    let all: BTreeSet<String> = crate::PERMISSIONS.iter().map(|(p, _)| (*p).to_owned()).collect();
+    let all: BTreeSet<String> = [crate::permission::WRITE_TARGET_MOD.to_owned()].into();
     let ctx = ctx::build(&lua, &Snapshot::default(), &Values::new(), &all).unwrap();
-    assert!(ctx.get::<Table>("unsafe").is_ok(), "every permission granted: ctx.unsafe is there");
+    assert!(ctx.get::<Table>("unsafe").is_ok(), "the permission is granted: ctx.unsafe is there");
     all_bound("moon.Ctx", "ctx", &ctx, &records());
 }
 

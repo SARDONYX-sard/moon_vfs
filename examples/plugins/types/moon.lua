@@ -66,7 +66,15 @@ function require(name) end
 ---@field mod_action { title: string?, run: fun(ctx: moon.Ctx<S>, target: moon.ModTarget) }? An entry in a mod row's context menu. The id must match the folder name.
 ---@field on { instance_opened: (fun(ctx: moon.Ctx<S>))?, profile_changed: (fun(ctx: moon.Ctx<S>, old: string, new: string))?, installed: (fun(ctx: moon.Ctx<S>, name: string))?, mod_toggled: (fun(ctx: moon.Ctx<S>, names: string[], enabled: boolean))?, before_run: (fun(ctx: moon.Ctx<S>, run: moon.Run): boolean?)?, after_run: (fun(ctx: moon.Ctx<S>, run: moon.Run, exit_code: integer?))?, started: (fun(ctx: moon.Ctx<S>, run: moon.Run, pid: integer))? }? Functions called on events.
 ---@field game_db moon.GameDef[]? Games it adds, or fixes; read while the plugin is on.
----@field permissions ("path_redirect"|"mod_files_read"|"mod_files_write")[]? Permissions requested by this plugin. Moon VFS asks once for each new permission.
+---@field permissions moon.Permissions? What it does beyond the sandbox. The user is asked once for each new scope. The id must match the folder name.
+
+---What a plugin may do, and to what. A path ending with `/` is a folder and all below it; any other is that path alone.
+---@class moon.Permissions
+---@field read ("%TARGET_MOD%")[]? List files: `moon.path.TARGET_MOD`, the mod of a `mod_action`.
+---@field write ("%TARGET_MOD%")[]? Rename and edit files: `moon.path.TARGET_MOD`.
+---@field redirect string[]? Both sides of `run.path_redirects`, below `moon.path` `DOCUMENTS`, `GAME_DOCUMENTS`, `GAME_PATH`, `PROFILE` or `OVERWRITE`.
+---@field launch ("args"|"env"|"cwd")[]? What `before_run` changes of the run.
+---@field load string[]? Libraries `force_load` of `game_db` names, as written there.
 
 ---A setting, or a field of `ctx.ui.ask`.
 ---@class moon.Field
@@ -81,7 +89,7 @@ function require(name) end
 ---A snapshot of the regular mod clicked by the user.
 ---@class moon.ModTarget
 ---@field name string The mod name.
----@field files string[]? Scanned relative file paths with `/` separators. Requires `mod_files_read`.
+---@field files string[]? Scanned relative file paths with `/` separators. Requires `permissions.read`.
 
 ---File edits on the mod selected by the user.
 ---@class moon.ModFileAccess
@@ -341,15 +349,15 @@ function Ui.choose(question) end
 
 ---Modules of the permissions the plugin has (`permissions` of the plugin table).
 ---@class moon.Unsafe
----@field mod_files moon.ModFileAccess? During a mod action with the `mod_files_write` permission.
+---@field mod_files moon.ModFileAccess? During a mod action with `permissions.write`.
 
 ---A program about to start, or that ended.
 ---@class moon.Run
 ---@field program string Read only: what the user chose to run.
----@field args string[]
----@field env table<string, string> Variables added to the environment.
----@field cwd string Empty: the program's folder.
----@field path_redirects table<string, string> Map the file or folder opened by the program to the one that backs it (path_redirect permission, usvfs). Roots: %DOCUMENTS%, %GAME_DOCUMENTS%, %GAME_PATH%, %PROFILE%, %OVERWRITE%. End both paths with / to redirect a folder.
+---@field args string[] Changing it needs `permissions.launch`: `args`.
+---@field env table<string, string> Variables added to the environment. Changing it needs `permissions.launch`: `env`.
+---@field cwd string Empty: the program's folder. Changing it needs `permissions.launch`: `cwd`.
+---@field path_redirects table<string, string> Map the file or folder opened by the program to the one that backs it (usvfs). Both need `permissions.redirect`. End both paths with / to redirect a folder.
 
 ---An archive's files as paths (`/` between folders; letter case ignored). Moving them changes where they are installed; nothing on disk changes while the plugin runs.
 ---@class moon.Tree
@@ -599,7 +607,7 @@ function Test.run(spec) end
 ---@field answers (table<string, string|boolean|number>|boolean|integer)[]? The dialogs' answers in order: a form's values, `true` for OK, a choice's index; `false` cancels.
 ---@field game_files string[]? What `ctx.game.glob` sees in the data folder.
 ---@field lang string? The UI language for `ctx.tr` and `@key` labels. Default: `en`.
----@field permissions string[]? Permissions the test grants (the plugin must ask for them too).
+---@field permissions moon.Permissions? Permissions the test grants (the plugin must ask for them too).
 
 ---A game the plugin adds (`game_db`). The user's own definitions (`games.toml`, the game editor) replace a plugin's game with the same id; a plugin's replaces a built-in one.
 ---
@@ -631,7 +639,7 @@ function Test.run(spec) end
 ---@field saves_dir string? Where saves are: `moon.path.GAME_DOCUMENTS .. "/Saves"`; `*` `?` match the folder written last.
 ---@field save_ext string? File extension of a save, without the dot. Default: any file.
 ---@field save_glob string? File name glob including the extension. Overrides save_ext when set.
----@field force_load moon.ForceLoad[]? Libraries loaded into a program as soon as the VFS hooks it.
+---@field force_load moon.ForceLoad[]? Libraries loaded into a program as soon as the VFS hooks it. Needs `permissions.load`.
 ---@field plugins table? How a Bethesda game loads plugins: `plugins` of the TOML game format.
 ---@field parless boolean? Mods are read through Parless (the Yakuza / Like a Dragon games).
 
@@ -645,8 +653,8 @@ function Test.run(spec) end
 ---@field process string The program's file name; `*` and `?` match (`*-Win64-Shipping.exe`).
 ---@field libraries string[] Relative to the game folder (a mod's file is fine), or absolute.
 
----The variables a game path (`documents_dir`, `saves_dir`) may start with:
----`moon.path.LOCALAPPDATA .. "/MyGame/Saved/SaveGames/*"`.
+---The variables a path may start with. Name the paths a plugin uses once, above `return`:
+---`local LOGS <const> = moon.path.GAME_DOCUMENTS .. "/SKSE/"`.
 ---@class moon.Paths
 ---@field GAME_PATH "%GAME_PATH%" The game's folder, where it is installed.
 ---@field GAME_DOCUMENTS "%GAME_DOCUMENTS%" The game's `documents_dir` (in `saves_dir`).
@@ -655,6 +663,9 @@ function Test.run(spec) end
 ---@field LOCALAPPDATA "%LOCALAPPDATA%" `AppData/Local`; most Unreal games save in `<Project>/Saved` there.
 ---@field APPDATA "%APPDATA%" `AppData/Roaming`.
 ---@field STEAM "%STEAM%" The Steam client's folder.
+---@field PROFILE "%PROFILE%" The open profile's folder (`permissions.redirect`).
+---@field OVERWRITE "%OVERWRITE%" The instance's overwrite folder (`permissions.redirect`).
+---@field TARGET_MOD "%TARGET_MOD%" The mod whose context menu was opened (`permissions.read`, `permissions.write`).
 
 ---moon_vfs's constants, in every plugin.
 moon = {

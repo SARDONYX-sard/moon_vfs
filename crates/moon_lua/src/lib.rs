@@ -15,7 +15,7 @@ mod locale;
 mod manifest;
 mod mod_action;
 mod paths;
-mod privileged;
+pub mod permission;
 mod sandbox;
 pub mod snapshot;
 pub mod testing;
@@ -38,7 +38,6 @@ pub use self::{
     manifest::{Field, FieldKind, Info, Value, Values},
     mod_action::{FileEdit, ModEdit, ModTarget, Replacement},
     paths::PATHS,
-    privileged::{MOD_FILES_READ, MOD_FILES_WRITE, PATH_REDIRECT, PERMISSIONS},
     snapshot::{Run, Snapshot},
 };
 
@@ -182,6 +181,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::permission::{READ_TARGET_MOD, WRITE_TARGET_MOD};
 
     fn write(dir: &std::path::Path, folder: &str, init: &str) {
         std::fs::create_dir_all(dir.join(folder)).unwrap();
@@ -197,7 +197,7 @@ mod tests {
         let mut snap = Snapshot::default();
         snap.game.id = "skyrimse".into();
         assert!(host.before_run(Run::default(), snap.clone()).unwrap().path_redirects.is_empty());
-        host.set_granted(id.into(), [PATH_REDIRECT.into()].into());
+        host.set_granted(id.into(), host.plugins()[0].info.as_ref().unwrap().permissions.iter().cloned().collect());
         let run = host.before_run(Run::default(), snap.clone()).unwrap();
         assert_eq!(run.path_redirects["%DOCUMENTS%/My Games/Skyrim.INI/"], "%GAME_DOCUMENTS%/SKSE/Skyrim.INI/");
         snap.game.id = "skyrimvr".into();
@@ -212,6 +212,7 @@ mod tests {
             "skip_intro",
             r#"return {
                 name = "Skip intro",
+                permissions = { launch = { "args" } },
                 on = {
                     before_run = function(ctx, run) run.args[#run.args + 1] = "-skipintro" end,
                     started = function(ctx, run, pid)
@@ -240,7 +241,13 @@ mod tests {
 
         let mut snap = Snapshot::default();
         "example_game".clone_into(&mut snap.game.id);
-        let run = host.before_run(Run { program: "g.exe".into(), ..Run::default() }, snap.clone()).unwrap();
+        let program = Run { program: "g.exe".into(), ..Run::default() };
+        // Asked for is not allowed: the launch goes on unchanged, and the log says why.
+        assert_eq!(host.before_run(program.clone(), snap.clone()).unwrap(), program);
+        let Message::Done(outcome) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!() };
+        assert!(matches!(&outcome.effects[..], [Effect::Log(Level::Warn, _)]));
+        host.set_granted("skip_intro".into(), ["launch:args".to_owned()].into());
+        let run = host.before_run(program, snap.clone()).unwrap();
         assert_eq!(run.args, ["-skipintro"]);
 
         host.event(Event::Started { run, pid: 42 }, snap.clone());
@@ -348,7 +355,7 @@ mod tests {
             "edit",
             r#"local previous
             return {
-                permissions = { "mod_files_read", "mod_files_write" },
+                permissions = { read = { moon.path.TARGET_MOD }, write = { moon.path.TARGET_MOD } },
                 games = { "example_game" },
                 mod_action = { run = function(ctx, target)
                     if not target.files then
@@ -371,7 +378,7 @@ mod tests {
             }
         "#,
         );
-        write(tmp.path(), "spoof", r#"return { id = "edit", permissions = { "mod_files_write" } }"#);
+        write(tmp.path(), "spoof", r#"return { id = "edit", permissions = { write = { moon.path.TARGET_MOD } } }"#);
         let (tx, rx) = crossbeam_channel::unbounded();
         let host =
             Host::start(tmp.path().to_path_buf(), ["edit".into(), "spoof".into()].into(), BTreeMap::new(), move |m| {
@@ -392,15 +399,15 @@ mod tests {
         };
         invoke(1);
         assert_eq!(next(), Message::ModAction { token: 1, result: Ok(None) });
-        host.set_granted("edit".into(), [MOD_FILES_READ.into()].into());
+        host.set_granted("edit".into(), [READ_TARGET_MOD.into()].into());
         invoke(5);
         let Message::Done(outcome) = next() else { panic!() };
         assert_eq!(outcome.effects, [Effect::Log(Level::Info, "source.txt".into())]);
         assert_eq!(next(), Message::ModAction { token: 5, result: Ok(None) });
-        host.set_granted("edit".into(), [MOD_FILES_WRITE.into()].into());
+        host.set_granted("edit".into(), [WRITE_TARGET_MOD.into()].into());
         invoke(6);
         assert_eq!(next(), Message::ModAction { token: 6, result: Ok(None) });
-        host.set_granted("edit".into(), [MOD_FILES_READ.into(), MOD_FILES_WRITE.into()].into());
+        host.set_granted("edit".into(), [READ_TARGET_MOD.into(), WRITE_TARGET_MOD.into()].into());
         for token in 2..=3 {
             invoke(token);
             let Message::ModAction { token: got, result: Ok(Some(edit)) } = next() else { panic!() };

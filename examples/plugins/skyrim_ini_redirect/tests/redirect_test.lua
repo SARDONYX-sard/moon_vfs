@@ -4,7 +4,7 @@ local before_run = assert(assert(plugin.on).before_run)
 
 t.case("only the stray Skyrim.INI folder is redirected", function()
   t.eq(plugin.games, { "skyrimse" })
-  t.eq(plugin.permissions, { "path_redirect" })
+  t.eq(plugin.permissions, { redirect = { "%DOCUMENTS%/My Games/Skyrim.INI/", "%GAME_DOCUMENTS%/SKSE/Skyrim.INI/" } })
   local run = t.run { program = "skse64_loader.exe" }
   run.path_redirects["%GAME_PATH%/cache.dat"] = "%OVERWRITE%/test.bin"
   before_run(t.ctx(), run)
