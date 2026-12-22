@@ -6,6 +6,7 @@
 //! at start. What a plugin asks for comes back as [`Effect`]s the GUI applies itself.
 
 pub mod api;
+pub mod compat;
 mod ctx;
 mod dialog;
 mod game_files;
@@ -185,7 +186,7 @@ mod tests {
 
     fn write(dir: &std::path::Path, folder: &str, init: &str) {
         std::fs::create_dir_all(dir.join(folder)).unwrap();
-        std::fs::write(dir.join(folder).join("init.lua"), init).unwrap();
+        std::fs::write(dir.join(folder).join("init.lua"), compat::declare(init)).unwrap();
     }
 
     #[test]

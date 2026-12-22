@@ -11,6 +11,7 @@ return {
   id = "skyrim_ini_redirect",
   name = "Skyrim SE - SKSE Skyrim.INI folder redirect",
   version = "3.0.0",
+  moon_version = "0.5",
   author = "moon_vfs",
   license = "MIT OR Apache-2.0",
   description = "Redirects the My Games/Skyrim.INI folder to My Games/Skyrim Special Edition/SKSE/Skyrim.INI. Requires usvfs.",

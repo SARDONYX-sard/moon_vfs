@@ -11,6 +11,7 @@ return {
   id = "dialog_demo",
   name = "Dialog demo",
   version = "1.0.0",
+  moon_version = "0.5",
   author = "moon_vfs",
   description = "Tools menu › Dialog demo: a form, a choice and a confirmation, then the answers.",
   license = "MIT OR Apache-2.0",

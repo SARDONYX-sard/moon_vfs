@@ -144,9 +144,8 @@ fn indent(text: &str) -> String {
 /// The cases of one test file, each with its error.
 fn run_file(dir: &Path, folder: &str, file: &Path) -> mlua::Result<Vec<(String, Option<String>)>> {
     let lua = sandbox::new_state(dir)?;
-    let init = std::fs::read_to_string(dir.join("init.lua")).map_err(mlua::Error::external)?;
-    let plugin: Table = sandbox::timed(&lua, || lua.load(init).set_name(format!("@{folder}/init.lua")).eval())?;
-    let info = Rc::new(Info::from_table(&plugin, folder)?);
+    let (_, info) = crate::compat::load(&lua, dir, folder)?;
+    let info = Rc::new(info);
     let cases = lua.create_table()?;
     let locales = Rc::new(Locales::load(dir).map_err(mlua::Error::runtime)?);
     let t = module(&lua, &cases, &info, &locales)?;

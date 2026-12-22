@@ -5,7 +5,7 @@ default-members = ["crates/moon_gui"]
 members         = ["crates/moon_core", "crates/moon_deploy", "crates/moon_grid", "crates/moon_gui", "crates/moon_overlay", "crates/moon_steam", "crates/moon_store", "crates/moon_archive", "crates/exe_icon", "crates/moon_i18n", "crates/bethesda_archive", "crates/bethesda_save", "crates/moon_loot", "crates/moon_nexus", "crates/moon_fomod", "crates/moon_game_db", "crates/moon_glob", "crates/moon_lua", "crates/moon_reloaded", "crates/moon_reloaded_boot", "crates/moon_flagrum", "crates/xtask"]
 
 [workspace.package]
-version      = "0.4.0"
+version      = "0.5.0"
 authors      = ["SARDONYX-sard"]
 edition      = "2024"
 rust-version = "1.100"

@@ -99,6 +99,8 @@ pub struct Info {
     pub id: String,
     pub name: String,
     pub version: String,
+    /// The moon_vfs versions it is for (`^0.5`).
+    pub moon_version: String,
     pub author: String,
     pub description: String,
     /// An SPDX expression as in `Cargo.toml` (`MIT OR Apache-2.0`); empty: not said.
@@ -137,6 +139,8 @@ impl Info {
     /// Read the table `init.lua` returned; `folder` is the plugin's folder name, the id when
     /// the table has none.
     pub(crate) fn from_table(t: &Table, folder: &str) -> mlua::Result<Self> {
+        // First: anything else it says may be of a version this one cannot read.
+        let moon_version = crate::compat::from_table(t)?;
         let text = |key: &str| t.get::<Option<String>>(key).map(Option::unwrap_or_default);
         let id = t.get::<Option<String>>("id")?.unwrap_or_else(|| folder.to_owned());
         let installer = match t.get::<Option<Table>>("installer")? {
@@ -180,6 +184,7 @@ impl Info {
             name: t.get::<Option<String>>("name")?.unwrap_or_else(|| id.clone()),
             id,
             version: text("version")?,
+            moon_version,
             author: text("author")?,
             description: text("description")?,
             license: text("license")?,
@@ -219,7 +224,7 @@ mod tests {
 
     fn info(src: &str) -> Info {
         let lua = mlua::Lua::new();
-        let t: Table = lua.load(src).eval().unwrap();
+        let t: Table = lua.load(crate::compat::declare(src)).eval().unwrap();
         Info::from_table(&t, "folder").unwrap()
     }
 
@@ -258,7 +263,8 @@ mod tests {
         let i = info(r#"return { game_db = { { id = "g", name = "G", steam_ids = { 7 } } } }"#);
         assert_eq!(i.game_db, [serde_json::json!({ "id": "g", "name": "G", "steam_ids": [7] })]);
         let lua = mlua::Lua::new();
-        let t: Table = lua.load("return { game_db = { { run = function() end } } }").eval().unwrap();
+        let t: Table =
+            lua.load(crate::compat::declare("return { game_db = { { run = function() end } } }")).eval().unwrap();
         let e = Info::from_table(&t, "folder").unwrap_err().to_string();
         assert!(e.contains("game_db[1]"), "{e}");
     }

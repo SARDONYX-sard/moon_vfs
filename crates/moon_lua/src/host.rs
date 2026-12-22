@@ -316,11 +316,7 @@ pub(crate) fn folders(dir: &Path) -> Vec<(String, PathBuf)> {
 
 fn load(dir: &Path, folder: &str) -> mlua::Result<Loaded> {
     let lua = sandbox::new_state(dir)?;
-    let file = dir.join("init.lua");
-    let source =
-        std::fs::read_to_string(&file).map_err(|e| mlua::Error::runtime(format!("{}: {e}", file.display())))?;
-    let table: Table = sandbox::timed(&lua, || lua.load(source).set_name(format!("@{folder}/init.lua")).eval())?;
-    let info = Info::from_table(&table, folder)?;
+    let (table, info) = crate::compat::load(&lua, dir, folder)?;
     let locales = Rc::new(Locales::load(dir).map_err(mlua::Error::runtime)?);
     Ok(Loaded { lua, table, info, locales })
 }

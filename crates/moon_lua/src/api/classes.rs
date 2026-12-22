@@ -18,7 +18,7 @@ pub(super) const ALL: &[Class] = &[
                   `S` being a class of the plugin's settings (`ctx.settings`); a plugin without settings \
                   writes `---@type moon.Plugin`.\n\n\
                   # Example\nAbove `return`, the annotations: a class `my_tool.Settings` with \
-                  `@field greeting string`, then `@type moon.Plugin<my_tool.Settings>`.\n```lua\nreturn {\n  id = \"my_tool\",\n  \
+                  `@field greeting string`, then `@type moon.Plugin<my_tool.Settings>`.\n```lua\nreturn {\n  id = \"my_tool\",\n  moon_version = \"0.5\",\n  \
                   license = \"MIT OR Apache-2.0\",\n  \
                   settings = { { id = \"greeting\", default = \"hi\" } },\n  \
                   tool = { title = \"Hello\", run = function(ctx) ctx.ui.notify(ctx.settings.greeting) end },\n}\n```",
@@ -26,6 +26,11 @@ pub(super) const ALL: &[Class] = &[
             p("id", "string?", "Unique; settings are stored under it. Default: the folder name."),
             p("name", "string?", "Shown in Settings › Plugins. Default: the id."),
             p("version", "string?", ""),
+            p(
+                "moon_version",
+                "string",
+                "The moon_vfs versions it works with, as in Cargo.toml: `0.5` is 0.5.x, `1.2` is 1.2 up to 2.0. moon_vfs follows SemVer; others do not load it.",
+            ),
             p("author", "string?", ""),
             p("description", "string?", ""),
             p("license", "string?", "An SPDX expression, as in Cargo.toml: `MIT OR Apache-2.0` is suggested."),

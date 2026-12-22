@@ -1,5 +1,5 @@
 ---@meta
--- moon_vfs 0.4.0: written by moon_vfs, changes are overwritten.
+-- moon_vfs 0.5.0: written by moon_vfs, changes are overwritten.
 
 ---Load a module of the plugin's folder: `name.lua`, `lib/name.lua` or `name/init.lua` (dots are
 ---folders), run once and kept. `require("init")` is the plugin's table; `require("moon.test")`
@@ -20,6 +20,7 @@ function require(name) end
 ---```lua
 ---return {
 ---  id = "my_tool",
+---  moon_version = "0.5",
 ---  license = "MIT OR Apache-2.0",
 ---  settings = { { id = "greeting", default = "hi" } },
 ---  tool = { title = "Hello", run = function(ctx) ctx.ui.notify(ctx.settings.greeting) end },
@@ -56,6 +57,7 @@ function require(name) end
 ---@field id string? Unique; settings are stored under it. Default: the folder name.
 ---@field name string? Shown in Settings › Plugins. Default: the id.
 ---@field version string?
+---@field moon_version string The moon_vfs versions it works with, as in Cargo.toml: `0.5` is 0.5.x, `1.2` is 1.2 up to 2.0. moon_vfs follows SemVer; others do not load it.
 ---@field author string?
 ---@field description string?
 ---@field license string? An SPDX expression, as in Cargo.toml: `MIT OR Apache-2.0` is suggested.

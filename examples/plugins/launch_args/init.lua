@@ -9,6 +9,7 @@ return {
   id = "launch_args",
   name = "Launch arguments",
   version = "1.1.0",
+  moon_version = "0.5",
   author = "moon_vfs",
   description = "Adds the arguments below to every program run from moon_vfs. Leave empty to change nothing.",
   license = "MIT OR Apache-2.0",

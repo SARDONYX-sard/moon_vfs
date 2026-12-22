@@ -11,6 +11,8 @@ return {
   id = "hello_tool",
   name = "@name",
   version = "1.0.0",
+  -- The moon_vfs versions it works with (SemVer): 0.5.x. Several: ">=0.5, <0.7".
+  moon_version = "0.5",
   author = "moon_vfs",
   description = "@description",
   license = "MIT OR Apache-2.0",

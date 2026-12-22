@@ -32,6 +32,7 @@ return {
   id = "pak_installer",
   name = "UE pak installer",
   version = "2.0.0",
+  moon_version = "0.5",
   author = "moon_vfs",
   description = "Unreal Engine 4/5 games: puts .pak/.utoc/.ucas files in <Game>/Content/Paks/~mods/. "
     .. "Archives with anything else than paks and documentation are left to the built-in install.",

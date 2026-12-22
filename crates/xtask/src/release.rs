@@ -39,6 +39,8 @@ pub(crate) fn run(args: &[&str]) -> Result<()> {
         return Err(format!("tag {tag} exists already"));
     }
 
+    check_examples(&version)?;
+
     let new = set_version(&text, &version).ok_or("no workspace version in Cargo.toml")?;
     let bumped = new != text;
     if bumped {
@@ -55,6 +57,18 @@ pub(crate) fn run(args: &[&str]) -> Result<()> {
     // commit it points to, which must be on the remote too.
     cmd("git", &["push", "origin", "HEAD", &tag])?;
     println!("\nPushed {tag}: CI tests it, the Release workflow builds and publishes it.");
+    Ok(())
+}
+
+/// The example plugins must be for the version released. CI would find out too, but only with
+/// the tag pushed.
+fn check_examples(version: &str) -> Result<()> {
+    let dir = root().join("examples/plugins");
+    for entry in std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
+        let init = entry.path().join("init.lua");
+        let Ok(source) = std::fs::read_to_string(&init) else { continue };
+        moon_lua::compat::check_source(&source, version).map_err(|e| format!("{}: {e}", init.display()))?;
+    }
     Ok(())
 }
 
@@ -115,6 +129,12 @@ mod tests {
     }
 
     #[test]
+    fn the_examples_are_for_this_version() {
+        check_examples(&crate::workspace_version().unwrap()).unwrap();
+        assert!(check_examples("999.0.0").is_err());
+    }
+
+    #[test]
     fn versions() {
         for ok in ["0.1.0", "10.20.30", "1.0.0-beta.1", "1.0.0-rc1"] {
             assert!(is_version(ok), "{ok}");
@@ -127,6 +147,7 @@ mod tests {
     #[test]
     fn only_the_workspace_version_changes() {
         assert_eq!(find_version(TOML).map(|(_, v)| v), Some("0.1.0"));
+
         let new = set_version(TOML, "0.2.0").unwrap();
         assert_eq!(new, TOML.replace("version = \"0.1.0\"", "version = \"0.2.0\""));
         assert!(find_version("[package]\nversion = \"1\"\n").is_none());

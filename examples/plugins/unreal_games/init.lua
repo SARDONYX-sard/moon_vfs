@@ -11,6 +11,7 @@ return {
   id = "unreal_games",
   name = "Unreal games",
   version = "1.0.0",
+  moon_version = "0.5",
   author = "moon_vfs",
   description = "Adds Stellar Blade and Lies of P.",
   license = "MIT OR Apache-2.0",
