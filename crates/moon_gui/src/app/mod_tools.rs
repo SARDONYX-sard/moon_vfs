@@ -93,4 +93,14 @@ impl App {
             self.install_near = Some((id, Side::After));
         }
     }
+
+    /// Scroll the list to a just installed mod, as MO2 does: it usually lands at the bottom,
+    /// out of view, and the user could not tell that it was added.
+    pub(super) fn reveal_installed(&mut self, id: ModId) {
+        let Some(session) = &self.session else { return };
+        if self.settings.view.unfold_to(id, session.mods()) {
+            self.save_collapsed();
+        }
+        self.rows.reveal(id);
+    }
 }

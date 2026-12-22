@@ -411,6 +411,7 @@ impl App {
                             self.selection.click(id, false, false, &[]);
                             self.info(format!("Installed {name}"));
                             self.place_installed(id);
+                            self.reveal_installed(id);
                             // A download by hand names no Nexus id: Nexus knows the file.
                             let unknown =
                                 self.session.as_ref().is_some_and(|s| s.meta(id).is_none_or(|m| m.nexus_id.is_none()));

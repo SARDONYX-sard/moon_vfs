@@ -41,6 +41,8 @@ pub(crate) struct RowsCache {
     /// A display row the jump buttons asked to bring into view (applied the next frame:
     /// the scroll area is built before the buttons).
     jump: Option<usize>,
+    /// A mod to bring into view once the rows are rebuilt (see [`Self::reveal`]).
+    reveal: Option<ModId>,
     /// Where archives dragged from the file manager would land (kept until they drop).
     file_target: Option<moon_grid::DropTarget>,
     /// The rows' scroll offset and view height of the last frame: what is in view.
@@ -83,6 +85,12 @@ impl RowsCache {
         if y < offset || y + ROW_H > offset + height {
             self.jump = Some(row);
         }
+    }
+
+    /// Bring a mod just added to the list into view. Unlike [`Self::scroll_to`] it may have no
+    /// row yet: the rows are rebuilt when the grid is next drawn.
+    pub(crate) const fn reveal(&mut self, id: ModId) {
+        self.reveal = Some(id);
     }
 
     /// The row the last dragged files were over, for the install that follows their drop.
@@ -172,6 +180,9 @@ impl Grid<'_> {
         } = self;
         let cols = column_layout(session, registry, view, ui.available_width() - links::GUTTER);
         cache.refresh(session, view, registry);
+        if let Some(id) = cache.reveal.take() {
+            cache.scroll_to(id);
+        }
         if let Some(enabled) = header::show(ui, session, registry, &cols, view, links::GUTTER, cache.enabled) {
             let ids = toggle_targets(session.mods(), &cache.rows, enabled);
             actions.push(Action::Manage(crate::app::Manage::SetAllVisible(ids, enabled)));

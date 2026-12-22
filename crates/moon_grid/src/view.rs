@@ -126,6 +126,18 @@ impl ViewState {
             self.collapsed.insert(separator);
         }
     }
+
+    /// Unfold the group `id` is in, so its row can be shown. Returns whether it was folded.
+    pub fn unfold_to(&mut self, id: ModId, list: &ModList) -> bool {
+        let entries = list.entries();
+        let Some(at) = entries.iter().position(|e| e.id == id) else { return false };
+        // A separator's own row is never hidden: only what is above the entry can hide it.
+        entries[at].kind != ModKind::Separator
+            && entries[..at]
+                .iter()
+                .rfind(|e| e.kind == ModKind::Separator)
+                .is_some_and(|separator| self.collapsed.remove(&separator.id))
+    }
 }
 
 /// Indexes into `list.entries()` of the rows to show, in display order.
@@ -230,6 +242,23 @@ mod tests {
 
         view.filter = "A".into();
         assert_eq!(visible_rows(&list, &view, no_values), [2, 3]);
+    }
+
+    #[test]
+    fn unfolds_only_the_group_that_hides_the_mod() {
+        let mut list = ModList::new();
+        let top = list.push("top", true, ModKind::Regular);
+        let first = list.push("First", true, ModKind::Separator);
+        list.push("a", true, ModKind::Regular);
+        let last = list.push("Last", true, ModKind::Separator);
+        let new = list.push("new", false, ModKind::Regular);
+        let mut view = ViewState::new();
+        view.collapsed.extend([first, last]);
+        assert!(!view.unfold_to(top, &list));
+        assert!(!view.unfold_to(last, &list));
+        assert!(view.unfold_to(new, &list));
+        assert!(!view.unfold_to(new, &list));
+        assert_eq!(visible_rows(&list, &view, no_values), [0, 1, 3, 4]);
     }
 
     #[test]
