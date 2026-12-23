@@ -4,9 +4,11 @@
 //!   skipped, never written: archives come from the internet.
 //! * **Fast**: zip entries are independent, so they are inflated in parallel (one file handle
 //!   per worker); a large texture pack is bound by the disk, not by one core. 7z archives are
-//!   usually solid (one stream), which must be read in order.
+//!   usually solid (one stream), which must be read in order; their files are written in
+//!   parallel.
 
 mod progress;
+mod sevenz;
 
 use std::{
     fs::File,
@@ -80,23 +82,9 @@ pub fn extract_with(archive: &Path, dest: &Path, progress: Progress<'_>) -> Resu
     std::fs::create_dir_all(dest).map_err(|source| Error::Io { path: dest.to_path_buf(), source })?;
     match Kind::of(archive).ok_or_else(|| Error::Unsupported(archive.to_path_buf()))? {
         Kind::Zip => zip(archive, dest, progress),
-        Kind::SevenZip => sevenz(archive, dest, progress),
+        Kind::SevenZip => sevenz::extract(archive, dest, progress),
         Kind::Rar => rar(archive, dest, progress),
     }
-}
-
-fn sevenz(archive: &Path, dest: &Path, progress: Progress<'_>) -> Result<()> {
-    let file = File::open(archive).map_err(|source| Error::Io { path: archive.to_path_buf(), source })?;
-    let listing = sevenz_rust2::Archive::open(archive).map_err(|e| failed(archive, e))?;
-    let sizes = listing.files.iter().filter(|e| !e.is_directory()).map(|e| e.size());
-    let counter = Counter::new(sizes, progress);
-    sevenz_rust2::decompress_with_extract_fn(io::BufReader::new(file), dest, |entry, reader, out| {
-        let mut reader = Counting { inner: reader, counter: &counter };
-        let more = sevenz_rust2::default_entry_extract_fn(entry, &mut reader, out)?;
-        counter.add(u64::from(!entry.is_directory()), 0);
-        Ok(more)
-    })
-    .map_err(|e| failed(archive, e))
 }
 
 fn failed(path: &Path, e: impl std::fmt::Display) -> Error {
@@ -202,26 +190,5 @@ mod tests {
         assert!(!dir.path().join("evil.txt").exists());
         assert!(is_archive(Path::new("X.7Z")) && !is_archive(Path::new("x.txt")));
         assert!(!is_enclosed(Path::new("../a")) && is_enclosed(Path::new("a/b")));
-    }
-
-    #[test]
-    fn a_7z_is_not_done_before_its_files_are_written() {
-        let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("in");
-        std::fs::create_dir_all(source.join("sub")).unwrap();
-        std::fs::write(source.join("a.esp"), vec![1; 100_000]).unwrap();
-        std::fs::write(source.join("sub/b.dds"), vec![2; 50_000]).unwrap();
-        let archive = dir.path().join("mod.7z");
-        sevenz_rust2::compress_to_path(&source, &archive).unwrap();
-
-        let out = dir.path().join("out");
-        let steps = std::sync::Mutex::new(Vec::new());
-        extract_with(&archive, &out, &|step| steps.lock().unwrap().push(step)).unwrap();
-        let steps = steps.into_inner().unwrap();
-        // Reading the header at the archive's end once counted as everything done.
-        assert_eq!(steps[0], Step { files: 0, total_files: 2, bytes: 0, total_bytes: 150_000 });
-        assert!(steps.windows(2).all(|w| w[0].files <= w[1].files && w[0].bytes <= w[1].bytes));
-        assert_eq!(*steps.last().unwrap(), Step { files: 2, total_files: 2, bytes: 150_000, total_bytes: 150_000 });
-        assert_eq!(std::fs::read(out.join("sub/b.dds")).unwrap().len(), 50_000);
     }
 }

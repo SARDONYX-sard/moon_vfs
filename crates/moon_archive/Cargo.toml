@@ -9,7 +9,9 @@ license                = "MIT OR Apache-2.0"
 repository.workspace   = true
 
 [dependencies]
+crossbeam-channel.workspace = true
 rayon.workspace        = true
+rustc-hash.workspace = true
 sevenz-rust2.workspace = true
 thiserror.workspace    = true
 unrar.workspace        = true
