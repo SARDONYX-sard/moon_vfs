@@ -54,7 +54,6 @@ impl App {
             (Step::Install, _) => {
                 let Some(window) = self.fomod.take() else { return };
                 let plan = window.wizard.plan();
-                self.info(format!("Installing {}…", window.ready.guess.name));
                 self.jobs.place_fomod(window.ready, plan);
             }
             (Step::Cancel, _) | (Step::Stay, false) => {

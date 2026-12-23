@@ -12,6 +12,7 @@ use egui_glass::{Backdrop, Button, Palette, chrome, widgets::ToastLevel};
 use moon_i18n::{k, t};
 
 use crate::app::App;
+use crate::jobs::Task;
 use crate::settings::LogLevel;
 
 mod writer;
@@ -70,6 +71,8 @@ pub(crate) struct LogLine {
     pub level: Kind,
     pub text: String,
     pub at: Instant,
+    /// The work the line tells about: a spinner while it runs, then the time it took.
+    pub task: Option<Arc<Task>>,
 }
 
 /// The messages of this run.
@@ -106,7 +109,8 @@ impl Log {
             if let Some(write) = &file {
                 write(text);
             }
-            let line = LogLine { at: Instant::now(), level: Kind::usvfs(text), text: format!("[USVFS] {text}") };
+            let line =
+                LogLine { at: Instant::now(), level: Kind::usvfs(text), text: format!("[USVFS] {text}"), task: None };
             let mut queue = pending.lock().unwrap_or_else(PoisonError::into_inner);
             if queue.len() == KEEP {
                 queue.pop_front();
@@ -127,6 +131,16 @@ impl Log {
     }
 
     pub(crate) fn push(&mut self, level: Kind, text: &str, threshold: LogLevel) {
+        self.push_line(level, text, None, threshold);
+    }
+
+    /// A line for work that just started.
+    pub(crate) fn push_task(&mut self, level: Kind, task: Arc<Task>, threshold: LogLevel) {
+        let text = task.text.clone();
+        self.push_line(level, &text, Some(task), threshold);
+    }
+
+    fn push_line(&mut self, level: Kind, text: &str, task: Option<Arc<Task>>, threshold: LogLevel) {
         if text.is_empty() {
             return;
         }
@@ -138,7 +152,7 @@ impl Log {
         if self.lines.len() == KEEP {
             self.lines.pop_front();
         }
-        self.lines.push_back(LogLine { level, text: text.to_owned(), at: Instant::now() });
+        self.lines.push_back(LogLine { level, text: text.to_owned(), at: Instant::now(), task });
     }
 
     /// `mm:ss` (or `h:mm:ss`) since the program started.
@@ -185,7 +199,15 @@ impl Log {
                 };
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(self.stamp(line.at)).monospace().small().color(p.text3));
+                    let took = line.task.as_ref().map(|task| task.took());
+                    if took == Some(None) {
+                        ui.add(egui::Spinner::new().size(12.0).color(p.accent));
+                    }
                     ui.label(RichText::new(&line.text).color(color));
+                    // Instant steps need no time.
+                    if let Some(took) = took.flatten().filter(|took| took.as_millis() >= 100) {
+                        ui.label(RichText::new(format!("{:.1} s", took.as_secs_f32())).small().color(p.text3));
+                    }
                 });
             }
             if latest {

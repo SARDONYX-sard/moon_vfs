@@ -670,6 +670,16 @@
     "synced_to": "Order synced to {name}",
     "unhid_files": "Unhid {n} file(s)"
   },
+  "task": {
+    "asking_installers": "Installer plugins are checking {name}",
+    "copying": "Copying {name}",
+    "extracting": "Extracting {name}",
+    "files": "{done} / {total} files",
+    "finishing": "finishing",
+    "others": "{n} more running",
+    "placing": "Moving the files of {name} into place",
+    "seconds": "{n} s"
+  },
   "common": {
     "archives": "Archives",
     "bottom": "Bottom",

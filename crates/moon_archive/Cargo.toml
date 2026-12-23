@@ -16,6 +16,7 @@ unrar.workspace        = true
 zip.workspace          = true
 
 [dev-dependencies]
+sevenz-rust2       = { workspace = true, features = ["compress"] }
 tempfile.workspace = true
 zip                = { workspace = true, features = ["deflate"] }
 

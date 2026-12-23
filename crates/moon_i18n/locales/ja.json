@@ -668,6 +668,16 @@
     "synced_to": "{name}に順序同期",
     "unhid_files": "{n} ファイルの隠しを解除"
   },
+  "task": {
+    "asking_installers": "インストーラープラグインが {name} を確認中",
+    "copying": "{name} をコピー中",
+    "extracting": "{name} を展開中",
+    "files": "{done} / {total} ファイル",
+    "finishing": "仕上げ中",
+    "others": "ほか {n} 件",
+    "placing": "{name} のファイルを配置中",
+    "seconds": "{n} 秒"
+  },
   "common": {
     "archives": "アーカイブ",
     "bottom": "一番下",

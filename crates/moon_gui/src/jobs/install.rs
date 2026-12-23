@@ -1,15 +1,10 @@
 //! Install jobs: extract an archive (with progress), then place it as a mod, or hand it to
 //! the FOMOD wizard or to the "where do these files go" question first.
 
-use std::{
-    path::PathBuf,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
-    },
-};
+use std::path::PathBuf;
 
 use moon_core::install::{Extracted, Guess, OnExisting, layout::PlaceRule};
+use moon_i18n::{k, tf};
 use moon_lua::InstallPlan;
 
 use super::{Done, Jobs};
@@ -42,6 +37,11 @@ pub(crate) struct PlaceAsk {
     pub exts: Vec<String>,
 }
 
+/// The last stage. Moving is quick, but deleting the extracted files not chosen is part of it.
+fn placing(guess: &Guess) -> String {
+    tf(k::task::PLACING, &[("name", &guess.name)])
+}
+
 impl Jobs {
     /// Install a mod from an archive: extraction can take minutes for large texture packs.
     /// An archive with a FOMOD installer comes back extracted, for the wizard; one with
@@ -55,31 +55,26 @@ impl Jobs {
         layout: InstallLayout,
         lua: Option<(moon_lua::Host, moon_lua::Snapshot)>,
     ) {
-        let extracting = Arc::clone(&self.extracting);
+        let mut stages = self.stages();
+        let copy = archive.is_dir();
+        stages.next(tf(if copy { k::task::COPYING } else { k::task::EXTRACTING }, &[("name", &guess.name)]));
         self.spawn("install", move || {
             let fail = |e: moon_core::Error| format!("{}: {e}", archive.display());
-            // This install's share of the shared counters: its total once, then each step.
-            let (seen, counted) = (AtomicU64::new(0), AtomicBool::new(false));
-            let progress = |done: u64, total: u64| {
-                if !counted.swap(true, Ordering::Relaxed) {
-                    extracting[1].fetch_add(total, Ordering::Relaxed);
-                }
-                let before = seen.swap(done, Ordering::Relaxed);
-                extracting[0].fetch_add(done.saturating_sub(before), Ordering::Relaxed);
-            };
-            let extracted = match moon_core::install::extract_with(&archive, &mods_dir, &progress) {
+            let extracted = match moon_core::install::extract_with(&archive, &mods_dir, &stages.progress()) {
                 Ok(extracted) => extracted,
                 Err(e) => return Done::Installed(Err(fail(e))),
             };
             // Installer plugins come first: they are there for layouts the built-in install
             // gets wrong.
             if let Some((host, snap)) = lua {
+                stages.next(tf(k::task::ASKING_INSTALLERS, &[("name", &guess.name)]));
                 match host.install(extracted.files(), extracted.fomod.is_some(), snap) {
                     InstallPlan::Builtin => {}
                     InstallPlan::Cancel { plugin } => {
                         return Done::Installed(Err(format!("{}: cancelled by plugin {plugin}", guess.name)));
                     }
                     InstallPlan::Moves { moves, .. } => {
+                        stages.next(placing(&guess));
                         return Done::Installed(extracted.place_moves(&moves, &guess, on).map_err(fail));
                     }
                 }
@@ -89,6 +84,7 @@ impl Jobs {
             }
             let exts = if layout.ask { extracted.unplaced(&layout.rules, &layout.data_dir) } else { Vec::new() };
             if exts.is_empty() {
+                stages.next(placing(&guess));
                 Done::Installed(extracted.place_with(&guess, on, &layout.rules, &layout.data_dir).map_err(fail))
             } else {
                 Done::AskPlace(Box::new(PlaceAsk { extracted, guess, on, layout, exts }))
@@ -98,7 +94,10 @@ impl Jobs {
 
     /// Place an archive the user has answered for (`ask.layout.rules` holds the answers).
     pub(crate) fn place_asked(&mut self, ask: PlaceAsk) {
+        let mut stages = self.stages();
+        stages.next(placing(&ask.guess));
         self.spawn("install", move || {
+            let _stages = stages;
             let PlaceAsk { extracted, guess, on, layout, .. } = ask;
             let placed = extracted.place_with(&guess, on, &layout.rules, &layout.data_dir);
             Done::Installed(placed.map_err(|e| format!("{}: {e}", guess.name)))
@@ -107,7 +106,10 @@ impl Jobs {
 
     /// Copy a mod's directory to a new mod (MO2's "Create backup"); done as an install.
     pub(crate) fn copy_mod(&mut self, source: PathBuf, target: PathBuf, name: String) {
+        let mut stages = self.stages();
+        stages.next(tf(k::status::COPYING_TO, &[("name", &name)]));
         self.spawn("copy", move || {
+            let _stages = stages;
             let copied = moon_core::copy_dir(&source, &target);
             let installed = || moon_core::install::Installed { name, dir: target.clone(), archive: None };
             Done::Installed(copied.map(|()| installed()).map_err(|e| e.to_string()))
@@ -116,7 +118,10 @@ impl Jobs {
 
     /// Install the files a FOMOD wizard chose.
     pub(crate) fn place_fomod(&mut self, ready: FomodReady, plan: Vec<moon_fomod::FileEntry>) {
+        let mut stages = self.stages();
+        stages.next(placing(&ready.guess));
         self.spawn("install", move || {
+            let _stages = stages;
             let FomodReady { extracted, guess, on } = ready;
             Done::Installed(extracted.place_fomod(&plan, &guess, on).map_err(|e| format!("{}: {e}", guess.name)))
         });

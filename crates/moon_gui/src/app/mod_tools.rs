@@ -58,7 +58,6 @@ impl App {
             ModTool::Backup(id) => match session.backup_target(id) {
                 Ok((name, source, target)) => {
                     self.install_near = Some((id, Side::After));
-                    self.info(tf(k::status::COPYING_TO, &[("name", &name)]));
                     self.jobs.copy_mod(source, target, name);
                 }
                 Err(e) => self.error(e.to_string()),

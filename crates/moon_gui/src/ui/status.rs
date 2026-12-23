@@ -47,20 +47,20 @@ impl App {
                             show_import_progress(ui, &progress);
                             return;
                         }
+                        let task = self.jobs.tasks.current();
+                        // A message older than the work in progress is no longer news.
+                        let message =
+                            self.status.as_ref().filter(|s| task.as_ref().is_none_or(|(task, _)| s.at > task.started));
+                        if let Some((task, others)) = &task {
+                            let share = if message.is_some() { 0.6 } else { 1.0 };
+                            super::task_line::show(ui, task, *others, ui.available_width() * share);
+                        }
                         let busy_message = self.status.as_ref().is_some_and(|s| s.level == ToastLevel::Busy);
-                        if self.jobs.is_busy() && !busy_message {
+                        if self.jobs.is_busy() && !busy_message && task.is_none() {
                             widgets::dot(ui, p.accent, true);
                         }
-                        // An archive being extracted (an install): how far, as a bar and a number.
-                        if let Some(percent) = self.jobs.extract_percent() {
-                            #[expect(clippy::cast_precision_loss, reason = "0..=100")]
-                            let bar =
-                                egui::ProgressBar::new(percent as f32 / 100.0).desired_width(80.0).desired_height(6.0);
-                            ui.add(bar);
-                            ui.label(RichText::new(format!("{percent}%")).size(12.0).color(p.text2));
-                        }
                         let mut dismiss = false;
-                        if let Some(status) = &self.status {
+                        if let Some(status) = message {
                             let alpha = match status.level {
                                 ToastLevel::Error | ToastLevel::Busy => 1.0,
                                 ToastLevel::Info | ToastLevel::Success => {

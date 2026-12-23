@@ -38,6 +38,7 @@ mod settings_data;
 pub(crate) mod settings_window;
 mod side;
 mod status;
+mod task_line;
 pub(crate) mod theme_editor;
 pub(crate) mod theme_list;
 mod title_bar;

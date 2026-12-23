@@ -6,10 +6,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, atomic::Ordering},
 };
 
 use crossbeam_channel::{Receiver, Sender};
@@ -31,8 +28,10 @@ mod loader;
 mod path_redirect;
 #[cfg(windows)]
 mod steam;
+mod task;
 
 pub(crate) use install::{FomodReady, InstallLayout, PlaceAsk};
+pub(crate) use task::{Running, Task, Tasks};
 
 use crate::settings::GuiSettings;
 
@@ -92,6 +91,8 @@ pub(crate) enum Done {
         quiet: bool,
         result: Result<Option<Box<moon_nexus::Md5Match>>, String>,
     },
+    /// A running job came to its next stage: a line for the log.
+    Stage(Arc<Task>),
     /// Background work that only reports a failure (nothing to do when it went well).
     Failed(String),
 }
@@ -109,6 +110,7 @@ impl Done {
                 | Self::NexusFound { .. }
                 | Self::Lua(_)
                 | Self::LuaModEdited(..)
+                | Self::Stage(_)
                 | Self::Failed(_)
         )
     }
@@ -245,14 +247,14 @@ pub(crate) struct Jobs {
     ctx: egui::Context,
     running: usize,
     importing: Arc<std::sync::Mutex<Option<moon_core::session::ImportProgress>>>,
-    /// Bytes extracted and to extract by the running installs, together.
-    extracting: Arc<[AtomicU64; 2]>,
+    /// What runs now, for the status bar.
+    pub tasks: Tasks,
 }
 
 impl Jobs {
     pub(crate) fn new(ctx: egui::Context) -> Self {
         let (tx, rx) = crossbeam_channel::unbounded();
-        Self { tx, rx, ctx, running: 0, importing: Arc::default(), extracting: Arc::default() }
+        Self { tx, rx, ctx, running: 0, importing: Arc::default(), tasks: Tasks::default() }
     }
 
     /// Send results from a thread the jobs did not start (the Lua plugin thread).
@@ -276,16 +278,12 @@ impl Jobs {
         }
         let counted = done.iter().filter(|d| !d.is_quiet()).count();
         self.running -= counted.min(self.running);
-        if self.running == 0 {
-            self.extracting.iter().for_each(|n| n.store(0, Ordering::Relaxed));
-        }
         done
     }
 
-    /// How far the running installs' extraction is, 0..=100; `None` when none extracts.
-    pub(crate) fn extract_percent(&self) -> Option<u64> {
-        let [done, total] = [0, 1].map(|i| self.extracting[i].load(Ordering::Relaxed));
-        (total > 0 && done < total).then(|| done * 100 / total)
+    /// The stages of a job about to start.
+    fn stages(&self) -> task::Stages<impl Fn(Done) + Send + 'static> {
+        task::Stages::new(self.tasks.clone(), self.sender())
     }
 
     fn spawn(&mut self, name: &str, work: impl FnOnce() -> Done + Send + 'static) {

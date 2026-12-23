@@ -12,10 +12,10 @@ use std::{
     fs::File,
     io,
     path::{Component, Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
 };
 
-pub use progress::Progress;
+use progress::{Counter, Counting};
+pub use progress::{Progress, Step};
 use rayon::prelude::*;
 
 // unrar's C++ code calls the registry and crypto APIs of advapi32, which `unrar_sys` does not
@@ -69,7 +69,7 @@ pub fn is_archive(path: &Path) -> bool {
 /// # Errors
 /// Fails on an unknown archive type, a broken archive, or a write error.
 pub fn extract(archive: &Path, dest: &Path) -> Result<()> {
-    extract_with(archive, dest, &|_, _| {})
+    extract_with(archive, dest, &|_| {})
 }
 
 /// [`extract`], telling `progress` how far it is.
@@ -85,13 +85,18 @@ pub fn extract_with(archive: &Path, dest: &Path, progress: Progress<'_>) -> Resu
     }
 }
 
-/// 7z archives are mostly solid: progress is how far into the archive the reading is.
 fn sevenz(archive: &Path, dest: &Path, progress: Progress<'_>) -> Result<()> {
     let file = File::open(archive).map_err(|source| Error::Io { path: archive.to_path_buf(), source })?;
-    let total = file.metadata().map_or(0, |m| m.len());
-    let reader = progress::Counting::new(io::BufReader::new(file), total, progress);
-    sevenz_rust2::decompress_with_extract_fn(reader, dest, sevenz_rust2::default_entry_extract_fn)
-        .map_err(|e| failed(archive, e))
+    let listing = sevenz_rust2::Archive::open(archive).map_err(|e| failed(archive, e))?;
+    let sizes = listing.files.iter().filter(|e| !e.is_directory()).map(|e| e.size());
+    let counter = Counter::new(sizes, progress);
+    sevenz_rust2::decompress_with_extract_fn(io::BufReader::new(file), dest, |entry, reader, out| {
+        let mut reader = Counting { inner: reader, counter: &counter };
+        let more = sevenz_rust2::default_entry_extract_fn(entry, &mut reader, out)?;
+        counter.add(u64::from(!entry.is_directory()), 0);
+        Ok(more)
+    })
+    .map_err(|e| failed(archive, e))
 }
 
 fn failed(path: &Path, e: impl std::fmt::Display) -> Error {
@@ -103,19 +108,19 @@ fn zip(archive: &Path, dest: &Path, progress: Progress<'_>) -> Result<()> {
         let file = File::open(archive).map_err(|source| Error::Io { path: archive.to_path_buf(), source })?;
         zip::ZipArchive::new(file).map_err(|e| failed(archive, e))
     };
-    let (count, total) = {
+    let (count, counter) = {
         let mut zip = open()?;
-        let total = (0..zip.len()).filter_map(|i| zip.by_index_raw(i).ok().map(|e| e.size())).sum::<u64>();
-        (zip.len(), total)
+        let count = zip.len();
+        let sizes = (0..count).filter_map(|i| zip.by_index_raw(i).ok().filter(|e| !e.is_dir()).map(|e| e.size()));
+        (count, Counter::new(sizes, progress))
     };
-    let done = AtomicU64::new(0);
     let threads = rayon::current_num_threads().max(1);
     let chunk = count.div_ceil(threads).max(1);
     // Each worker opens its own handle: a `ZipArchive` reads through one cursor.
     (0..count).collect::<Vec<_>>().par_chunks(chunk).try_for_each(|indexes| {
         let mut zip = open()?;
         for &i in indexes {
-            let mut entry = zip.by_index(i).map_err(|e| failed(archive, e))?;
+            let entry = zip.by_index(i).map_err(|e| failed(archive, e))?;
             // `enclosed_name` is `None` for paths that would escape `dest`.
             let Some(rel) = entry.enclosed_name() else { continue };
             let out = dest.join(rel);
@@ -127,8 +132,9 @@ fn zip(archive: &Path, dest: &Path, progress: Progress<'_>) -> Result<()> {
                 std::fs::create_dir_all(parent).map_err(|source| Error::Io { path: parent.to_path_buf(), source })?;
             }
             let mut file = File::create(&out).map_err(|source| Error::Io { path: out.clone(), source })?;
-            let n = io::copy(&mut entry, &mut file).map_err(|source| Error::Io { path: out.clone(), source })?;
-            progress(done.fetch_add(n, Ordering::Relaxed) + n, total);
+            let mut entry = Counting { inner: entry, counter: &counter };
+            io::copy(&mut entry, &mut file).map_err(|source| Error::Io { path: out.clone(), source })?;
+            counter.add(1, 0);
         }
         Ok(())
     })
@@ -136,21 +142,20 @@ fn zip(archive: &Path, dest: &Path, progress: Progress<'_>) -> Result<()> {
 
 fn rar(archive: &Path, dest: &Path, progress: Progress<'_>) -> Result<()> {
     // A listing pass first for the total: it reads only the headers.
-    let total: u64 = unrar::Archive::new(archive)
+    let sizes = unrar::Archive::new(archive)
         .open_for_listing()
         .map_err(|e| failed(archive, e))?
         .filter_map(std::result::Result::ok)
-        .map(|e| e.unpacked_size)
-        .sum();
-    let mut done = 0;
+        .filter(|e| e.is_file())
+        .map(|e| e.unpacked_size);
+    let counter = Counter::new(sizes, progress);
     let mut open = unrar::Archive::new(archive).open_for_processing().map_err(|e| failed(archive, e))?;
     while let Some(header) = open.read_header().map_err(|e| failed(archive, e))? {
         let entry = header.entry();
         let size = entry.unpacked_size;
         open = if entry.is_file() && is_enclosed(&entry.filename) {
             let next = header.extract_with_base(dest).map_err(|e| failed(archive, e))?;
-            done += size;
-            progress(done.min(total), total);
+            counter.add(1, size);
             next
         } else {
             // Directories are created with their files; escaping paths are skipped.
@@ -184,10 +189,39 @@ mod tests {
         zip.finish().unwrap();
 
         let out = dir.path().join("out");
-        extract(&archive, &out).unwrap();
+        let last = std::sync::Mutex::new(Step::default());
+        extract_with(&archive, &out, &|step| {
+            let mut last = last.lock().unwrap();
+            (last.files, last.bytes) = (last.files.max(step.files), last.bytes.max(step.bytes));
+            (last.total_files, last.total_bytes) = (step.total_files, step.total_bytes);
+        })
+        .unwrap();
+        // The escaping entry is in the archive, so in the totals, but never written.
+        assert_eq!(*last.lock().unwrap(), Step { files: 2, total_files: 3, bytes: 2, total_bytes: 3 });
         assert_eq!(std::fs::read_to_string(out.join("Data/textures/b.dds")).unwrap(), "b");
         assert!(!dir.path().join("evil.txt").exists());
         assert!(is_archive(Path::new("X.7Z")) && !is_archive(Path::new("x.txt")));
         assert!(!is_enclosed(Path::new("../a")) && is_enclosed(Path::new("a/b")));
+    }
+
+    #[test]
+    fn a_7z_is_not_done_before_its_files_are_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("in");
+        std::fs::create_dir_all(source.join("sub")).unwrap();
+        std::fs::write(source.join("a.esp"), vec![1; 100_000]).unwrap();
+        std::fs::write(source.join("sub/b.dds"), vec![2; 50_000]).unwrap();
+        let archive = dir.path().join("mod.7z");
+        sevenz_rust2::compress_to_path(&source, &archive).unwrap();
+
+        let out = dir.path().join("out");
+        let steps = std::sync::Mutex::new(Vec::new());
+        extract_with(&archive, &out, &|step| steps.lock().unwrap().push(step)).unwrap();
+        let steps = steps.into_inner().unwrap();
+        // Reading the header at the archive's end once counted as everything done.
+        assert_eq!(steps[0], Step { files: 0, total_files: 2, bytes: 0, total_bytes: 150_000 });
+        assert!(steps.windows(2).all(|w| w[0].files <= w[1].files && w[0].bytes <= w[1].bytes));
+        assert_eq!(*steps.last().unwrap(), Step { files: 2, total_files: 2, bytes: 150_000, total_bytes: 150_000 });
+        assert_eq!(std::fs::read(out.join("sub/b.dds")).unwrap().len(), 50_000);
     }
 }

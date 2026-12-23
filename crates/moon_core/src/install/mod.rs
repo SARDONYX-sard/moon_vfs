@@ -134,10 +134,10 @@ pub fn clean_stale(mods_dir: &Path) {
 /// # Errors
 /// An extraction or file system error.
 pub fn extract(archive: &Path, mods_dir: &Path) -> Result<Extracted> {
-    extract_with(archive, mods_dir, &|_, _| {})
+    extract_with(archive, mods_dir, &|_| {})
 }
 
-/// [`extract`], telling `progress` how far the extraction is (`(done, total)` bytes).
+/// [`extract`], telling `progress` how far the extraction is.
 ///
 /// # Errors
 /// As [`extract`].

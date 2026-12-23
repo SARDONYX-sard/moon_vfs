@@ -1,5 +1,6 @@
 //! Everything the UI can ask for, and how it is carried out.
 
+use crate::ui::log_window::Kind;
 use egui_glass::widgets::ToastLevel;
 use moon_core::{Instance, ModId, mo2};
 use moon_deploy::LaunchSpec;
@@ -258,7 +259,6 @@ impl App {
                         data_dir,
                     };
                     let mods_dir = instance.mods_dir();
-                    self.info(format!("Installing {}…", guess.name));
                     let lua = self.lua_call();
                     self.jobs.install(archive, mods_dir, guess, on, layout, lua);
                 }
@@ -460,6 +460,7 @@ impl App {
             Done::Updates(result) => self.updates_done(result),
             Done::Lua(message) => self.lua_message(message),
             Done::LuaModEdited(token, result) => self.lua_mod_edited(token, result),
+            Done::Stage(task) => self.log.push_task(Kind::Busy, task, self.settings.log_level),
             Done::Failed(e) => self.error(e),
             Done::NexusFound { target, archive, game, quiet, result } => {
                 self.nexus_found((target, archive, game, quiet), result);
