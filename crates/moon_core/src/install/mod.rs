@@ -7,13 +7,18 @@
 //! temporary folder goes when [`Extracted`] is dropped.
 
 pub mod download_meta;
+mod file_name;
 mod fomod;
 pub mod layout;
 mod place;
 
 use std::path::{Path, PathBuf};
 
-pub use self::{fomod::Fomod, place::OnExisting};
+pub use self::{
+    file_name::{Guess, guess},
+    fomod::Fomod,
+    place::OnExisting,
+};
 
 /// Folders in the mods directory starting with this hold an archive being installed: not
 /// mods (the wizard of an installer can stay open while the list is rescanned).
@@ -57,37 +62,6 @@ const DATA_NAMES: &[&str] = &[
 ];
 /// File extensions of game data at the root (plugins, archives).
 const DATA_EXTENSIONS: &[&str] = &["esp", "esm", "esl", "bsa", "ba2", "dll", "pak", "ini"];
-
-/// What a Nexus-style file name tells: `SkyUI_5_2_SE-12604-5-2SE-1573598547.7z` is mod
-/// "SkyUI_5_2_SE", Nexus id 12604, version 5.2SE (MO2 reads names the same way).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Guess {
-    pub name: String,
-    pub version: String,
-    pub nexus_id: Option<u64>,
-}
-
-pub fn guess(archive: &Path) -> Guess {
-    if let Some(guess) = download_meta::read(archive) {
-        return guess;
-    }
-    // A folder's whole name: `My.Mod v1.2` has no extension to cut.
-    let stem = if archive.is_dir() { archive.file_name() } else { archive.file_stem() };
-    let stem = stem.map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    let mut parts: Vec<&str> = stem.split('-').collect();
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    if parts.len() >= 3 && parts.last().is_some_and(|t| digits(t) && t.len() >= 9) {
-        parts.pop(); // upload timestamp
-        if let Some(i) = (1..parts.len()).find(|&i| digits(parts[i])) {
-            return Guess {
-                name: parts[..i].join("-").trim().to_owned(),
-                version: parts[i + 1..].join("."),
-                nexus_id: parts[i].parse().ok(),
-            };
-        }
-    }
-    Guess { name: stem.trim().to_owned(), version: String::new(), nexus_id: None }
-}
 
 /// The result of [`install`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -249,15 +223,6 @@ mod tests {
     use std::fs;
 
     use super::*;
-
-    #[test]
-    fn guesses_nexus_names() {
-        let g = guess(Path::new("SkyUI_5_2_SE-12604-5-2SE-1573598547.7z"));
-        assert_eq!(g, Guess { name: "SkyUI_5_2_SE".into(), version: "5.2SE".into(), nexus_id: Some(12604) });
-        let g = guess(Path::new("My-Mod-Name-123-1-0-1700000000.zip"));
-        assert_eq!((g.name.as_str(), g.version.as_str(), g.nexus_id), ("My-Mod-Name", "1.0", Some(123)));
-        assert_eq!(guess(Path::new("Plain Mod.rar")).name, "Plain Mod");
-    }
 
     #[test]
     fn installs_a_zip_into_the_mods_directory() {
