@@ -47,14 +47,14 @@ impl Tree {
         let mut key = String::new();
         for (i, line) in lines.iter().enumerate() {
             let (wins, loses) = (u32::from(line.state == State::Wins), u32::from(line.state == State::Loses));
-            tree.dirs[0].wins += wins;
-            tree.dirs[0].loses += loses;
+            tree.dirs[0].wins = tree.dirs[0].wins.saturating_add(wins);
+            tree.dirs[0].loses = tree.dirs[0].loses.saturating_add(loses);
             let mut parent = 0u32;
             key.clear();
             let folders = line.path.rsplit_once('/').map_or("", |(folders, _)| folders);
-            let mut end = 0;
+            let mut end = 0usize;
             for name in folders.split('/').filter(|s| !s.is_empty()) {
-                end += name.len() + usize::from(end != 0);
+                end = end.saturating_add(name.len()).saturating_add(usize::from(end != 0));
                 if !key.is_empty() {
                     key.push('/');
                 }
@@ -63,15 +63,16 @@ impl Tree {
                     Some(&node) => node,
                     None => {
                         let node = tree.dirs.len() as u32;
-                        let depth = tree.dirs[parent as usize].depth + 1;
+                        let depth = tree.dirs[parent as usize].depth.saturating_add(1);
                         tree.dirs.push(dir(name, &key, &line.path[..end], depth));
                         tree.dirs[parent as usize].dirs.push(node);
                         by_key.insert(key.clone(), node);
                         node
                     }
                 };
-                tree.dirs[parent as usize].wins += wins;
-                tree.dirs[parent as usize].loses += loses;
+                let folder = &mut tree.dirs[parent as usize];
+                folder.wins = folder.wins.saturating_add(wins);
+                folder.loses = folder.loses.saturating_add(loses);
             }
             tree.dirs[parent as usize].files.push(i as u32);
         }

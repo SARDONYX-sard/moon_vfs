@@ -33,7 +33,7 @@ impl Session {
                 break;
             }
             self.profile.mods.push(&name, enabled, crate::ModKind::Regular);
-            done += 1;
+            done = done.saturating_add(1);
         }
         if done > 0 {
             progress(ImportProgress::Rescanning { done, total });

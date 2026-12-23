@@ -93,18 +93,18 @@ pub fn run(dir: &Path) -> Summary {
                 for (case, error) in cases {
                     match error {
                         None => {
-                            summary.passed += 1;
+                            summary.passed = summary.passed.saturating_add(1);
                             let _ = writeln!(summary.report, "ok      {name}: {case}");
                         }
                         Some(e) => {
-                            summary.failed += 1;
+                            summary.failed = summary.failed.saturating_add(1);
                             let _ = writeln!(summary.report, "FAILED  {name}: {case}\n{}", indent(&e));
                         }
                     }
                 }
             }
             Err(e) => {
-                summary.failed += 1;
+                summary.failed = summary.failed.saturating_add(1);
                 let _ = writeln!(summary.report, "FAILED  {name}: could not run\n{}", indent(&e.to_string()));
             }
         }
@@ -124,12 +124,12 @@ pub fn run_all(dir: &Path) -> Summary {
     for (name, path) in plugins {
         let summary = run(&path);
         let _ = writeln!(batch.report, "{name}\n{}", summary.report);
-        batch.passed += summary.passed;
-        batch.failed += summary.failed;
+        batch.passed = batch.passed.saturating_add(summary.passed);
+        batch.failed = batch.failed.saturating_add(summary.failed);
 
         if summary.passed == 0 && summary.failed == 0 {
             let _ = writeln!(batch.report, "FAILED  {name}: no test cases\n");
-            batch.failed += 1;
+            batch.failed = batch.failed.saturating_add(1);
         }
     }
 
@@ -300,7 +300,9 @@ fn fake_ctx(lua: &Lua, info: &Info, locales: &Rc<Locales>, spec: Option<Table>) 
                     .collect(),
             )),
             (AskKind::Confirm(_), LuaValue::Boolean(true)) => Some(Answer::Yes),
-            (AskKind::Choose { .. }, LuaValue::Integer(i)) if i >= 1 => usize::try_from(i - 1).ok().map(Answer::Choice),
+            (AskKind::Choose { .. }, LuaValue::Integer(i)) if i >= 1 => {
+                usize::try_from(i.saturating_sub(1)).ok().map(Answer::Choice)
+            }
             _ => None,
         };
         ask.answer(answer);

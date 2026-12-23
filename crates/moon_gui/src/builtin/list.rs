@@ -341,8 +341,10 @@ pub(super) fn header(ui: &mut Ui, columns: &[Col<'_>], view: &mut ListView, defa
     // border then follows the pointer. The last border there has nothing to size.
     let fill_at = order.iter().position(|&i| columns[i].width == Width::Fill).unwrap_or(usize::MAX);
     for (at, &i) in order.iter().enumerate() {
-        match order.get(at + 1) {
-            Some(&n) if at >= fill_at => resize(ui, cells[at], cells[at + 1], true, &ids, columns[n].id, view),
+        match order.get(at.saturating_add(1)) {
+            Some(&n) if at >= fill_at => {
+                resize(ui, cells[at], cells[at.saturating_add(1)], true, &ids, columns[n].id, view);
+            }
             None if at >= fill_at => {}
             _ => resize(ui, cells[at], cells[at], false, &ids, columns[i].id, view),
         }
@@ -354,7 +356,7 @@ pub(super) fn header(ui: &mut Ui, columns: &[Col<'_>], view: &mut ListView, defa
         ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
         if ui.input(|i| i.pointer.any_released()) {
             let from = shown.iter().position(|c| *c == id).unwrap_or(0);
-            view.columns.move_to(&shown, id, if to > from { to - 1 } else { to });
+            view.columns.move_to(&shown, id, if to > from { to.saturating_sub(1) } else { to });
         }
     }
     back.context_menu(egui_glass::frost::menu_contents(|ui| menu(ui, columns, view)));

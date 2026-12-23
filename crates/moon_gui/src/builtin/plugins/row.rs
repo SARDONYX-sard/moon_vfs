@@ -208,7 +208,7 @@ impl PluginsPanel {
                 .filter(|p| !ctx.session.plugins().is_locked(p) && self.selected.contains(&p.name.to_lowercase()))
                 .count();
             let names = self.movable_names(ctx.session);
-            self.push(ctx, Request::MovePlugins(names, at - above));
+            self.push(ctx, Request::MovePlugins(names, at.saturating_sub(above)));
         }
     }
 
@@ -323,7 +323,7 @@ fn dropped_at(ui: &Ui, rows: &[usize]) -> Option<usize> {
 fn drop_target(rows: &[usize], y: f32) -> Option<(usize, f32)> {
     let row = ((y / ROW) as usize).min(rows.len().checked_sub(1)?);
     let after = usize::from(y >= (row as f32 + 0.5) * ROW);
-    Some((rows[row] + after, (row + after) as f32 * ROW))
+    Some((rows[row].saturating_add(after), row.saturating_add(after) as f32 * ROW))
 }
 
 #[cfg(test)]

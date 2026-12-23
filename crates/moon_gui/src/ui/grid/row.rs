@@ -160,7 +160,7 @@ impl Row<'_> {
             if separator {
                 // The band stops before the priority column when that is the last one;
                 // elsewhere the band covers the whole row.
-                if column.id() != "priority" || at + 1 != self.cols.len() {
+                if column.id() != "priority" || at.saturating_add(1) != self.cols.len() {
                     x += width;
                     continue;
                 }

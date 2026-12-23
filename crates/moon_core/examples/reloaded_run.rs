@@ -138,9 +138,9 @@ fn run() -> Result<(), String> {
         println!("started pid {}; running {seconds} s", running.pid());
         // The started program (and what it starts, hooked too) for `seconds`, or until gone.
         let launched_at = std::time::Instant::now();
-        let deadline = launched_at + Duration::from_secs(seconds);
+        let limit = Duration::from_secs(seconds);
         let mut pids = vec![running.pid()];
-        while std::time::Instant::now() < deadline {
+        while launched_at.elapsed() < limit {
             pids.extend(backend.hooked_processes());
             pids.sort_unstable();
             pids.dedup();

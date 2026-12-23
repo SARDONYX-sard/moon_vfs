@@ -175,11 +175,11 @@ pub fn wildcard(pattern: &str, name: &str) -> bool {
     let (mut i, mut j, mut star, mut mark) = (0, 0, None, 0);
     while j < n.len() {
         if i < p.len() && (p[i] == '?' || p[i] == n[j]) {
-            (i, j) = (i + 1, j + 1);
+            (i, j) = (i.saturating_add(1), j.saturating_add(1));
         } else if i < p.len() && p[i] == '*' {
-            (star, mark, i) = (Some(i), j, i + 1);
+            (star, mark, i) = (Some(i), j, i.saturating_add(1));
         } else if let Some(s) = star {
-            (i, mark, j) = (s + 1, mark + 1, mark + 1);
+            (i, mark, j) = (s.saturating_add(1), mark.saturating_add(1), mark.saturating_add(1));
         } else {
             return false;
         }

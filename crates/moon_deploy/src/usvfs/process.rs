@@ -93,14 +93,14 @@ fn quote(arg: &OsStr, out: &mut Vec<u16>) {
         return;
     }
     out.push(u16::from(b'"'));
-    let mut backslashes = 0;
+    let mut backslashes = 0usize;
     for c in units {
         if c == u16::from(b'\\') {
-            backslashes += 1;
+            backslashes = backslashes.saturating_add(1);
         } else {
             if c == u16::from(b'"') {
                 // Double the pending backslashes and escape the quote.
-                out.extend(std::iter::repeat_n(u16::from(b'\\'), backslashes + 1));
+                out.extend(std::iter::repeat_n(u16::from(b'\\'), backslashes.saturating_add(1)));
             }
             backslashes = 0;
         }
@@ -112,6 +112,7 @@ fn quote(arg: &OsStr, out: &mut Vec<u16>) {
 }
 
 #[cfg(test)]
+#[expect(clippy::arithmetic_side_effects, reason = "an overflow fails the test")]
 mod tests {
     use super::*;
 

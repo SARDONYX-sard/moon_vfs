@@ -111,46 +111,45 @@ pub fn static_imports(path: &Path) -> Vec<String> {
 }
 
 fn u16_at(d: &[u8], at: usize) -> Option<u16> {
-    Some(u16::from_le_bytes(d.get(at..at + 2)?.try_into().ok()?))
+    Some(u16::from_le_bytes(*d.get(at..)?.first_chunk()?))
 }
 
 fn u32_at(d: &[u8], at: usize) -> Option<u32> {
-    Some(u32::from_le_bytes(d.get(at..at + 4)?.try_into().ok()?))
+    Some(u32::from_le_bytes(*d.get(at..)?.first_chunk()?))
 }
 
 fn parse_imports(d: &[u8]) -> Option<Vec<String>> {
-    let pe = u32_at(d, 0x3c)? as usize;
-    if d.get(pe..pe + 4)? != b"PE\0\0" {
+    let pe = d.get(u32_at(d, 0x3c)? as usize..)?;
+    if !pe.starts_with(b"PE\0\0") {
         return None;
     }
-    let sections = usize::from(u16_at(d, pe + 6)?);
-    let opt = pe + 24;
-    let opt_size = usize::from(u16_at(d, opt - 4)?);
+    let (sections, opt_size) = (usize::from(u16_at(pe, 6)?), usize::from(u16_at(pe, 20)?));
+    let opt = pe.get(24..)?;
     // The data directories follow 96 (PE32) or 112 (PE32+) bytes of the optional header;
     // the import table is the second entry.
-    let dirs = opt + if u16_at(d, opt)? == 0x20b { 112 } else { 96 };
-    let import_rva = u32_at(d, dirs + 8)?;
-    let table = opt + opt_size;
-    let offset = |rva: u32| -> Option<usize> {
-        (0..sections).find_map(|i| {
-            let s = table + i * 40;
-            let (size, va, raw) = (u32_at(d, s + 8)?.max(u32_at(d, s + 16)?), u32_at(d, s + 12)?, u32_at(d, s + 20)?);
-            (va..va.checked_add(size)?).contains(&rva).then(|| (rva - va + raw) as usize)
+    let dirs = opt.get(if u16_at(opt, 0)? == 0x20b { 112 } else { 96 }..)?;
+    let import_rva = u32_at(dirs, 8)?;
+    let table = opt.get(opt_size..)?.as_chunks::<40>().0;
+    // The file from the byte loaded at `rva` on.
+    let at = |rva: u32| -> Option<&[u8]> {
+        table.iter().take(sections).find_map(|s| {
+            let (size, va, raw) = (u32_at(s, 8)?.max(u32_at(s, 16)?), u32_at(s, 12)?, u32_at(s, 20)?);
+            let below = rva.checked_sub(va).filter(|&below| below < size)?;
+            d.get(raw.checked_add(below)? as usize..)
         })
     };
-    let mut at = offset(import_rva)?;
     let mut out = Vec::new();
     // Descriptors of 20 bytes, ended by a zeroed one; the name RVA is at +12.
-    while let Some(entry) = d.get(at..at + 20).filter(|e| e.iter().any(|&b| b != 0)) {
-        let name = offset(u32_at(entry, 12)?)?;
-        let end = d.get(name..)?.iter().position(|&b| b == 0)?;
-        out.push(String::from_utf8_lossy(&d[name..name + end]).to_ascii_lowercase());
-        at += 20;
+    for entry in at(import_rva)?.as_chunks::<20>().0.iter().take_while(|e| e.iter().any(|&b| b != 0)) {
+        let name = at(u32_at(entry, 12)?)?;
+        let end = name.iter().position(|&b| b == 0)?;
+        out.push(String::from_utf8_lossy(&name[..end]).to_ascii_lowercase());
     }
     Some(out)
 }
 
 #[cfg(test)]
+#[expect(clippy::arithmetic_side_effects, reason = "an overflow fails the test")]
 mod tests {
     use super::*;
 

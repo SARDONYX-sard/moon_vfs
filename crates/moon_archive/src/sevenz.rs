@@ -124,6 +124,7 @@ fn write(entry: &ArchiveEntry, data: &mut dyn Read, out: &PathBuf, counter: &Cou
 }
 
 #[cfg(test)]
+#[expect(clippy::integer_division_remainder_used, reason = "a test pattern")]
 mod tests {
     use super::*;
     use crate::progress::Step;

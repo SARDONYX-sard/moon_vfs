@@ -239,7 +239,7 @@ impl Grid<'_> {
                     view,
                     cols: &cols,
                     index,
-                    stripe: (range.start + slot) % 2 == 1,
+                    stripe: !range.start.saturating_add(slot).is_multiple_of(2),
                     links,
                     left: links::GUTTER,
                 };
@@ -305,8 +305,8 @@ impl EnabledCount {
     fn from_rows(list: &moon_core::ModList, rows: &[usize]) -> Self {
         let mut count = Self::default();
         for entry in regular_rows(list, rows) {
-            count.enabled += usize::from(entry.enabled);
-            count.total += 1;
+            count.enabled = count.enabled.saturating_add(usize::from(entry.enabled));
+            count.total = count.total.saturating_add(1);
         }
         count
     }

@@ -53,7 +53,7 @@ impl ModFilesPanel {
             ui.painter().rect_filled(rect, 4.0, p.fill2);
         }
         let mut cells = Cells::new();
-        let cell = indented(head.cell(PATH, rect), f32::from(d.depth - 1) * INDENT);
+        let cell = indented(head.cell(PATH, rect), f32::from(d.depth.saturating_sub(1)) * INDENT);
         if let Some(c) = cell {
             let arrow = if open { "⏷" } else { "⏵" };
             let font = TextStyle::Body.resolve(ui.style());
@@ -74,7 +74,7 @@ impl ModFilesPanel {
                 }
             }
         }
-        let has_counts = d.wins + d.loses > 0;
+        let has_counts = d.wins.saturating_add(d.loses) > 0;
         let response = cells.tooltip(response, has_counts, |ui| {
             let (wins, loses) = (d.wins.to_string(), d.loses.to_string());
             ui.label(tf(k::mod_files::FOLDER_COUNTS, &[("wins", &wins), ("loses", &loses)]));

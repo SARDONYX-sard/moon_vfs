@@ -47,7 +47,7 @@ impl Tasks {
     /// The longest running task, and how many others run.
     pub(crate) fn current(&self) -> Option<(Arc<Task>, usize)> {
         let tasks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        tasks.first().map(|task| (Arc::clone(task), tasks.len() - 1))
+        tasks.first().map(|task| (Arc::clone(task), tasks.len().saturating_sub(1)))
     }
 }
 

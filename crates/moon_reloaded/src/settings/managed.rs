@@ -29,12 +29,12 @@ pub(super) fn descriptions(dir: &Path, manifest: &[u8]) -> Option<FxHashMap<Stri
     let data = &bytes[start..];
     let root = MetadataRoot::parse(data).ok()?;
     for s in &root.streams {
-        data.get(s.offset as usize..s.offset.checked_add(s.size)? as usize)?;
+        data.get(s.offset as usize..)?.get(..s.size as usize)?;
     }
     let s = root.tables_stream()?;
-    let tables = &data[s.offset as usize..(s.offset + s.size) as usize];
+    let tables = data.get(s.offset as usize..)?.get(..s.size as usize)?;
     let header = TablesHeader::parse(&mut Reader::new(tables), s.name == StreamHeader::TABLES_UNCOMPRESSED).ok()?;
-    if header.row_counts.iter().map(|&n| u64::from(n)).sum::<u64>() > tables.len() as u64 / 2 {
+    if header.row_counts.iter().map(|&n| u64::from(n)).sum::<u64>() > tables.len().div_euclid(2) as u64 {
         return None;
     }
     let md = Metadata::parse(data).ok()?;

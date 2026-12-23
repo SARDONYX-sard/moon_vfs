@@ -25,9 +25,8 @@ pub const HIDDEN_SUFFIX: &str = ".mohidden";
 
 /// Whether a file or folder name carries [`HIDDEN_SUFFIX`] (any case).
 fn is_hidden(name: &str) -> bool {
-    name.len() > HIDDEN_SUFFIX.len()
-        && name.is_char_boundary(name.len() - HIDDEN_SUFFIX.len())
-        && name[name.len() - HIDDEN_SUFFIX.len()..].eq_ignore_ascii_case(HIDDEN_SUFFIX)
+    let stem = name.len().checked_sub(HIDDEN_SUFFIX.len()).filter(|&stem| stem > 0);
+    stem.and_then(|stem| name.get(stem..)).is_some_and(|end| end.eq_ignore_ascii_case(HIDDEN_SUFFIX))
 }
 
 /// One file of a mod.
@@ -91,7 +90,7 @@ impl ModFiles {
     /// return them, paths unchanged: files a mod puts somewhere else than the target.
     pub fn split_off_dir(&mut self, dir: &str) -> Vec<FileEntry> {
         let below = |f: &FileEntry| {
-            f.key.len() > dir.len() + 1 && f.key.starts_with(dir) && f.key.as_bytes()[dir.len()] == b'/'
+            f.key.len() > dir.len().saturating_add(1) && f.key.starts_with(dir) && f.key.as_bytes()[dir.len()] == b'/'
         };
         if !self.files.iter().any(below) {
             return Vec::new();

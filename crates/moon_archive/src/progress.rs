@@ -32,7 +32,8 @@ pub(crate) struct Counter<'a> {
 impl<'a> Counter<'a> {
     /// `sizes`: the extracted size of each file.
     pub(crate) fn new(sizes: impl Iterator<Item = u64>, progress: Progress<'a>) -> Self {
-        let (total_files, total_bytes) = sizes.fold((0, 0), |(n, sum), size| (n + 1, sum + size));
+        let (total_files, total_bytes) =
+            sizes.fold((0u64, 0u64), |(n, sum), size| (n.saturating_add(1), sum.saturating_add(size)));
         let counter = Self { files: AtomicU64::new(0), bytes: AtomicU64::new(0), total_files, total_bytes, progress };
         counter.add(0, 0);
         counter
@@ -40,9 +41,9 @@ impl<'a> Counter<'a> {
 
     pub(crate) fn add(&self, files: u64, bytes: u64) {
         (self.progress)(Step {
-            files: self.files.fetch_add(files, Ordering::Relaxed) + files,
+            files: self.files.fetch_add(files, Ordering::Relaxed).saturating_add(files),
             total_files: self.total_files,
-            bytes: self.bytes.fetch_add(bytes, Ordering::Relaxed) + bytes,
+            bytes: self.bytes.fetch_add(bytes, Ordering::Relaxed).saturating_add(bytes),
             total_bytes: self.total_bytes,
         });
     }

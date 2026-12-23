@@ -371,7 +371,7 @@ fn encoding_picker(
 
 fn read_text(file: impl Read) -> Result<Content, String> {
     let mut bytes = Vec::new();
-    file.take(TEXT_LIMIT as u64 + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    file.take((TEXT_LIMIT as u64).saturating_add(1)).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
     let truncated = bytes.len() > TEXT_LIMIT;
     bytes.truncate(TEXT_LIMIT);
     let detected = if let Some((encoding, _)) = Encoding::for_bom(&bytes) {

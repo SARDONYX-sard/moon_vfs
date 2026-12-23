@@ -22,7 +22,7 @@ pub struct Relation {
 impl Relation {
     /// Files the two layers share.
     pub const fn count(self) -> u32 {
-        self.overridden_by_picked + self.overrides_picked
+        self.overridden_by_picked.saturating_add(self.overrides_picked)
     }
 }
 
@@ -37,10 +37,12 @@ impl Overlay {
         for slot in self.slots() {
             if slot.winner == picked {
                 for &hidden in &slot.hidden {
-                    by_layer.entry(hidden).or_insert_with(|| new(hidden)).overridden_by_picked += 1;
+                    let relation = by_layer.entry(hidden).or_insert_with(|| new(hidden));
+                    relation.overridden_by_picked = relation.overridden_by_picked.saturating_add(1);
                 }
             } else if slot.hidden.contains(&picked) {
-                by_layer.entry(slot.winner).or_insert_with(|| new(slot.winner)).overrides_picked += 1;
+                let relation = by_layer.entry(slot.winner).or_insert_with(|| new(slot.winner));
+                relation.overrides_picked = relation.overrides_picked.saturating_add(1);
             }
         }
         let mut out: Vec<Relation> = by_layer.into_values().collect();

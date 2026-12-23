@@ -56,7 +56,7 @@ fn main() {
 type Found<'a> = (&'a mut Vec<String>, &'a mut Vec<String>);
 
 fn write_module(map: &Map<String, Value>, prefix: &mut String, depth: usize, found: &mut Found<'_>, out: &mut String) {
-    let pad = "    ".repeat(depth + 1);
+    let pad = "    ".repeat(depth.saturating_add(1));
     // `"_note": "…"` is a comment for translators, not a text.
     for (key, value) in map.iter().filter(|(key, _)| !key.starts_with('_')) {
         let len = prefix.len();
@@ -67,7 +67,7 @@ fn write_module(map: &Map<String, Value>, prefix: &mut String, depth: usize, fou
         match value {
             Value::Object(child) => {
                 let _ = writeln!(out, "{pad}pub mod {} {{", ident(key));
-                write_module(child, prefix, depth + 1, found, out);
+                write_module(child, prefix, depth.saturating_add(1), found, out);
                 let _ = writeln!(out, "{pad}}}");
             }
             Value::String(text) => {

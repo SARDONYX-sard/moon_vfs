@@ -32,16 +32,16 @@ fn convert(value: &LuaValue, depth: usize) -> mlua::Result<Value> {
                 return Err(mlua::Error::runtime("table nested too deep (does it hold itself?)"));
             }
             let len = t.raw_len();
-            let mut pairs = 0;
+            let mut pairs = 0usize;
             let mut map = Map::new();
             for pair in t.pairs::<LuaValue, LuaValue>() {
                 let (key, value) = pair?;
-                pairs += 1;
+                pairs = pairs.saturating_add(1);
                 if len == 0 {
                     let LuaValue::String(key) = key else {
                         return Err(mlua::Error::runtime("a table key that is not a string"));
                     };
-                    map.insert(key.to_str()?.to_owned(), convert(&value, depth + 1)?);
+                    map.insert(key.to_str()?.to_owned(), convert(&value, depth.saturating_add(1))?);
                 }
             }
             if len == 0 {
@@ -50,7 +50,7 @@ fn convert(value: &LuaValue, depth: usize) -> mlua::Result<Value> {
             if pairs != len {
                 return Err(mlua::Error::runtime("a table that is both a list and a record"));
             }
-            let list = t.sequence_values::<LuaValue>().map(|v| convert(&v?, depth + 1));
+            let list = t.sequence_values::<LuaValue>().map(|v| convert(&v?, depth.saturating_add(1)));
             Value::Array(list.collect::<mlua::Result<_>>()?)
         }
         other => return Err(mlua::Error::runtime(format!("a {} cannot be data", other.type_name()))),

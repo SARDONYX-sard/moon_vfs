@@ -7,6 +7,8 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use jiff::Timestamp;
+
 use super::Session;
 use crate::{
     error::{Error, Result},
@@ -52,9 +54,9 @@ impl Session {
         // Two backups in the same second: the later one gets the next free key.
         let mut key = format!("{secs:012}");
         let store = self.instance.store();
-        let mut n = 0;
+        let mut n = 0u32;
         while store.contains(&ns, &key)? {
-            n += 1;
+            n = n.saturating_add(1);
             key = format!("{secs:012}.{n}");
         }
         match kind {
@@ -114,22 +116,9 @@ pub fn backup_label(key: &str) -> String {
 
 /// Seconds since the Unix epoch as a readable UTC time: `2026-12-11 09:30:05 UTC`.
 pub fn utc_label(secs: u64) -> String {
-    let (days, rest) = (secs / 86_400, secs % 86_400);
-    let (y, m, d) = civil_from_days(days.cast_signed());
-    format!("{y:04}-{m:02}-{d:02} {:02}:{:02}:{:02} UTC", rest / 3600, rest % 3600 / 60, rest % 60)
-}
-
-/// Days since 1970-01-01 to a calendar date (Howard Hinnant's algorithm).
-const fn civil_from_days(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
-    (yoe + era * 400 + if m <= 2 { 1 } else { 0 }, m, d)
+    // Past the year 9999 (a broken time): the number itself.
+    let at = i64::try_from(secs).ok().and_then(|secs| Timestamp::from_second(secs).ok());
+    at.map_or_else(|| secs.to_string(), |at| at.strftime("%Y-%m-%d %H:%M:%S UTC").to_string())
 }
 
 #[cfg(test)]
@@ -141,6 +130,7 @@ mod tests {
     fn labels_are_utc_dates() {
         assert_eq!(backup_label("000000000000"), "1970-01-01 00:00:00 UTC");
         assert_eq!(backup_label("001765445405.1"), "2025-12-11 09:30:05 UTC");
+        assert_eq!(utc_label(u64::MAX), u64::MAX.to_string());
     }
 
     #[test]

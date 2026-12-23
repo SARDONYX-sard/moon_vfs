@@ -241,7 +241,7 @@ fn write_executables(ini: &mut Ini, instance: &Instance) {
     let expand =
         |t: &str| if t.is_empty() { String::new() } else { instance.expand(t).to_string_lossy().replace('\\', "/") };
     for (i, exe) in instance.config.executables.iter().enumerate() {
-        let i = i + 1;
+        let i = i.saturating_add(1);
         ini.set(EXE_SECTION, &format!("{i}\\title"), &exe.title);
         ini.set(EXE_SECTION, &format!("{i}\\binary"), &expand(&exe.binary));
         ini.set(EXE_SECTION, &format!("{i}\\arguments"), &exe.arguments);

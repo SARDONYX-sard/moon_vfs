@@ -83,7 +83,7 @@ impl Tree {
             if !dir && at.eq_ignore_ascii_case(from) {
                 file.to = Some(to.to_owned());
             } else if dir && under(at, from) {
-                file.to = Some(join(to, &at[from.len() + 1..]));
+                file.to = Some(join(to, &at[from.len().saturating_add(1)..]));
             }
         }
     }
@@ -184,7 +184,7 @@ impl UserData for Entry {
         });
         // The files and folders right inside this folder.
         bind::method(methods, CLASS, "children", |_, this, ()| {
-            let direct = |p: &String| under(p, &this.path) && !p[this.path.len() + 1..].contains('/');
+            let direct = |p: &String| under(p, &this.path) && !p[this.path.len().saturating_add(1)..].contains('/');
             let dirs = this.tree.dirs().into_iter().filter(direct).map(|p| this.tree.entry(p, true));
             let files = this.tree.current().into_iter().filter(direct).map(|p| this.tree.entry(p, false));
             Ok(dirs.chain(files).collect::<Vec<_>>())

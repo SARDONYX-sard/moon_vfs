@@ -71,7 +71,7 @@ impl DropTarget {
                 let Some(at) = list.position(target) else { return false };
                 // Rows above the target that move away shift the target up by one each.
                 let moved_above = dragged.iter().filter_map(|id| list.position(*id)).filter(|&p| p < at).count();
-                let at = at - moved_above + usize::from(side == Side::After);
+                let at = at.saturating_sub(moved_above).saturating_add(usize::from(side == Side::After));
                 list.move_to(dragged, at)
             }
         }

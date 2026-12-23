@@ -277,7 +277,7 @@ impl Jobs {
             *self.importing.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         }
         let counted = done.iter().filter(|d| !d.is_quiet()).count();
-        self.running -= counted.min(self.running);
+        self.running = self.running.saturating_sub(counted);
         done
     }
 
@@ -287,9 +287,9 @@ impl Jobs {
     }
 
     fn spawn(&mut self, name: &str, work: impl FnOnce() -> Done + Send + 'static) {
-        self.running += 1;
+        self.running = self.running.saturating_add(1);
         if !self.spawn_quiet(name, work) {
-            self.running -= 1;
+            self.running = self.running.saturating_sub(1);
         }
     }
 

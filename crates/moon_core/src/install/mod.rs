@@ -138,13 +138,13 @@ pub fn extract_with(archive: &Path, mods_dir: &Path, progress: moon_archive::Pro
 /// its files: one package's mods become `dir`'s content, several each a folder of its name.
 fn unpack_packages(dir: &Path) -> std::io::Result<()> {
     let mut packages = Vec::new();
-    let mut stack = vec![(dir.to_path_buf(), 0)];
+    let mut stack = vec![(dir.to_path_buf(), 0u32)];
     while let Some((at, depth)) = stack.pop() {
         for entry in std::fs::read_dir(&at)?.flatten() {
             let path = entry.path();
             if entry.file_type()?.is_dir() {
                 if depth < 3 {
-                    stack.push((path, depth + 1));
+                    stack.push((path, depth.saturating_add(1)));
                 }
             } else if moon_flagrum::fmod::is_package(&path) {
                 packages.push(path);

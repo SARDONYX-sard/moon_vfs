@@ -155,7 +155,7 @@ impl LinkBackend {
 
         let total = results.len();
         let mut first_error = None;
-        let mut failed = 0;
+        let mut failed = 0usize;
         for result in results {
             match result {
                 Ok((rel, backed_up)) => {
@@ -165,7 +165,7 @@ impl LinkBackend {
                     manifest.files.push(rel);
                 }
                 Err(e) => {
-                    failed += 1;
+                    failed = failed.saturating_add(1);
                     first_error.get_or_insert(e);
                 }
             }

@@ -58,11 +58,11 @@ impl App {
     /// Import every instance not imported yet; the failures are returned, one per line.
     pub(in crate::ui) fn mo2_all(&mut self, found: &[FoundInstance]) -> Result<(), String> {
         let mut failed = Vec::new();
-        let mut added = 0;
+        let mut added = 0usize;
         for f in found {
             let existed = self.instances.contains(&f.name);
             match self.use_mo2_instance(&f.dir, &f.name) {
-                Ok(_) => added += usize::from(!existed),
+                Ok(_) => added = added.saturating_add(usize::from(!existed)),
                 Err(e) => failed.push(format!("{}: {e}", f.name)),
             }
         }

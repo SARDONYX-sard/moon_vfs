@@ -21,7 +21,7 @@ impl App {
             for (i, value) in info.granted_games(granted).into_iter().enumerate() {
                 match serde_json::from_value::<GameDef>(value) {
                     Ok(game) => games.push(game),
-                    Err(e) => errors.push(format!("Plugin {}: game_db[{}]: {e}", info.id, i + 1)),
+                    Err(e) => errors.push(format!("Plugin {}: game_db[{}]: {e}", info.id, i.saturating_add(1))),
                 }
             }
         }

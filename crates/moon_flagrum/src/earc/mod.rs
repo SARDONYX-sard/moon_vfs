@@ -177,8 +177,8 @@ pub fn default_relative_path(uri: &str) -> String {
 }
 
 /// `GetAlignment`: the next multiple of `block` strictly above `offset`.
-const fn align_above(offset: u64, block: u64) -> u64 {
-    block + block * (offset / block)
+fn align_above(offset: u64, block: u64) -> u64 {
+    offset.saturating_add(1).checked_next_multiple_of(block).unwrap_or(u64::MAX)
 }
 
 #[cfg(test)]

@@ -102,7 +102,8 @@ pub fn unpack(path: &Path, out: &Path) -> io::Result<Vec<Unpacked>> {
             copy_range(&mut file, *range, &dir.join(name))?;
         }
         // The next mod starts after this one's last data.
-        let end = table.iter().chain([&thumbnail]).map(|&(at, len)| at + u64::from(len)).max().unwrap_or(0);
+        let end =
+            table.iter().chain([&thumbnail]).map(|&(at, len)| at.saturating_add(u64::from(len))).max().unwrap_or(0);
         file.seek(SeekFrom::Start(end))?;
         align(&mut file)?;
         mods.push(Unpacked { name: meta.name, dir });
@@ -168,7 +169,7 @@ fn folder_name(name: &str, index: u32) -> String {
     let clean: String =
         name.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
     let clean = clean.trim().trim_end_matches('.');
-    if clean.is_empty() { format!("mod {}", index + 1) } else { clean.to_owned() }
+    if clean.is_empty() { format!("mod {}", index.saturating_add(1)) } else { clean.to_owned() }
 }
 
 fn copy_range(file: &mut File, (at, len): (u64, u32), to: &Path) -> io::Result<()> {
@@ -197,7 +198,9 @@ fn read_u64(file: &mut File) -> io::Result<u64> {
 }
 
 fn u32_at(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+    let mut v = [0; 4];
+    v.copy_from_slice(&bytes[at..][..4]);
+    u32::from_le_bytes(v)
 }
 
 fn invalid(what: String) -> io::Error {
@@ -205,5 +208,6 @@ fn invalid(what: String) -> io::Error {
 }
 
 #[cfg(test)]
+#[expect(clippy::arithmetic_side_effects, reason = "an overflow fails the test")]
 #[path = "fmod_tests.rs"]
 mod tests;

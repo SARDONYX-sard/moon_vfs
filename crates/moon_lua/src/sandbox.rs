@@ -48,7 +48,7 @@ pub(crate) fn new_state(dir: &Path) -> mlua::Result<Lua> {
 
 /// Run `f` (a call into the plugin) within the time budget.
 pub(crate) fn timed<R>(lua: &Lua, f: impl FnOnce() -> mlua::Result<R>) -> mlua::Result<R> {
-    set_deadline(lua, Some(Instant::now() + BUDGET));
+    set_deadline(lua, Instant::now().checked_add(BUDGET));
     let result = f();
     set_deadline(lua, None);
     result
@@ -58,7 +58,7 @@ pub(crate) fn timed<R>(lua: &Lua, f: impl FnOnce() -> mlua::Result<R>) -> mlua::
 pub(crate) fn paused<R>(lua: &Lua, f: impl FnOnce() -> R) -> R {
     set_deadline(lua, None);
     let out = f();
-    set_deadline(lua, Some(Instant::now() + BUDGET));
+    set_deadline(lua, Instant::now().checked_add(BUDGET));
     out
 }
 

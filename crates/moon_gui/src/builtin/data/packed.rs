@@ -12,7 +12,7 @@ use super::GAME;
 
 // Overlay layers grow from zero. Archive layers count down below the game sentinel.
 pub(super) fn layer(index: usize) -> u32 {
-    GAME - 1 - index as u32
+    GAME.saturating_sub(1).saturating_sub(index as u32)
 }
 
 #[derive(Debug, Clone)]
@@ -22,7 +22,7 @@ pub(super) struct Source {
 }
 
 pub(super) fn source(sources: &[Source], id: u32) -> Option<&Source> {
-    sources.get((GAME - id).checked_sub(1)? as usize)
+    sources.get(GAME.checked_sub(id)?.checked_sub(1)? as usize)
 }
 
 #[derive(Default, Debug)]

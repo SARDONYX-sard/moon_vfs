@@ -86,7 +86,7 @@ impl ModList {
             _ => (name, kind),
         };
         let id = ModId(self.next_id);
-        self.next_id += 1;
+        self.next_id = self.next_id.saturating_add(1);
         let enabled = enabled && kind != ModKind::Separator;
         self.entries.push(ModEntry { id, name: name.to_owned(), enabled, kind });
         id

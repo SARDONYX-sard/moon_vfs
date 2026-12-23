@@ -24,17 +24,20 @@ impl Language for Ini {
             None => Vec::new(),
             Some(';' | '#') => vec![(start..end, p.comment)],
             Some('[') => {
-                let close = chars[start..].iter().position(|&c| c == ']').map_or(end, |i| start + i + 1);
+                let close = chars[start..]
+                    .iter()
+                    .position(|&c| c == ']')
+                    .map_or(end, |i| start.saturating_add(i).saturating_add(1));
                 vec![(start..close, p.tag)]
             }
             Some(_) => match chars[start..].iter().position(|&c| c == '=') {
                 Some(i) => {
-                    let eq = start + i;
-                    let value = &chars[eq + 1..];
+                    let eq = start.saturating_add(i);
+                    let value = &chars[eq.saturating_add(1)..];
                     let numeric = !value.is_empty()
                         && value.iter().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-' | '+' | ' '));
                     let color = if numeric { p.number } else { p.string };
-                    vec![(start..eq, p.attr), (eq..eq + 1, p.punct), (eq + 1..end, color)]
+                    vec![(start..eq, p.attr), (eq..eq.saturating_add(1), p.punct), (eq.saturating_add(1)..end, color)]
                 }
                 None => Vec::new(),
             },

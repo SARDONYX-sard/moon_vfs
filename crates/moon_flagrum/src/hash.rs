@@ -47,11 +47,8 @@ pub fn fragment_hash(uri: &str) -> u64 {
 #[must_use]
 pub fn header_hash(header: &[u8]) -> u64 {
     let digest = Sha256::digest(header);
-    let word = |i: usize| {
-        let mut bytes = [0; 8];
-        bytes.copy_from_slice(&digest[i * 8..i * 8 + 8]);
-        u64::from_le_bytes(bytes)
-    };
+    let words = digest.as_slice().as_chunks::<8>().0;
+    let word = |i: usize| u64::from_le_bytes(words[i]);
     word(0) ^ word(1) ^ word(3)
 }
 

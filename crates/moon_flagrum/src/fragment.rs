@@ -46,7 +46,7 @@ impl Fragment {
         if head.get(..4)? != MAGIC {
             return None;
         }
-        let u32_at = |at: usize| head.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        let u32_at = |at: usize| head.get(at..)?.first_chunk().map(|b| u32::from_le_bytes(*b));
         let original_size = u32_at(8)?;
         let processed_size = u32_at(12)?;
         let flags = u32_at(16)?;
@@ -55,13 +55,15 @@ impl Fragment {
         let rest = head.get(32..)?;
         let len = rest.iter().position(|&b| b == 0)?;
         let relative_path = String::from_utf8(rest[..len].to_vec()).ok()?;
-        let end = 32 + len as u64 + 1;
-        let data_offset = end.div_ceil(DATA_ALIGN) * DATA_ALIGN;
+        // After the path's NUL.
+        let end = (len as u64).checked_add(32 + 1)?;
+        let data_offset = end.checked_next_multiple_of(DATA_ALIGN)?;
         Some(Self { original_size, processed_size, flags, key, relative_path, data_offset })
     }
 }
 
 #[cfg(test)]
+#[expect(clippy::arithmetic_side_effects, reason = "an overflow fails the test")]
 pub(crate) mod tests {
     use super::*;
 

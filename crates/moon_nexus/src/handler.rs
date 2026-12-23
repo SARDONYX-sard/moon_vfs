@@ -58,7 +58,7 @@ mod imp {
     pub(super) fn current() -> Result<Option<String>> {
         let key = wide(&format!(r"{KEY}\shell\open\command"));
         let mut buffer = vec![0u16; 1024];
-        let mut size = u32::try_from(buffer.len() * 2).unwrap_or(u32::MAX);
+        let mut size = u32::try_from(size_of_val(&buffer[..])).unwrap_or(u32::MAX);
         // SAFETY: the key name is NUL-terminated, and `size` is the buffer's length in bytes.
         let status = unsafe {
             RegGetValueW(
@@ -74,7 +74,7 @@ mod imp {
         if status != 0 {
             return Ok(None); // not registered (or unreadable, which is the same to the user)
         }
-        let len = (size as usize / 2).min(buffer.len());
+        let len = (size as usize).div_euclid(2).min(buffer.len());
         let text = String::from_utf16_lossy(&buffer[..len]);
         Ok(Some(text.trim_end_matches('\0').to_owned()))
     }
@@ -110,7 +110,7 @@ mod imp {
         }
         let name_w = name.map(wide);
         let data = wide(value);
-        let bytes = u32::try_from(data.len() * 2).unwrap_or(u32::MAX);
+        let bytes = u32::try_from(size_of_val(&data[..])).unwrap_or(u32::MAX);
         // SAFETY: `handle` is open; the data is a NUL-terminated UTF-16 string of `bytes` bytes.
         let status = unsafe {
             RegSetValueExW(

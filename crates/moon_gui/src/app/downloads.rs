@@ -74,7 +74,7 @@ impl App {
         let Some(session) = &self.session else { return };
         let dir = session.instance.downloads_dir();
         let id = self.downloads.next_id;
-        self.downloads.next_id += 1;
+        self.downloads.next_id = self.downloads.next_id.saturating_add(1);
         let progress = Arc::new(Progress::default());
         let name = format!("{} {}/{}", parsed.game, parsed.mod_id, parsed.file_id);
         self.downloads.active.push(Active { id, name, progress: progress.clone(), error: None });
@@ -118,7 +118,7 @@ impl App {
         match result {
             Ok(archive) => {
                 self.downloads.active.retain(|a| a.id != id);
-                self.downloads.finished += 1;
+                self.downloads.finished = self.downloads.finished.saturating_add(1);
                 let name = archive.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                 self.info(tf(k::nexus::DOWNLOADED, &[("name", &name)]));
             }

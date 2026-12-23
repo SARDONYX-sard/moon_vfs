@@ -100,8 +100,8 @@ fn chunks(text: &str) -> Vec<&str> {
     let mut start = 0;
     let mut end = 0;
     for (at, _) in text.match_indices('\n').chain([(text.len(), "")]) {
-        let line_end = (at + 1).min(text.len());
-        if line_end - start > CHUNK_CHARS && end > start {
+        let line_end = at.saturating_add(1).min(text.len());
+        if line_end.saturating_sub(start) > CHUNK_CHARS && end > start {
             out.push(&text[start..end]);
             start = end;
         }

@@ -136,7 +136,7 @@ fn slots(source: &Source, names: &mut Vec<String>, scales: &FxHashMap<String, u3
             let name = name.to_lowercase();
             let index = names.iter().position(|n| n == &name).unwrap_or_else(|| {
                 names.push(name.clone());
-                names.len() - 1
+                names.len().saturating_sub(1)
             });
             let mask = scales.get(&name).copied().unwrap_or(0xff_ffff);
             let base = &mut bases[match mask {
@@ -145,7 +145,7 @@ fn slots(source: &Source, names: &mut Vec<String>, scales: &FxHashMap<String, u3
                 _ => 0,
             }];
             let slot = (*base, mask, index);
-            *base = base.wrapping_add(mask + 1);
+            *base = base.wrapping_add(mask.saturating_add(1));
             slot
         })
         .collect()
@@ -165,7 +165,7 @@ fn scan(
     let mut reader = BufReader::with_capacity(128 * 1024, file);
     let tes3 = source.header == 16;
     let mut header = [0; 24];
-    let mut offset = 0;
+    let mut offset = 0u64;
     while offset < end {
         if cancelled() {
             return Err(io::ErrorKind::Interrupted.into());
@@ -173,14 +173,14 @@ fn scan(
         reader.read_exact(header.get_mut(..source.header).ok_or_else(invalid)?)?;
         let tag: Tag = header[..4].try_into().map_err(|_| invalid())?;
         let size = word(&header[4..]);
-        offset += source.header as u64;
+        offset = offset.saturating_add(source.header as u64);
         // GRUP size includes the group header. Walk its children in file order.
         if !tes3 && &tag == b"GRUP" {
             continue;
         }
         let id = word(&header[12..]);
         let record = Record { offset, size, tag, flags: if tes3 { id } else { word(&header[8..]) }, id };
-        offset += u64::from(size);
+        offset = offset.saturating_add(u64::from(size));
         if offset > end {
             return Err(invalid());
         }
@@ -209,7 +209,7 @@ pub(super) fn overlaps(
     let mut origins = Vec::new();
     let slots = pair.each_ref().map(|s| slots(s, &mut origins, scales));
     let first = usize::from(pair[0].path.metadata()?.len() > pair[1].path.metadata()?.len());
-    let second = 1 - first;
+    let second = usize::from(first == 0);
     let mut index = FxHashMap::default();
     scan(&pair[first], &slots[first], &cancelled, |key, record| {
         index.insert(key, record);
@@ -254,7 +254,7 @@ fn display(data: &[u8], difference: usize) -> String {
         use std::fmt::Write;
         let _ = write!(output, "{byte:02X} ");
     }
-    if data.len() > start + 32 {
+    if data[start..].len() > 32 {
         output.push('…');
     }
     output
@@ -285,10 +285,10 @@ pub(super) fn compare(pair: &[Source; 2], records: [Record; 2]) -> io::Result<Ve
         let mut counts = FxHashMap::default();
         for (tag, value) in fields(data, tes3)? {
             let count = counts.entry(tag).or_insert(0usize);
-            *count += 1;
+            *count = count.saturating_add(1);
             let index = *positions.entry((tag, *count)).or_insert_with(|| {
                 values.push((tag, *count, [None, None]));
-                values.len() - 1
+                values.len().saturating_sub(1)
             });
             values[index].2[side] = Some(value);
         }

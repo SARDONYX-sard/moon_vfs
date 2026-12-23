@@ -132,7 +132,7 @@ pub(crate) fn add(lua: &Lua, ui: &Table) -> mlua::Result<()> {
         let kind = AskKind::Choose { text: text(&t, "text")?, choices: choices.clone(), submit: t.get("submit")? };
         match ask(lua, &text(&t, "title")?, kind) {
             // Lua counts from 1; the text comes along so the plugin need not look it up.
-            Some(Answer::Choice(i)) if i < choices.len() => Ok((Some(i + 1), Some(choices[i].clone()))),
+            Some(Answer::Choice(i)) if i < choices.len() => Ok((Some(i.saturating_add(1)), Some(choices[i].clone()))),
             _ => Ok((None, None)),
         }
     })

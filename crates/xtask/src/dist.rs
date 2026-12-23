@@ -91,7 +91,7 @@ pub(crate) fn run(options: &Options<'_>) -> Result<()> {
     write_zip(&out, &name, &files)?;
     println!("packed {}", out.display());
     for (path, bytes) in &files {
-        println!("  {path} ({} KiB)", bytes.len() / 1024);
+        println!("  {path} ({} KiB)", bytes.len().div_euclid(1024));
     }
     Ok(())
 }

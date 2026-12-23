@@ -140,11 +140,12 @@ pub fn read(r: &mut impl Read, details: bool) -> Result<SaveHeader, Error> {
     let screenshot = if details {
         // Skyrim LE writes RGB; Skyrim SE and Fallout 4 write RGBA.
         let channels: u64 = if game == SaveGame::Skyrim && version < 12 { 3 } else { 4 };
-        let pixels = u64::from(width) * u64::from(height);
+        let pixels = u64::from(width).saturating_mul(u64::from(height));
         if pixels > MAX_PIXELS {
             return Err(Error::Invalid("screenshot size"));
         }
-        let mut data = vec![0u8; usize::try_from(pixels * channels).map_err(|_| Error::Invalid("screenshot size"))?];
+        let mut data =
+            vec![0u8; usize::try_from(pixels.saturating_mul(channels)).map_err(|_| Error::Invalid("screenshot size"))?];
         r.read_exact(&mut data)?;
         let rgba = if channels == 3 {
             data.as_chunks::<3>().0.iter().flat_map(|&[r, g, b]| [r, g, b, 255]).collect()
@@ -205,10 +206,11 @@ pub(crate) fn wstring(r: &mut impl Read) -> io::Result<String> {
 pub const fn unix_time(filetime: u64) -> i64 {
     // 100 ns ticks between 1601-01-01 and 1970-01-01.
     const EPOCH_DIFF: u64 = 116_444_736_000_000_000;
-    (filetime.saturating_sub(EPOCH_DIFF) / 10_000_000) as i64
+    filetime.saturating_sub(EPOCH_DIFF).div_euclid(10_000_000) as i64
 }
 
 #[cfg(test)]
+#[expect(clippy::arithmetic_side_effects, reason = "an overflow fails the test")]
 mod tests {
     use super::*;
 

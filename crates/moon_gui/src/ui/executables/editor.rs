@@ -55,7 +55,7 @@ fn move_program(exes: &mut [Program], from: usize, gap: usize) -> usize {
     // The insertion gap is measured before removing the source row.
     if gap > from {
         exes[from..gap].rotate_left(1);
-        gap - 1
+        gap.saturating_sub(1)
     } else {
         exes[gap..=from].rotate_right(1);
         gap
@@ -93,7 +93,7 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Program>, selected: &mut usize, env
                     && ui.ui_contains_pointer()
                 {
                     let gap = rows.partition_point(|r| r.center().y < pos.y);
-                    let y = rows.get(gap).map_or_else(|| rows[gap - 1].bottom(), |r| r.top());
+                    let y = rows.get(gap).map_or_else(|| rows[gap.saturating_sub(1)].bottom(), |r| r.top());
                     ui.painter().hline(ui.min_rect().x_range(), y, egui::Stroke::new(2.0, p.accent));
                     if ui.input(|i| i.pointer.primary_released()) {
                         *selected = move_program(exes, source.0, gap);
@@ -111,7 +111,7 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Program>, selected: &mut usize, env
                     let title = file.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
                     let binary = template(&file, env.game_dir);
                     exes.push(Program::new(Executable { title, binary, ..Executable::default() }, env.defaults));
-                    *selected = exes.len() - 1;
+                    *selected = exes.len().saturating_sub(1);
                 }
                 let has = *selected < exes.len();
                 if ui.add_enabled(has, Button::new(t(k::executables::REMOVE)).small().ghost()).clicked() {
@@ -119,12 +119,12 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Program>, selected: &mut usize, env
                     *selected = selected.saturating_sub(1);
                 }
                 if ui.add_enabled(has && *selected > 0, icons::small(Icon::Up)).clicked() {
-                    exes.swap(*selected, *selected - 1);
-                    *selected -= 1;
+                    exes.swap(*selected, selected.saturating_sub(1));
+                    *selected = selected.saturating_sub(1);
                 }
-                if ui.add_enabled(*selected + 1 < exes.len(), icons::small(Icon::Down)).clicked() {
-                    exes.swap(*selected, *selected + 1);
-                    *selected += 1;
+                if ui.add_enabled(selected.saturating_add(1) < exes.len(), icons::small(Icon::Down)).clicked() {
+                    exes.swap(*selected, selected.saturating_add(1));
+                    *selected = selected.saturating_add(1);
                 }
             });
         });
@@ -278,7 +278,7 @@ fn cpu_options(ui: &mut Ui, exe: &mut Executable) {
         );
     });
     let cpus = cpu_count();
-    let all = if cpus >= 64 { u64::MAX } else { (1u64 << cpus) - 1 };
+    let all = if cpus >= 64 { u64::MAX } else { !(u64::MAX << cpus) };
     let mut limit = exe.cpu_affinity.is_some();
     let switch = Switch::new(&mut limit, t(k::executables::LIMIT_CPUS));
     if ui.add(switch).on_hover_text(t(k::executables::LIMIT_CPUS_HINT)).changed() {

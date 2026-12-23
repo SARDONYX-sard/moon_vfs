@@ -49,7 +49,7 @@ impl App {
         for i in 0..ROWS {
             ui.horizontal(|ui| {
                 // Uneven names, as a real list has; the same every frame.
-                let name = 0.35 + 0.25 * ((i * 7 % 11) as f32 / 10.0);
+                let name = 0.35 + 0.25 * (i.saturating_mul(7).rem_euclid(11) as f32 / 10.0);
                 bar(ui, shade, 16.0, 16.0);
                 bar(ui, shade, width * name, 16.0);
                 ui.add_space(width * (0.55 - name).max(0.05));

@@ -66,7 +66,7 @@ impl App {
                         ui.input(|i| i.pointer.interact_pos()).is_some_and(|pos| pos.x > response.rect.center().x);
                     order.retain(|x| x != &payload.0);
                     if let Some(index) = order.iter().position(|x| x == &id) {
-                        order.insert(index + usize::from(after), payload.0.clone());
+                        order.insert(index.saturating_add(usize::from(after)), payload.0.clone());
                     }
                 }
                 if response.dnd_hover_payload::<ToolbarDrag>().is_some() {
@@ -162,7 +162,8 @@ impl App {
         let Some(session) = &self.session else { return };
         let exes = &session.instance.config.executables;
         for offset in 0..exes.len() {
-            let i = if side == ToolbarSide::Right { exes.len() - 1 - offset } else { offset };
+            let i =
+                if side == ToolbarSide::Right { exes.len().saturating_sub(1).saturating_sub(offset) } else { offset };
             let exe = &exes[i];
             if !exe.toolbar || exe.toolbar_side != side {
                 continue;

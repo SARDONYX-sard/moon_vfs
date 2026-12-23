@@ -77,16 +77,13 @@ pub fn hostfxr_in(dotnet_root: &Path) -> Option<PathBuf> {
 
 /// The relative address of the entry point of the PE image whose start is `image`.
 pub fn entry_rva(image: &[u8]) -> Option<u32> {
-    let u32_at = |at: usize| Some(u32::from_le_bytes(image.get(at..at + 4)?.try_into().ok()?));
+    let u32_at = |d: &[u8], at: usize| Some(u32::from_le_bytes(*d.get(at..)?.first_chunk()?));
     if image.get(..2)? != b"MZ" {
         return None;
     }
-    let pe = u32_at(0x3C)? as usize;
-    if image.get(pe..pe + 4)? != b"PE\0\0" {
-        return None;
-    }
-    // Signature (4) + file header (20); the entry point is at 16 in the optional header.
-    u32_at(pe + 24 + 16).filter(|&rva| rva != 0)
+    let headers = image.get(u32_at(image, 0x3C)? as usize..)?.strip_prefix(b"PE\0\0")?;
+    // The file header (20); the entry point is at 16 in the optional header.
+    u32_at(headers, 20 + 16).filter(|&rva| rva != 0)
 }
 
 #[cfg(test)]

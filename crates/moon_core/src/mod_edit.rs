@@ -156,7 +156,7 @@ pub fn apply(root: &Path, files: &[String], edits: &[FileEdit]) -> Result<()> {
         }
     }
 
-    let mut moved = 0;
+    let mut moved = 0usize;
     let mut placed = Vec::new();
     let mut created = Vec::new();
     let result = (|| {
@@ -167,7 +167,7 @@ pub fn apply(root: &Path, files: &[String], edits: &[FileEdit]) -> Result<()> {
             let parent = backup.parent().unwrap_or(&original);
             fs::create_dir_all(parent).at(parent)?;
             fs::rename(&source, &backup).at(&source)?;
-            moved += 1;
+            moved = moved.saturating_add(1);
         }
 
         for (i, edit) in paths.iter().enumerate() {

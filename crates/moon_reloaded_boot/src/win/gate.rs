@@ -100,7 +100,7 @@ pub(super) fn install() {
     // SAFETY: a mapped image starts with its headers, at least one readable page.
     let headers = unsafe { std::slice::from_raw_parts(base as *const u8, 0x1000) };
     let Some(rva) = entry_rva(headers) else { return };
-    let entry = base + rva as usize;
+    let entry = base.saturating_add(rva as usize);
     // SAFETY: `SAVED` is only read by `gate`, which cannot run before the jump below exists.
     unsafe { std::ptr::copy_nonoverlapping(entry as *const u8, SAVED.0.get().cast::<u8>(), PATCH_LEN) };
     ENTRY.store(entry, Ordering::Release);

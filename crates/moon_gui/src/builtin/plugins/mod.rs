@@ -199,8 +199,10 @@ impl PluginsPanel {
                     .on_hover_text(t(k::plugins::MOVE_DOWN))
                     .clicked()
                 {
-                    let next =
-                        list[first + 1..].iter().position(|p| !plugins.is_locked(p)).map_or(first, |n| first + n + 1);
+                    let next = list[first.saturating_add(1)..]
+                        .iter()
+                        .position(|p| !plugins.is_locked(p))
+                        .map_or(first, |n| first.saturating_add(n).saturating_add(1));
                     self.push(ctx, Request::MovePlugins(names, next));
                 }
             }
@@ -237,7 +239,7 @@ impl PluginsPanel {
     /// Order the shown plugin indexes by the header's column.
     fn sort_rows(&self, session: &Session, shown: &mut [usize], sort: SortBy) {
         let list = session.plugins().plugins();
-        let flag = |i: usize| u8::from(list[i].header.master) * 2 + u8::from(list[i].header.light);
+        let flag = |i: usize| (list[i].header.master, list[i].header.light);
         match sort.column {
             row::NAME => shown.sort_by_cached_key(|&i| list[i].name.to_lowercase()),
             row::ORIGIN => shown.sort_by_cached_key(|&i| self.derived.origin[i].to_lowercase()),

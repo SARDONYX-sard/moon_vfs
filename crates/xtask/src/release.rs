@@ -86,18 +86,20 @@ fn is_version(text: &str) -> bool {
 /// The byte range and value of `version = "…"` in `[workspace.package]`.
 pub(crate) fn find_version(toml: &str) -> Option<(std::ops::Range<usize>, &str)> {
     let section = toml.find("[workspace.package]")?;
-    let end = toml[section + 1..].find("\n[").map_or(toml.len(), |i| section + 1 + i);
+    let end = toml[section..].find("\n[").map_or(toml.len(), |i| section.saturating_add(i));
+    // The end of the line looked at.
     let mut at = section;
     for line in toml[section..end].split_inclusive('\n') {
+        at = at.saturating_add(line.len());
         let trimmed = line.trim_start();
         if let Some(rest) = trimmed.strip_prefix("version")
             && let Some(value) = rest.trim_start().strip_prefix('=')
         {
-            let open = at + line.len() - value.len() + value.find('"')? + 1;
-            let close = open + toml[open..].find('"')?;
-            return Some((open..close, &toml[open..close]));
+            let (_, rest) = value.split_once('"')?;
+            let (version, _) = rest.split_once('"')?;
+            let open = at.saturating_sub(rest.len());
+            return Some((open..open.saturating_add(version.len()), version));
         }
-        at += line.len();
     }
     None
 }

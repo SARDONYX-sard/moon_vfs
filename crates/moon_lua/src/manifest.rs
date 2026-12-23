@@ -130,7 +130,7 @@ fn game_db(t: Option<Table>) -> mlua::Result<Vec<serde_json::Value>> {
         .enumerate()
         .map(|(i, game)| {
             crate::json::to_json(&LuaValue::Table(game?))
-                .map_err(|e| mlua::Error::runtime(format!("game_db[{}]: {e}", i + 1)))
+                .map_err(|e| mlua::Error::runtime(format!("game_db[{}]: {e}", i.saturating_add(1))))
         })
         .collect()
 }
@@ -151,7 +151,7 @@ impl Info {
         let game_db = game_db(t.get("game_db")?)?;
         for (i, game) in game_db.iter().enumerate() {
             permission::check_game(game, &permissions)
-                .map_err(|e| mlua::Error::runtime(format!("game_db[{}]: {e}", i + 1)))?;
+                .map_err(|e| mlua::Error::runtime(format!("game_db[{}]: {e}", i.saturating_add(1))))?;
         }
         let tool = match t.get::<Option<Table>>("tool")? {
             Some(tool) => Some(tool.get::<Option<String>>("title")?.unwrap_or_else(|| id.clone())),

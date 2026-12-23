@@ -96,7 +96,7 @@ fn plugin(flags: u32, masters: &[&str]) -> Vec<u8> {
     let mut data = Vec::new();
     for m in masters {
         data.extend_from_slice(b"MAST");
-        data.extend_from_slice(&u16::try_from(m.len() + 1).unwrap_or(0).to_le_bytes());
+        data.extend_from_slice(&u16::try_from(m.len().saturating_add(1)).unwrap_or(0).to_le_bytes());
         data.extend_from_slice(m.as_bytes());
         data.push(0);
     }

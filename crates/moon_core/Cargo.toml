@@ -13,6 +13,7 @@ moon_game_db.workspace  = true
 moon_archive.workspace  = true
 moon_fomod.workspace    = true
 dirs.workspace          = true
+jiff.workspace          = true
 serde_json.workspace    = true
 moon_overlay.workspace  = true
 moon_reloaded.workspace = true

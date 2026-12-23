@@ -233,7 +233,7 @@ fn show_import_progress(ui: &mut egui::Ui, progress: &ImportProgress) {
         &[
             ("done", &done.to_string()),
             ("total", &total.to_string()),
-            ("left", &(total - done).to_string()),
+            ("left", &total.saturating_sub(done).to_string()),
             ("name", name),
         ],
     );

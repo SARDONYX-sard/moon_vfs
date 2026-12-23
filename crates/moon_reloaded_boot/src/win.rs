@@ -279,7 +279,7 @@ fn find_hostfxr() -> Option<PathBuf> {
 fn registry_string(key: &str, value: &str) -> Option<OsString> {
     let (key, value) = (wide(OsStr::new(key)), wide(OsStr::new(value)));
     let mut buffer = vec![0u16; 1024];
-    let mut size = (buffer.len() * 2) as u32;
+    let mut size = size_of_val(&buffer[..]) as u32;
     // SAFETY: NUL-terminated names; `buffer` holds `size` bytes.
     let rc = unsafe {
         RegGetValueW(
@@ -295,7 +295,7 @@ fn registry_string(key: &str, value: &str) -> Option<OsString> {
     if rc != 0 {
         return None;
     }
-    let len = (size as usize / 2).saturating_sub(1).min(buffer.len());
+    let len = (size as usize).div_euclid(2).saturating_sub(1).min(buffer.len());
     Some(OsString::from_wide(&buffer[..len]))
 }
 

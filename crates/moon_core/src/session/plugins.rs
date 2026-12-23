@@ -268,7 +268,7 @@ fn merge_order(current: &Stored, remembered: &Stored) -> Stored {
             .iter()
             .rev()
             .find_map(|(prev, _)| out.iter().position(|(n, _)| n.eq_ignore_ascii_case(prev)))
-            .map_or(0, |p| p + 1);
+            .map_or(0, |p| p.saturating_add(1));
         out.insert(at, (name.clone(), *enabled));
     }
     Stored(out)

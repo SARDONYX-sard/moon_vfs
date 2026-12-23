@@ -32,7 +32,7 @@ pub(super) fn show(ui: &mut Ui, task: &Task, others: usize, width: f32) {
 fn line(task: &Task, others: usize) -> String {
     let mut parts = vec![task.text.clone()];
     let step = task.step();
-    if let Some(percent) = (step.bytes.min(step.total_bytes) * 100).checked_div(step.total_bytes) {
+    if let Some(percent) = step.bytes.min(step.total_bytes).saturating_mul(100).checked_div(step.total_bytes) {
         parts.push(format!("{percent}%"));
         let files = [("done", step.files.to_string()), ("total", step.total_files.to_string())];
         parts.push(tf(k::task::FILES, &files.each_ref().map(|(k, v)| (*k, v.as_str()))));

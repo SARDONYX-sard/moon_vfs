@@ -124,7 +124,7 @@ impl Log {
     pub(crate) fn poll_usvfs(&mut self) {
         let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
         if !pending.is_empty() {
-            let discard = (self.lines.len() + pending.len()).saturating_sub(KEEP);
+            let discard = self.lines.len().saturating_add(pending.len()).saturating_sub(KEEP);
             self.lines.drain(..discard);
             self.lines.append(&mut pending);
         }
@@ -158,11 +158,8 @@ impl Log {
     /// `mm:ss` (or `h:mm:ss`) since the program started.
     fn stamp(&self, at: Instant) -> String {
         let s = at.duration_since(self.start).as_secs();
-        if s >= 3600 {
-            format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
-        } else {
-            format!("{:02}:{:02}", s / 60, s % 60)
-        }
+        let (h, m, s) = (s.div_euclid(3600), s.div_euclid(60).rem_euclid(60), s.rem_euclid(60));
+        if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m:02}:{s:02}") }
     }
 
     fn visible(&self, threshold: LogLevel) -> impl Iterator<Item = &LogLine> {

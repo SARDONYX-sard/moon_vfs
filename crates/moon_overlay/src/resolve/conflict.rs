@@ -52,11 +52,11 @@ pub(super) fn compute<'a>(file_counts: &[u32], slots: impl Iterator<Item = &'a S
 
     for slot in slots.filter(|s| !s.hidden.is_empty()) {
         let winner = &mut out[slot.winner as usize];
-        winner.overwrites += 1;
+        winner.overwrites = winner.overwrites.saturating_add(1);
         winner.wins_over.extend_from_slice(&slot.hidden);
         for &loser in &slot.hidden {
             let loser = &mut out[loser as usize];
-            loser.overwritten += 1;
+            loser.overwritten = loser.overwritten.saturating_add(1);
             loser.loses_to.push(slot.winner);
         }
     }

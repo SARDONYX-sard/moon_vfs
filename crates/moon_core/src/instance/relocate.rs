@@ -41,8 +41,8 @@ fn split_steam_path(dir: &Path) -> Option<(String, PathBuf)> {
     let parts: Vec<Component<'_>> = dir.components().collect();
     let is = |c: &Component<'_>, name: &str| c.as_os_str().eq_ignore_ascii_case(name);
     let at = parts.windows(2).position(|w| is(&w[0], "steamapps") && is(&w[1], "common"))?;
-    let app = parts.get(at + 2)?.as_os_str().to_str()?.to_owned();
-    Some((app, parts[at + 3..].iter().collect()))
+    let [_, _, app, below @ ..] = parts.get(at..)? else { return None };
+    Some((app.as_os_str().to_str()?.to_owned(), below.iter().collect()))
 }
 
 fn slashed(path: &Path) -> String {

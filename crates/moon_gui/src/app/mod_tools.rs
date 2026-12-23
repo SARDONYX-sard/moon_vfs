@@ -88,7 +88,7 @@ impl App {
         }
         // Several archives dropped on a row: the next one goes after this one.
         if self.install_chain > 0 {
-            self.install_chain -= 1;
+            self.install_chain = self.install_chain.saturating_sub(1);
             self.install_near = Some((id, Side::After));
         }
     }

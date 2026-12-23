@@ -43,29 +43,30 @@ impl Archive {
         });
 
         let count = sorted.len() as u64;
-        let uri_list = u64::from(HEADER_SIZE) + align_above(count * u64::from(FILE_HEADER_SIZE), POINTER);
+        let table_len = count.saturating_mul(u64::from(FILE_HEADER_SIZE));
+        let uri_list = u64::from(HEADER_SIZE).saturating_add(align_above(table_len, POINTER));
         let mut placed: Vec<Placed<'_>> = Vec::with_capacity(sorted.len());
         let mut at = 0;
         for &(id, entry) in &sorted {
-            let uri_offset = u32::try_from(uri_list + at).map_err(|_| too_big())?;
-            at += align_above(entry.uri.len() as u64, POINTER);
+            let uri_offset = u32::try_from(uri_list.saturating_add(at)).map_err(|_| too_big())?;
+            at = at.saturating_add(align_above(entry.uri.len() as u64, POINTER));
             placed.push(Placed { id, entry, uri_offset, path_offset: 0, data_offset: 0, processed_size: 0, key: 0 });
         }
-        let path_list = align_above(uri_list + at, POINTER);
+        let path_list = align_above(uri_list.saturating_add(at), POINTER);
         at = 0;
         for p in &mut placed {
-            p.path_offset = u32::try_from(path_list + at).map_err(|_| too_big())?;
-            at += align_above(p.entry.relative_path.len() as u64, POINTER);
+            p.path_offset = u32::try_from(path_list.saturating_add(at)).map_err(|_| too_big())?;
+            at = at.saturating_add(align_above(p.entry.relative_path.len() as u64, POINTER));
         }
-        let data_start = align_above(path_list + at, u64::from(BLOCK_SIZE));
+        let data_start = align_above(path_list.saturating_add(at), u64::from(BLOCK_SIZE));
         at = 0;
         for p in &mut placed {
             let len = p.entry.data.len();
             p.processed_size = u32::try_from(len).map_err(|_| too_big())?;
-            p.data_offset = data_start + at;
+            p.data_offset = data_start.saturating_add(at);
             let processed = p.entry.flags & (file_flags::COMPRESSED | file_flags::ENCRYPTED) != 0;
             p.key = if processed { p.entry.key } else { 0 };
-            at += align_above(len, u64::from(BLOCK_SIZE));
+            at = at.saturating_add(align_above(len, u64::from(BLOCK_SIZE)));
         }
 
         let mut version = self.version;
@@ -85,8 +86,8 @@ impl Archive {
             self.flags,
             CHUNK_SIZE,
         ];
-        for (i, v) in fields.iter().enumerate() {
-            header[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+        for (to, v) in header.as_chunks_mut::<4>().0.iter_mut().zip(fields) {
+            *to = v.to_le_bytes();
         }
         let archive_hash = hash::header_hash(&header);
         header[40..48].copy_from_slice(&archive_hash.to_le_bytes());
@@ -127,7 +128,7 @@ impl Archive {
             out.write_all(&[p.entry.localization_type, p.entry.locale])?;
             out.write_all(&p.key.to_le_bytes())?;
         }
-        let mut written = u64::from(HEADER_SIZE) + count * u64::from(FILE_HEADER_SIZE);
+        let mut written = u64::from(HEADER_SIZE).saturating_add(table_len);
         pad_to(&mut out, &mut written, uri_list)?;
         for p in &placed {
             write_string(&mut out, &mut written, &p.entry.uri)?;
@@ -139,11 +140,11 @@ impl Archive {
         pad_to(&mut out, &mut written, data_start)?;
         for p in &placed {
             copy_data(&mut out, &p.entry.data)?;
-            written += u64::from(p.processed_size);
+            written = written.saturating_add(u64::from(p.processed_size));
             pad_to(
                 &mut out,
                 &mut written,
-                p.data_offset + align_above(u64::from(p.processed_size), u64::from(BLOCK_SIZE)),
+                p.data_offset.saturating_add(align_above(u64::from(p.processed_size), u64::from(BLOCK_SIZE))),
             )?;
         }
         out.flush()
@@ -152,17 +153,17 @@ impl Archive {
 
 fn write_string(out: &mut impl Write, written: &mut u64, value: &str) -> io::Result<()> {
     out.write_all(value.as_bytes())?;
-    let end = *written + align_above(value.len() as u64, POINTER);
-    *written += value.len() as u64;
+    let end = written.saturating_add(align_above(value.len() as u64, POINTER));
+    *written = written.saturating_add(value.len() as u64);
     pad_to(out, written, end)
 }
 
 fn pad_to(out: &mut impl Write, written: &mut u64, end: u64) -> io::Result<()> {
     const ZEROS: [u8; 512] = [0; 512];
     while *written < end {
-        let n = usize::try_from((end - *written).min(ZEROS.len() as u64)).unwrap_or(ZEROS.len());
+        let n = usize::try_from(end.saturating_sub(*written).min(ZEROS.len() as u64)).unwrap_or(ZEROS.len());
         out.write_all(&ZEROS[..n])?;
-        *written += n as u64;
+        *written = written.saturating_add(n as u64);
     }
     Ok(())
 }

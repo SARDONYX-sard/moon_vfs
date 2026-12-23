@@ -53,7 +53,7 @@ impl ModInfo {
             icons::menu(ui, Icon::Menu, t(k::mod_info::VISIBLE_TABS), |ui| menu(ui, show_files));
             let labels =
                 [t(k::common::COL_CONFLICTS), hidden, t(k::common::GENERAL), t(k::settings::NEXUS_TAB), file_tree];
-            let len = FILES_TAB + usize::from(before);
+            let len = FILES_TAB.saturating_add(usize::from(before));
             egui::ScrollArea::horizontal()
                 .id_salt("mod_info_tabs")
                 .show(ui, |ui| widgets::segmented(ui, "mod_info_tab", &mut self.tab, &labels[..len], true))
@@ -172,7 +172,7 @@ impl App {
                     let ids = self.rows.visible_ids();
                     let at = ids.iter().position(|i| *i == info.id);
                     let prev = at.and_then(|a| a.checked_sub(1)).and_then(|a| ids.get(a));
-                    let next = at.and_then(|a| ids.get(a + 1));
+                    let next = at.and_then(|a| ids.get(a.saturating_add(1)));
                     if ui.add_enabled(prev.is_some(), Button::new(t(k::mod_info::PREVIOUS)).ghost()).clicked() {
                         go = prev.copied();
                     }

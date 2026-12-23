@@ -110,14 +110,14 @@ impl Tokens<'_> {
 
     fn quoted(&mut self) -> Option<Token> {
         let mut out = String::new();
-        let mut chars = self.rest[1..].char_indices();
-        while let Some((i, c)) = chars.next() {
+        let mut chars = self.rest[1..].chars();
+        while let Some(c) = chars.next() {
             match c {
                 '"' => {
-                    self.rest = &self.rest[1 + i + 1..];
+                    self.rest = chars.as_str();
                     return Some(Token::Str(out));
                 }
-                '\\' => match chars.next()?.1 {
+                '\\' => match chars.next()? {
                     'n' => out.push('\n'),
                     't' => out.push('\t'),
                     other => out.push(other),

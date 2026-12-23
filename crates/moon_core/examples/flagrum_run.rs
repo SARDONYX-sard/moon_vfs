@@ -100,9 +100,9 @@ fn run() -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     println!("started pid {}; running {seconds} s", running.pid());
     let launched_at = std::time::Instant::now();
-    let deadline = launched_at + Duration::from_secs(seconds);
+    let limit = Duration::from_secs(seconds);
     let mut pids = vec![running.pid()];
-    while std::time::Instant::now() < deadline {
+    while launched_at.elapsed() < limit {
         pids.extend(backend.hooked_processes());
         pids.sort_unstable();
         pids.dedup();

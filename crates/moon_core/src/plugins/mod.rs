@@ -29,7 +29,8 @@ use crate::ModId;
 pub fn set_file_times(files: &[PathBuf]) -> std::io::Result<()> {
     const START: u64 = 1_009_843_200; // 2002-01-01
     for (i, path) in (0u64..).zip(files) {
-        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(START + i * 60);
+        let since_epoch = std::time::Duration::from_secs(START.saturating_add(i.saturating_mul(60)));
+        let time = std::time::UNIX_EPOCH.checked_add(since_epoch).ok_or(std::io::ErrorKind::InvalidInput)?;
         let file = std::fs::File::options().write(true).open(path);
         file.and_then(|f| f.set_modified(time))
             .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", path.display())))?;
@@ -108,7 +109,7 @@ impl PluginList {
         let regular = self.plugins.split_off(regular);
         let masters = self.plugins.split_off(first);
         for group in [masters, regular] {
-            let end = self.plugins.len() + group.len();
+            let end = self.plugins.len().saturating_add(group.len());
             let mut fixed = Vec::new();
             let mut free = Vec::new();
             for p in group {
@@ -120,7 +121,7 @@ impl PluginList {
             }
             fixed.sort_by(|(a, p), (b, q)| a.cmp(b).then_with(|| p.name.cmp(&q.name)));
             let mut free = free.into_iter();
-            let latest_slots = end - fixed.len()..end;
+            let latest_slots = end.saturating_sub(fixed.len())..end;
             for (latest, (at, plugin)) in latest_slots.zip(fixed) {
                 // Leave room for later locks if the list shrank or positions collide.
                 self.plugins.extend(free.by_ref().take(at.min(latest).saturating_sub(self.plugins.len())));
@@ -207,11 +208,13 @@ impl PluginList {
                     return None;
                 }
                 if light_supported && p.header.light {
-                    light += 1;
-                    Some(format!("FE:{:03X}", light - 1))
+                    let index = light;
+                    light = light.saturating_add(1);
+                    Some(format!("FE:{index:03X}"))
                 } else {
-                    regular += 1;
-                    Some(format!("{:02X}", regular - 1))
+                    let index = regular;
+                    regular = regular.saturating_add(1);
+                    Some(format!("{index:02X}"))
                 }
             })
             .collect()

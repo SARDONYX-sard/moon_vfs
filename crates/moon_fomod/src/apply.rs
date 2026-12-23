@@ -39,7 +39,8 @@ pub fn apply(plan: &[FileEntry], src: &Path, dst: &Path) -> Result<()> {
     }
     let mut uses: BTreeMap<&Path, usize> = BTreeMap::new();
     for (path, _) in targets.values() {
-        *uses.entry(path.as_path()).or_default() += 1;
+        let count = uses.entry(path.as_path()).or_default();
+        *count = count.saturating_add(1);
     }
     let mut copies: Vec<(&PathBuf, PathBuf)> = Vec::new();
     for (path, dest) in targets.values() {

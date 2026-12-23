@@ -43,7 +43,11 @@ impl Session {
         let mut winners: FxHashMap<String, PlannedFile> = FxHashMap::default();
         let mut add = |key: &str, rel: &str, dir: &Path| {
             // The folded name is as long as the name (ASCII): the rest is the path in the game folder.
-            let (Some(key), Some(inner)) = (key.get(DIR.len() + 1..), rel.get(DIR.len() + 1..)) else { return };
+            let (Some(key), Some(inner)) =
+                (key.get(DIR.len().saturating_add(1)..), rel.get(DIR.len().saturating_add(1)..))
+            else {
+                return;
+            };
             let source = dir.join(&rel[..DIR.len()]).join(inner);
             winners.insert(key.to_owned(), PlannedFile { rel: inner.to_owned(), source });
         };

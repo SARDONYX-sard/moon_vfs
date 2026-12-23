@@ -114,7 +114,7 @@ impl ClientLaunch {
                 last_active = Some(now);
             } else if let Some(last) = last_active {
                 // Bridge short gaps between a launcher exiting and the game starting.
-                if now - last >= Duration::from_secs(2) {
+                if now.saturating_sub(last) >= Duration::from_secs(2) {
                     return Ok(exit);
                 }
             } else if launched.stopped() || now >= Duration::from_secs(180) {
@@ -159,11 +159,11 @@ impl ProcessLog {
         }
         let Some(end) = bytes.iter().rposition(|&b| b == b'\n') else {
             if bytes.len() == 65536 {
-                self.offset += 65536;
+                self.offset = self.offset.saturating_add(65536);
             }
             return Vec::new();
         };
-        self.offset += end as u64 + 1;
+        self.offset = self.offset.saturating_add(end as u64).saturating_add(1);
         let prefix = format!("AppID {id} adding PID ");
         String::from_utf8_lossy(&bytes[..end])
             .lines()

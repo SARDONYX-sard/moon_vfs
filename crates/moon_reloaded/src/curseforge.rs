@@ -20,7 +20,7 @@ const API: &str = "https://api.curseforge.com/v1";
 
 /// The request of the `index`th page of 50 of CurseForge's games (to find a game by its slug).
 pub fn games_url(index: u32) -> String {
-    format!("{API}/games?index={}&pageSize={PER_PAGE}", index * PER_PAGE)
+    format!("{API}/games?index={}&pageSize={PER_PAGE}", index.saturating_mul(PER_PAGE))
 }
 
 /// The id of the game with `slug` in a games answer, and whether more pages follow.
@@ -32,14 +32,14 @@ pub fn game_id(bytes: &[u8], slug: &str) -> (Option<u32>, bool) {
         slug: String,
     }
     let answer: Answer<Game> = serde_json::from_slice(bytes).unwrap_or_default();
-    let more = answer.pagination.index + answer.pagination.result_count < answer.pagination.total_count;
+    let more = answer.pagination.index.saturating_add(answer.pagination.result_count) < answer.pagination.total_count;
     (answer.data.into_iter().find(|g| g.slug == slug).map(|g| g.id), more)
 }
 
 /// The search request of `page` (from 1) for `game`: the most popular mods, or those matching
 /// `text`.
 pub fn search_url(game: u32, page: u32, text: &str) -> String {
-    let index = page.saturating_sub(1) * PER_PAGE;
+    let index = page.saturating_sub(1).saturating_mul(PER_PAGE);
     let mut url =
         format!("{API}/mods/search?gameId={game}&index={index}&pageSize={PER_PAGE}&sortField=2&sortOrder=desc");
     let text = text.trim();

@@ -77,7 +77,7 @@ impl Ini {
             Some(index) => index,
             None => {
                 self.sections.push((name.to_owned(), Vec::new()));
-                self.sections.len() - 1
+                self.sections.len().saturating_sub(1)
             }
         };
         &mut self.sections[index].1
@@ -145,7 +145,7 @@ fn digits(chars: &mut std::iter::Peekable<std::str::Chars<'_>>, radix: u32, max:
     for _ in 0..max {
         match chars.peek().and_then(|c| c.to_digit(radix)) {
             Some(d) => {
-                value = value * radix + d;
+                value = value.saturating_mul(radix).saturating_add(d);
                 chars.next();
             }
             None => break,

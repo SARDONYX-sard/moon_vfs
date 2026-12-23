@@ -124,7 +124,7 @@ fn files_below(dir: &Path, depth: usize) -> Vec<std::path::PathBuf> {
     for entry in entries.filter_map(|e| e.ok()) {
         match entry.file_type() {
             Ok(t) if t.is_file() => files.push(entry.path()),
-            Ok(t) if t.is_dir() && depth > 0 => files.extend(files_below(&entry.path(), depth - 1)),
+            Ok(t) if t.is_dir() && depth > 0 => files.extend(files_below(&entry.path(), depth.saturating_sub(1))),
             _ => {}
         }
     }
@@ -382,7 +382,7 @@ fn tooltip(
             ui.label(RichText::new(*name).color(p.danger));
         }
         if missing.len() > 20 {
-            ui.label(RichText::new(format!("… +{}", missing.len() - 20)).color(p.danger));
+            ui.label(RichText::new(format!("… +{}", missing.len().saturating_sub(20))).color(p.danger));
         }
     }
     if let Some(texture) = &detail.shot {

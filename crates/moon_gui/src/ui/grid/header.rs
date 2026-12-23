@@ -93,7 +93,7 @@ pub(super) fn show(
             reorder = reorder.or_else(|| drag_title(ui, &resp, column.id()));
             resp.context_menu(|ui| egui_glass::frost::menu(ui, |ui| column_menu(ui, session, registry, view)));
         }
-        let next = cols.get(at + 1).map(|&(i, w)| (columns[i].id(), w));
+        let next = cols.get(at.saturating_add(1)).map(|&(i, w)| (columns[i].id(), w));
         edges.push((cell, column.id(), next));
     }
     // A border between titles, as a table has.
@@ -154,7 +154,7 @@ fn drop_column(ui: &Ui, cells: &[Rect], shown: &[&str], id: &str, pointer_x: f32
     if ui.input(|i| i.pointer.any_released()) {
         let from = shown.iter().position(|c| *c == id).unwrap_or(0);
         // Taking the column out first shifts the gaps after it by one.
-        let to = if to > from { to - 1 } else { to };
+        let to = if to > from { to.saturating_sub(1) } else { to };
         view.columns.move_to(shown, id, to);
     }
 }

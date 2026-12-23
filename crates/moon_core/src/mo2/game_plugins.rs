@@ -50,7 +50,7 @@ pub fn scan(dir: &Path) -> Vec<GameDef> {
             let path = entry.path();
             if entry.file_type().is_ok_and(|t| t.is_dir()) {
                 if depth < 5 {
-                    stack.push((path, depth + 1));
+                    stack.push((path, depth.saturating_add(1)));
                 }
                 continue;
             }

@@ -254,7 +254,7 @@ impl Editor {
         let (up, down, remove) = ui
             .horizontal_wrapped(|ui| {
                 let up = selection.as_ref().is_some_and(|(i, _)| **i > 0);
-                let down = selection.as_ref().is_some_and(|(i, rows)| **i + 1 < rows.len());
+                let down = selection.as_ref().is_some_and(|(i, rows)| i.saturating_add(1) < rows.len());
                 let mut button = |enabled, key| ui.add_enabled(enabled, Button::new(t(key)).small()).clicked();
                 (
                     button(up, k::plugins::MOVE_UP),
@@ -269,7 +269,7 @@ impl Editor {
             siblings.remove(*index);
             self.selected = None;
         } else if up || down {
-            let next = if up { *index - 1 } else { *index + 1 };
+            let next = if up { index.saturating_sub(1) } else { index.saturating_add(1) };
             siblings.swap(*index, next);
             *index = next;
         } else {
@@ -337,7 +337,7 @@ impl Editor {
                 if let Some(ModMenuItem::QuickActions { quick_actions }) = item_at(items, &path) {
                     path.push(quick_actions.len());
                 } else if let Some(index) = path.last_mut() {
-                    *index += 1;
+                    *index = index.saturating_add(1);
                 }
                 path
             },
@@ -512,7 +512,10 @@ fn move_item(items: &mut Vec<ModMenuItem>, drop: Drop) -> Option<Vec<usize>> {
     let mut target = drop.target;
     match drop.placement {
         Placement::Before => {}
-        Placement::After => *target.last_mut()? += 1,
+        Placement::After => {
+            let last = target.last_mut()?;
+            *last = last.saturating_add(1);
+        }
         Placement::Inside => {
             let children = match item_at(items, &target)? {
                 ModMenuItem::Submenu { items, .. } | ModMenuItem::QuickActions { quick_actions: items } => items,
@@ -529,9 +532,9 @@ fn move_item(items: &mut Vec<ModMenuItem>, drop: Drop) -> Option<Vec<usize>> {
                 return None;
             }
             let item = remove_at(items, &source)?;
-            let level = source.len() - 1;
+            let level = source.len().saturating_sub(1);
             if target.len() > level && target[..level] == source[..level] && source[level] < target[level] {
-                target[level] -= 1;
+                target[level] = target[level].saturating_sub(1);
             }
             item
         }

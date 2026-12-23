@@ -52,7 +52,7 @@ fn a_written_archive_reads_back_with_its_files_and_data() {
     assert_eq!(data(a), b"zipped");
     assert_eq!(data(gone), b"deleted");
     assert!(data(reference).is_empty());
-    assert_eq!(bytes.len() % BLOCK_SIZE as usize, 0, "data is padded to blocks");
+    assert!(bytes.len().is_multiple_of(BLOCK_SIZE as usize), "data is padded to blocks");
 }
 
 #[test]

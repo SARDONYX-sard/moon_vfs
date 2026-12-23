@@ -21,7 +21,7 @@ impl Tree {
         packed: &packed::Index,
     ) -> Self {
         let overlay = session.overlay();
-        let capacity = overlay.len() + game.map_or(0, ModFiles::len);
+        let capacity = overlay.len().saturating_add(game.map_or(0, ModFiles::len));
         let mut tree = Self {
             nodes: vec![Node {
                 name: "".into(),
@@ -52,7 +52,7 @@ impl Tree {
         for file in game.map(ModFiles::iter).into_iter().flatten() {
             if !tree.by_key.contains_key(&file.key) {
                 tree.add(&mut dirs, open, &file.key, &file.rel, GAME, Box::default(), true);
-                tree.game_only += 1;
+                tree.game_only = tree.game_only.saturating_add(1);
             }
         }
         for (index, (source, paths)) in packed.files.iter().enumerate() {
@@ -91,13 +91,13 @@ impl Tree {
     ) {
         let mut parent = 0u32;
         // Walk the folded key and the display path together: same separators.
-        let mut end = 0;
-        let mut rel_end = 0;
+        let mut end = 0usize;
+        let mut rel_end = 0usize;
         let (mut kparts, mut rparts) = (key.split('/'), rel.split('/'));
         for _ in 0..key.matches('/').count() {
             let (k, r) = (kparts.next().unwrap_or_default(), rparts.next().unwrap_or_default());
-            end += k.len() + usize::from(end != 0);
-            rel_end += r.len() + usize::from(rel_end != 0);
+            end = end.saturating_add(k.len()).saturating_add(usize::from(end != 0));
+            rel_end = rel_end.saturating_add(r.len()).saturating_add(usize::from(rel_end != 0));
             let folder = &key[..end];
             parent = if let Some(&node) = dirs.get(folder) {
                 node
@@ -107,7 +107,7 @@ impl Tree {
                     name: r.into(),
                     key: folder.into(),
                     rel: rel[..rel_end].into(),
-                    depth: self.nodes[parent as usize].depth + 1,
+                    depth: self.nodes[parent as usize].depth.saturating_add(1),
                     open: open.contains(folder),
                     conflicts: 0,
                     sample: winner,
@@ -134,7 +134,7 @@ impl Tree {
         }
         let overlay = session.overlay();
         // The game-only files stay as they are; every other item must be in the overlay.
-        let same = overlay.len() + self.game_only == self.items.len()
+        let same = overlay.len().saturating_add(self.game_only) == self.items.len()
             && overlay
                 .iter()
                 .all(|(key, _)| self.by_key.get(&key).is_some_and(|&i| self.items[i as usize].winner != GAME));

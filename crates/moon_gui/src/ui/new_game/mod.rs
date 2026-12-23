@@ -113,7 +113,8 @@ fn steps_header(ui: &mut egui::Ui, step: &Step, p: &Palette) {
                 ui.label(egui::RichText::new("›").color(p.text3));
             }
             let (fill, text) = if i == at { (p.accent, p.on_accent()) } else { (p.fill2, p.text3) };
-            let badge = egui::RichText::new(format!(" {} ", i + 1)).color(text).background_color(fill).strong();
+            let badge =
+                egui::RichText::new(format!(" {} ", i.saturating_add(1))).color(text).background_color(fill).strong();
             ui.label(badge);
             ui.label(egui::RichText::new(title).color(if i == at { p.text } else { p.text3 }));
         }

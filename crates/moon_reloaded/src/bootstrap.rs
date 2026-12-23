@@ -78,15 +78,12 @@ pub fn is_64bit(program: &Path) -> Option<bool> {
 
 /// The `Machine` field of a PE image's header in `head` (the start of the file).
 fn pe_machine(head: &[u8]) -> Option<u16> {
-    let u32_at = |at: usize| Some(u32::from_le_bytes(head.get(at..at + 4)?.try_into().ok()?));
     if head.get(..2)? != b"MZ" {
         return None;
     }
-    let pe = u32_at(0x3C)? as usize;
-    if head.get(pe..pe + 4)? != b"PE\0\0" {
-        return None;
-    }
-    Some(u16::from_le_bytes(head.get(pe + 4..pe + 6)?.try_into().ok()?))
+    let pe = u32::from_le_bytes(*head.get(0x3C..)?.first_chunk()?) as usize;
+    let file_header = head.get(pe..)?.strip_prefix(b"PE\0\0")?;
+    Some(u16::from_le_bytes(*file_header.first_chunk()?))
 }
 
 #[cfg(test)]

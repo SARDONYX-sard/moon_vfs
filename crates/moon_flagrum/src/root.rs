@@ -131,8 +131,8 @@ pub fn parse_guid(text: &str) -> Option<Guid> {
         return None;
     }
     let mut b = [0u8; 16];
-    for (i, byte) in b.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(hex.get(i * 2..i * 2 + 2)?, 16).ok()?;
+    for (byte, digits) in b.iter_mut().zip(hex.as_bytes().as_chunks::<2>().0) {
+        *byte = u8::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()?;
     }
     // The first three fields are stored little-endian.
     b[..4].reverse();

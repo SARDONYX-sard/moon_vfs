@@ -43,7 +43,7 @@ impl ColumnLayout {
             Some(at) => at,
             None => {
                 self.0.push(ColumnState { id: id.to_owned(), width: None, hidden: hidden_by_default(id) });
-                self.0.len() - 1
+                self.0.len().saturating_sub(1)
             }
         };
         &mut self.0[at]
@@ -56,7 +56,7 @@ impl ColumnLayout {
         // Not after all listed ones: resizing or hiding lists just that column, and the others
         // must not jump ahead of it.
         for i in (0..ids.len()).filter(|&i| self.get(ids[i]).is_none() && !self.is_hidden(ids[i])) {
-            let at = (0..i).rev().find_map(|p| out.iter().position(|&o| o == p)).map_or(0, |pos| pos + 1);
+            let at = (0..i).rev().find_map(|p| out.iter().position(|&o| o == p)).map_or(0, |pos| pos.saturating_add(1));
             out.insert(at, i);
         }
         out

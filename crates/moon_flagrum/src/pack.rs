@@ -138,7 +138,7 @@ impl<'a> Reader<'a> {
             len if len > 0 => {
                 // UTF-16: `len` code units.
                 let units = usize::try_from(len).map_err(|_| self.error(what))?;
-                let raw = self.take(units * 2, what)?;
+                let raw = self.take(units.checked_mul(2).ok_or_else(|| self.error(what))?, what)?;
                 let units: Vec<u16> = raw.as_chunks::<2>().0.iter().map(|&c| u16::from_le_bytes(c)).collect();
                 String::from_utf16(&units).map(Cow::Owned).map_err(|_| self.error(what))
             }

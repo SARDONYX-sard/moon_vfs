@@ -101,7 +101,7 @@ pub fn build(mods: &[ModDir<'_>], game_data: &Path, out: &Path) -> io::Result<Re
         if fs::hard_link(&source, &to).is_err() {
             fs::copy(&source, &to)?;
         }
-        report.loose += 1;
+        report.loose = report.loose.saturating_add(1);
     }
     Ok(report)
 }
@@ -363,5 +363,6 @@ pub fn stamp(mods: &[ModDir<'_>], game_data: &Path) -> String {
 }
 
 #[cfg(test)]
+#[expect(clippy::arithmetic_side_effects, reason = "an overflow fails the test")]
 #[path = "build_tests.rs"]
 mod tests;

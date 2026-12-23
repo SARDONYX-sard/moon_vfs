@@ -120,8 +120,9 @@ impl Configure {
             }
             for (i, part) in self.data.iter().enumerate() {
                 ui.label(RichText::new("›").color(p.text3));
-                if ui.add(Button::new(part.as_str()).small().selected(i + 1 == self.data.len())).clicked() {
-                    cut = Some(i + 1);
+                if ui.add(Button::new(part.as_str()).small().selected(i.saturating_add(1) == self.data.len())).clicked()
+                {
+                    cut = Some(i.saturating_add(1));
                 }
             }
             if let Some(len) = cut {

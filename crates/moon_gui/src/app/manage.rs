@@ -186,7 +186,8 @@ impl App {
                     SendTo::Separator(sep) => {
                         // Before the next separator, or at the bottom when it is the last group.
                         let entries = list.entries();
-                        let start = entries.iter().position(|e| e.id == sep).map_or(entries.len(), |i| i + 1);
+                        let start =
+                            entries.iter().position(|e| e.id == sep).map_or(entries.len(), |i| i.saturating_add(1));
                         let next = entries[start..]
                             .iter()
                             .find(|e| e.kind == ModKind::Separator && !ids.contains(&e.id))
@@ -456,7 +457,7 @@ impl App {
             }
             many => {
                 self.install_near = near;
-                self.install_chain = if near.is_some() { many.len() - 1 } else { 0 };
+                self.install_chain = if near.is_some() { many.len().saturating_sub(1) } else { 0 };
                 for archive in many {
                     let guess = moon_core::install::guess(archive);
                     self.actions.push(super::Action::Install(

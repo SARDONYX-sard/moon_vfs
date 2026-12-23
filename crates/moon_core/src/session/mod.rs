@@ -212,7 +212,7 @@ impl Session {
         // Reuse the buffers of the previous resolve: this runs on every edit.
         self.layers.clear();
         self.layer_index.clear();
-        let mut files: Vec<&ModFiles> = Vec::with_capacity(self.layers.capacity() + 1);
+        let mut files: Vec<&ModFiles> = Vec::with_capacity(self.layers.capacity().saturating_add(1));
         // Reloaded-II games: each mod in a folder of its name (see `MountPlan::nested`). Flagrum
         // mods too: their files are built, not shown, and every one has a `project.fproj`; the
         // game's plain mods stay where they are.

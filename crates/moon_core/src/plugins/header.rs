@@ -65,16 +65,16 @@ fn parse(path: &Path, record_len: usize) -> Option<Header> {
     file.read_exact(&mut data).ok()?;
 
     let mut header = Header { master: flags & FLAG_MASTER != 0, light: flags & FLAG_LIGHT != 0, ..Header::default() };
-    let mut at = 0;
     let sub_head = if tes3 { 8 } else { 6 };
-    while at + sub_head <= data.len() {
-        let kind = &data[at..at + 4];
+    let mut rest = &data[..];
+    while let Some((head, after)) = rest.split_at_checked(sub_head) {
+        let (kind, len) = head.split_at(4);
         let len = if tes3 {
-            u32::from_le_bytes(data[at + 4..at + 8].try_into().ok()?) as usize
+            u32::from_le_bytes(len.try_into().ok()?) as usize
         } else {
-            usize::from(u16::from_le_bytes([data[at + 4], data[at + 5]]))
+            usize::from(u16::from_le_bytes(len.try_into().ok()?))
         };
-        let body = data.get(at + sub_head..at + sub_head + len)?;
+        let (body, next) = after.split_at_checked(len)?;
         match kind {
             b"MAST" => header.masters.push(zstring(body)),
             b"CNAM" => header.author = Some(zstring(body)).filter(|s| !s.trim().is_empty()),
@@ -86,7 +86,7 @@ fn parse(path: &Path, record_len: usize) -> Option<Header> {
             }
             _ => {}
         }
-        at += sub_head + len;
+        rest = next;
     }
     Some(header)
 }
@@ -99,6 +99,7 @@ fn zstring(body: &[u8]) -> String {
 }
 
 #[cfg(test)]
+#[expect(clippy::arithmetic_side_effects, reason = "an overflow fails the test")]
 mod tests {
     use super::*;
 

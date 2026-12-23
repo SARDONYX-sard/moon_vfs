@@ -110,11 +110,12 @@ impl Tree {
             }
             let mut node = item.parent;
             loop {
-                self.nodes[node as usize].conflicts += 1;
+                let folder = &mut self.nodes[node as usize];
+                folder.conflicts = folder.conflicts.saturating_add(1);
                 if node == 0 {
                     break;
                 }
-                node = self.nodes[node as usize].parent;
+                node = folder.parent;
             }
         }
     }

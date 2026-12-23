@@ -90,14 +90,14 @@ mod windows {
         header.bmiHeader = BITMAPINFOHEADER {
             biSize: size_of::<BITMAPINFOHEADER>() as u32,
             biWidth: bm.bmWidth,
-            biHeight: -bm.bmHeight, // negative: rows from the top
+            biHeight: bm.bmHeight.checked_neg()?, // negative: rows from the top
             biPlanes: 1,
             biBitCount: 32,
             biCompression: BI_RGB,
             // SAFETY: BITMAPINFOHEADER is plain data; all zeros is a valid value.
             ..unsafe { std::mem::zeroed() }
         };
-        let mut bgra = vec![0u8; (width * height * 4) as usize];
+        let mut bgra = vec![0u8; width.checked_mul(height)?.checked_mul(4)? as usize];
         // SAFETY: the screen DC is released below; `bgra` holds width*height 32-bit pixels.
         let lines = unsafe {
             let dc = GetDC(std::ptr::null_mut());

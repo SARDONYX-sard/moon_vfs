@@ -41,10 +41,10 @@ impl Pattern {
         let mut i = 0;
         while i < chars.len() {
             let token = match chars[i] {
-                '*' if chars.get(i + 1) == Some(&'*') => {
-                    i += 1;
-                    if chars.get(i + 1) == Some(&'/') {
-                        i += 1;
+                '*' if chars.get(i.saturating_add(1)) == Some(&'*') => {
+                    i = i.saturating_add(1);
+                    if chars.get(i.saturating_add(1)) == Some(&'/') {
+                        i = i.saturating_add(1);
                         Token::AnyDirectory
                     } else {
                         Token::AnyPath
@@ -54,42 +54,40 @@ impl Pattern {
                 '?' => Token::AnyChar,
                 '[' => {
                     let start = i;
-                    i += 1;
+                    i = i.saturating_add(1);
                     let negated = chars.get(i) == Some(&'!');
-                    i += usize::from(negated);
+                    i = i.saturating_add(usize::from(negated));
                     let first = i;
                     // A leading `]` is literal (e.g. `[]]`).
                     if chars.get(i) == Some(&']') {
-                        i += 1;
+                        i = i.saturating_add(1);
                     }
                     while i < chars.len() && chars[i] != ']' {
-                        i += 1;
+                        i = i.saturating_add(1);
                     }
                     if i == chars.len() || i == first {
                         return Err(PatternError { pos: start, msg: "unclosed or empty character class" });
                     }
                     let mut ranges = Vec::new();
-                    let mut j = first;
-                    while j < i {
-                        let a = chars[j];
-                        if j + 2 < i && chars[j + 1] == '-' {
-                            let b = chars[j + 2];
-                            if a > b {
-                                return Err(PatternError { pos: j, msg: "reversed character range" });
-                            }
-                            ranges.push((a, b));
-                            j += 3;
-                        } else {
-                            ranges.push((a, a));
-                            j += 1;
+                    let mut rest = &chars[first..i];
+                    while let [a, after @ ..] = rest {
+                        let (b, next) = match after {
+                            ['-', b, next @ ..] => (b, next),
+                            _ => (a, after),
+                        };
+                        if a > b {
+                            let pos = i.saturating_sub(rest.len());
+                            return Err(PatternError { pos, msg: "reversed character range" });
                         }
+                        ranges.push((*a, *b));
+                        rest = next;
                     }
                     Token::Class { negated, ranges }
                 }
                 c => Token::Literal(c),
             };
             tokens.push(token);
-            i += 1;
+            i = i.saturating_add(1);
         }
         Ok(Self(tokens))
     }
@@ -98,28 +96,30 @@ impl Pattern {
     #[must_use]
     pub fn matches(&self, path: &str) -> bool {
         let chars: Vec<char> = path.to_lowercase().chars().collect();
-        let mut prev = vec![false; chars.len() + 1];
+        let mut prev = vec![false; chars.len().saturating_add(1)];
         let mut next = prev.clone();
         prev[0] = true;
         for token in &self.0 {
             next.fill(false);
             match token {
                 Token::AnySegment | Token::AnyPath => {
-                    next[0] = prev[0];
-                    for (i, &c) in chars.iter().enumerate() {
-                        next[i + 1] = prev[i + 1] || (next[i] && (c != '/' || matches!(token, Token::AnyPath)));
+                    let mut reachable = prev[0];
+                    next[0] = reachable;
+                    for ((&c, &prev), next) in chars.iter().zip(&prev[1..]).zip(&mut next[1..]) {
+                        reachable = prev || (reachable && (c != '/' || matches!(token, Token::AnyPath)));
+                        *next = reachable;
                     }
                 }
                 Token::AnyDirectory => {
                     next[0] = prev[0];
                     let mut reachable = false;
-                    for (i, &c) in chars.iter().enumerate() {
-                        reachable |= prev[i];
-                        next[i + 1] = prev[i + 1] || (reachable && c == '/');
+                    for ((&c, &[before, after]), next) in chars.iter().zip(prev.array_windows()).zip(&mut next[1..]) {
+                        reachable |= before;
+                        *next = after || (reachable && c == '/');
                     }
                 }
                 _ => {
-                    for (i, &c) in chars.iter().enumerate() {
+                    for ((&c, &prev), next) in chars.iter().zip(&prev).zip(&mut next[1..]) {
                         let hit = match token {
                             Token::Literal(literal) => c == *literal,
                             Token::AnyChar => c != '/',
@@ -128,7 +128,7 @@ impl Pattern {
                             }
                             _ => unreachable!(),
                         };
-                        next[i + 1] = prev[i] && hit;
+                        *next = prev && hit;
                     }
                 }
             }

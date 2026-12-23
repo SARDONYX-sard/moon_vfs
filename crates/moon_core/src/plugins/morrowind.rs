@@ -18,7 +18,7 @@ pub fn game_files_ini(ini: &[u8], plugins: &[Plugin]) -> Vec<u8> {
         section.push_str(&format!("GameFile{i}={}\r\n", p.name));
     }
 
-    let mut out = String::with_capacity(text.len() + section.len());
+    let mut out = String::with_capacity(text.len().saturating_add(section.len()));
     let mut lines = text.split_inclusive('\n').peekable();
     let mut written = false;
     while let Some(line) = lines.next() {

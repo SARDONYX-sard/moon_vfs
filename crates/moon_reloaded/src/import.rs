@@ -98,7 +98,7 @@ pub fn plan(loader: &LoaderConfig, program: &Path) -> Vec<ImportMod> {
 /// # Errors
 /// A folder cannot be read or created, or a file neither linked nor copied.
 pub fn link_tree(from: &Path, to: &Path) -> io::Result<u64> {
-    let mut placed = 0;
+    let mut placed = 0u64;
     let mut stack = vec![(from.to_path_buf(), to.to_path_buf())];
     while let Some((src, dst)) = stack.pop() {
         std::fs::create_dir_all(&dst)?;
@@ -111,7 +111,7 @@ pub fn link_tree(from: &Path, to: &Path) -> io::Result<u64> {
                 if std::fs::hard_link(entry.path(), &target).is_err() {
                     std::fs::copy(entry.path(), &target)?;
                 }
-                placed += 1;
+                placed = placed.saturating_add(1);
             }
         }
     }

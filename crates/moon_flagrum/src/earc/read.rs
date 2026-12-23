@@ -29,18 +29,15 @@ struct Header {
 }
 
 fn header(bytes: &[u8; HEADER_SIZE as usize]) -> io::Result<Header> {
-    let u32_at = |i: usize| u32::from_le_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
-    if u32_at(0) != MAGIC {
+    if u32_at(bytes, 0) != MAGIC {
         return Err(invalid("magic"));
     }
-    let mut hash = [0; 8];
-    hash.copy_from_slice(&bytes[40..48]);
     Ok(Header {
-        version: u32_at(4),
-        count: u32_at(8),
-        file_headers: u32_at(16),
-        flags: u32_at(32),
-        hash: u64::from_le_bytes(hash),
+        version: u32_at(bytes, 4),
+        count: u32_at(bytes, 8),
+        file_headers: u32_at(bytes, 16),
+        flags: u32_at(bytes, 32),
+        hash: u64_at(bytes, 40),
     })
 }
 
@@ -63,7 +60,8 @@ pub fn read(path: &Path) -> io::Result<Archive> {
     let mut head = [0; HEADER_SIZE as usize];
     file.read_exact(&mut head)?;
     let h = header(&head)?;
-    let table_len = usize::try_from(h.count).map_err(|_| invalid("count"))? * FILE_HEADER_SIZE as usize;
+    let table_len = usize::try_from(h.count).ok().and_then(|n| n.checked_mul(FILE_HEADER_SIZE as usize));
+    let table_len = table_len.ok_or_else(|| invalid("count"))?;
     let mut table = vec![0; table_len];
     file.seek(SeekFrom::Start(u64::from(h.file_headers)))?;
     file.read_exact(&mut table)?;
@@ -74,7 +72,7 @@ pub fn read(path: &Path) -> io::Result<Archive> {
         .as_chunks::<{ FILE_HEADER_SIZE as usize }>()
         .0
         .iter()
-        .map(|t| u64::from(u32_at(t, 20)).max(u64::from(u32_at(t, 32))) + 1024)
+        .map(|t| u64::from(u32_at(t, 20).max(u32_at(t, 32))).saturating_add(1024))
         .max()
         .unwrap_or(0);
     file.take(strings_end).read_to_end(&mut whole)?;
@@ -119,12 +117,14 @@ pub fn read(path: &Path) -> io::Result<Archive> {
 }
 
 fn u32_at(b: &[u8], i: usize) -> u32 {
-    u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
+    let mut v = [0; 4];
+    v.copy_from_slice(&b[i..][..4]);
+    u32::from_le_bytes(v)
 }
 
 fn u64_at(b: &[u8], i: usize) -> u64 {
     let mut v = [0; 8];
-    v.copy_from_slice(&b[i..i + 8]);
+    v.copy_from_slice(&b[i..][..8]);
     u64::from_le_bytes(v)
 }
 

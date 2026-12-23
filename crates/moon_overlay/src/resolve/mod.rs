@@ -199,7 +199,7 @@ impl Overlay {
 
     /// Number of virtual files.
     pub fn len(&self) -> usize {
-        self.root.len() + self.dirs.iter().map(|(_, files)| files.len()).sum::<usize>()
+        self.root.len().saturating_add(self.dirs.iter().map(|(_, files)| files.len()).sum::<usize>())
     }
 
     pub fn is_empty(&self) -> bool {

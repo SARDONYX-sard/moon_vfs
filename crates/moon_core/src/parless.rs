@@ -52,26 +52,26 @@ pub fn mlo<'a>(files: impl IntoIterator<Item = &'a str>) -> Vec<u8> {
     let string = |out: &mut Vec<u8>, s: &str| {
         // The length counts the NUL; Shin Ryu Mod Manager writes the UTF-16 length, the same
         // for the ASCII paths of the games, the byte length is what is actually written.
-        out.extend_from_slice(&u16::try_from(s.len() + 1).unwrap_or(u16::MAX).to_le_bytes());
+        out.extend_from_slice(&u16::try_from(s.len().saturating_add(1)).unwrap_or(u16::MAX).to_le_bytes());
         out.extend_from_slice(s.as_bytes());
         out.push(0);
     };
     string(&mut out, MOD_DIR);
     let files_start = out.len();
-    let mut count = 0u32;
+    let mut count = 0usize;
     for file in files {
         let path = format!("/{}", file.trim_start_matches('/').replace('\\', "/").to_lowercase());
         out.extend_from_slice(&0u16.to_le_bytes());
         string(&mut out, &path);
-        count += 1;
+        count = count.saturating_add(1);
     }
     let end = out.len();
     let put = |out: &mut Vec<u8>, at: usize, value: usize| {
-        out[at..at + 4].copy_from_slice(&u32::try_from(value).unwrap_or(u32::MAX).to_le_bytes());
+        out[at..][..4].copy_from_slice(&u32::try_from(value).unwrap_or(u32::MAX).to_le_bytes());
     };
     put(&mut out, 0x0C, end);
     put(&mut out, 0x18, files_start);
-    put(&mut out, 0x1C, count as usize);
+    put(&mut out, 0x1C, count);
     // No `.parless` folder nor CPK folder: both lists start (empty) at the end.
     put(&mut out, 0x20, end);
     put(&mut out, 0x28, end);
@@ -106,7 +106,7 @@ pub fn run_ini(text: Option<&str>) -> String {
         }
         let header = format!("[{section}]");
         match lines.iter().position(|l| l.trim().eq_ignore_ascii_case(&header)) {
-            Some(at) => lines.insert(at + 1, line),
+            Some(at) => lines.insert(at.saturating_add(1), line),
             None => lines.extend([header, line]),
         }
     }
@@ -128,19 +128,21 @@ pub fn missing(program_dir: &Path) -> Option<String> {
 /// the Dragon Engine games read `talk_*` subtitles by archive (`talk_*/<digit>…` and
 /// `talk_*/cmn`), as Shin Ryu Mod Manager's `Mod.AddFiles` repacks them.
 pub fn needs_repack(rel: &str) -> Option<&str> {
-    let mut end = 0;
+    let mut end = 0usize;
     let mut in_talk = false;
     for part in rel.split('/') {
+        let part_end = end.saturating_add(part.len());
         if in_talk && (part.starts_with(|c: char| c.is_ascii_digit()) || part.eq_ignore_ascii_case("cmn")) {
-            return Some(&rel[..end + part.len()]);
+            return Some(&rel[..part_end]);
         }
         in_talk = part.to_ascii_lowercase().starts_with("talk_");
-        end += part.len() + 1;
+        end = part_end.saturating_add(1);
     }
     None
 }
 
 #[cfg(test)]
+#[expect(clippy::arithmetic_side_effects, reason = "an overflow fails the test")]
 mod tests {
     use super::*;
 

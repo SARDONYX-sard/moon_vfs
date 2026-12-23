@@ -61,13 +61,13 @@ impl Session {
     /// # Errors
     /// See [`Self::unhide_files`].
     pub fn restore_hidden(&mut self, ids: &[ModId]) -> Result<usize> {
-        let mut count = 0;
+        let mut count = 0usize;
         for &id in ids {
             let Some(files) = self.files(id).filter(|files| !files.hidden().is_empty()) else { continue };
             let hidden = files.hidden().to_vec();
             let rels: Vec<&str> = hidden.iter().map(AsRef::as_ref).collect();
             self.unhide_files(id, &rels)?;
-            count += rels.len();
+            count = count.saturating_add(rels.len());
         }
         Ok(count)
     }

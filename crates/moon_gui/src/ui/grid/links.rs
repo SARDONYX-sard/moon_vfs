@@ -107,23 +107,22 @@ impl Links {
 
     /// `(1-based position, count)` of the row last jumped to, for the jump buttons' label.
     pub(super) fn position(&self) -> Option<(usize, usize)> {
-        (!self.rows.is_empty()).then(|| (self.cursor.map_or(0, |c| c + 1), self.rows.len()))
+        (!self.rows.is_empty()).then(|| (self.cursor.map_or(0, |c| c.saturating_add(1)), self.rows.len()))
     }
 
     /// The display row of the next (or previous) related mod, after the one last jumped to, or
     /// the picked row on the first jump; wraps around at the ends.
     pub(super) fn step(&mut self, forward: bool) -> Option<usize> {
-        let n = self.rows.len();
-        if n == 0 {
-            return None;
-        }
+        let last = self.rows.len().checked_sub(1)?;
+        let wrapped = |at: usize| if at > last { 0 } else { at };
+        let before = |at: usize| at.checked_sub(1).map_or(last, |at| at.min(last));
         let next = match (self.cursor, forward) {
-            (Some(c), true) => (c + 1) % n,
-            (Some(c), false) => (c + n - 1) % n,
+            (Some(c), true) => wrapped(c.saturating_add(1)),
+            (Some(c), false) => before(c),
             (None, _) => {
                 let picked = self.picked_row.unwrap_or(0);
                 let after = self.rows.partition_point(|&(row, _)| row <= picked);
-                if forward { after % n } else { (after + n - 1) % n }
+                if forward { wrapped(after) } else { before(after) }
             }
         };
         self.cursor = Some(next);

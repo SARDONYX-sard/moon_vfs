@@ -47,7 +47,7 @@ pub fn parse(text: &str) -> ModList {
 
 /// Serialize a list in MO2's format (highest priority first).
 pub fn write(list: &ModList) -> String {
-    let mut out = String::with_capacity(HEADER.len() + list.len() * 32);
+    let mut out = String::with_capacity(HEADER.len().saturating_add(list.len().saturating_mul(32)));
     out.push_str(HEADER);
     out.push('\n');
     for entry in list.entries().iter().rev() {

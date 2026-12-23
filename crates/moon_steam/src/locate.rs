@@ -104,7 +104,7 @@ mod registry {
     pub(super) fn steam_path() -> Option<PathBuf> {
         let (key, value) = (wide(r"Software\Valve\Steam"), wide("SteamPath"));
         let mut buf = vec![0u16; 1024];
-        let mut bytes = (buf.len() * 2) as u32;
+        let mut bytes = size_of_val(&buf[..]) as u32;
         // SAFETY: `key` and `value` are NUL-terminated; `buf` is writable for `bytes` bytes and
         // RRF_RT_REG_SZ makes the API NUL-terminate the string it writes.
         let status = unsafe {

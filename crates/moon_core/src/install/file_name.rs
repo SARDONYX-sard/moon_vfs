@@ -44,7 +44,11 @@ fn spaced(stem: &str) -> Option<Guess> {
         .filter(|&i| is_number(before[i]))
         .or_else(|| before.iter().rposition(|word| is_number(word)))
         .filter(|&i| i > 0)?;
-    Some(Guess { name: before[..id].join(" "), version: before[id + 1..].join(" "), nexus_id: before[id].parse().ok() })
+    Some(Guess {
+        name: before[..id].join(" "),
+        version: before[id.saturating_add(1)..].join(" "),
+        nexus_id: before[id].parse().ok(),
+    })
 }
 
 /// `2026-11-27T07-48Z`.
@@ -65,7 +69,7 @@ fn dashed(stem: &str) -> Option<Guess> {
     let id = (1..parts.len()).find(|&i| is_number(parts[i]))?;
     Some(Guess {
         name: parts[..id].join("-").trim().to_owned(),
-        version: parts[id + 1..].join("."),
+        version: parts[id.saturating_add(1)..].join("."),
         nexus_id: parts[id].parse().ok(),
     })
 }

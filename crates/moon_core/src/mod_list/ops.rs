@@ -35,7 +35,7 @@ impl ModList {
         let Some(moved) = self.take(ids) else { return false };
         // Position of the target *after* the moved entries were removed.
         let Some(at) = self.position(target) else { return false };
-        let at = if side == Side::After { at + 1 } else { at };
+        let at = if side == Side::After { at.saturating_add(1) } else { at };
         self.splice_in(at, moved, &before)
     }
 
@@ -103,9 +103,9 @@ impl ModList {
         if self.entries[start].kind != ModKind::Separator {
             return None;
         }
-        let rest = &self.entries[start + 1..];
+        let rest = &self.entries[start.saturating_add(1)..];
         let len = rest.iter().position(|e| e.kind == ModKind::Separator).unwrap_or(rest.len());
-        Some(start + 1..start + 1 + len)
+        Some(start.saturating_add(1)..start.saturating_add(1).saturating_add(len))
     }
 
     /// The separator an entry is grouped under, if any.

@@ -53,7 +53,7 @@ impl Wizard {
 
     /// Whether a later page will show: "Next" rather than "Install".
     pub fn has_next(&self) -> bool {
-        self.next_visible(self.page + 1).is_some()
+        self.next_visible(self.page.saturating_add(1)).is_some()
     }
 
     pub fn has_back(&self) -> bool {
@@ -61,7 +61,7 @@ impl Wizard {
     }
 
     pub fn next(&mut self) {
-        if let Some(next) = self.next_visible(self.page + 1) {
+        if let Some(next) = self.next_visible(self.page.saturating_add(1)) {
             self.page = next;
             self.show(next);
         }

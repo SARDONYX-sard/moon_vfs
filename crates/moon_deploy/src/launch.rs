@@ -175,7 +175,7 @@ mod win {
         let mut i = 0;
         while let Some(&pid) = doomed.get(i) {
             doomed.extend(parents.iter().filter(|(_, parent)| *parent == pid).map(|(child, _)| *child));
-            i += 1;
+            i = i.saturating_add(1);
         }
         for pid in doomed {
             // SAFETY: the handle is checked and closed; a gone process just fails to open.

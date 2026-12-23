@@ -35,7 +35,7 @@ impl Dialog {
         if let Some(shared) = instance.saves_dir() {
             folders.push((t(k::saves::SHARED_SAVES).to_owned(), shared));
         }
-        let to = profiles.iter().position(|p| p == selected).map_or(0, |i| folders.len() + i);
+        let to = profiles.iter().position(|p| p == selected).map_or(0, |i| folders.len().saturating_add(i));
         for profile in profiles {
             folders.push((profile.clone(), instance.profiles_dir().join(profile).join("saves")));
         }
@@ -208,7 +208,7 @@ impl Plan {
         if source.starts_with(&dest) || dest.starts_with(&source) {
             return Err(io::Error::other(t(k::saves::OVERLAP)));
         }
-        let mut skipped = 0;
+        let mut skipped = 0usize;
         for rel in &self.saves {
             if !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
                 return Err(io::Error::other(t(k::saves::OVERLAP)));
@@ -234,7 +234,7 @@ impl Plan {
             // Keep companion files together. Stage the complete set before replacing anything.
             let targets: Vec<_> = files.iter().map(|p| folder.join(p.file_name().unwrap_or_default())).collect();
             if !self.replace && targets.iter().any(|p| p.exists()) {
-                skipped += 1;
+                skipped = skipped.saturating_add(1);
                 continue;
             }
             let mut staged = Vec::new();
@@ -266,7 +266,7 @@ impl Plan {
                 }
             }
         }
-        Ok((self.saves.len() - skipped, skipped))
+        Ok((self.saves.len().saturating_sub(skipped), skipped))
     }
 }
 

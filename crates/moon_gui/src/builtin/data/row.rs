@@ -27,7 +27,7 @@ impl DataPanel {
         }
         // The name column is the list itself: never hidden. It may be moved after the others.
         let (left, mut right) = cols[NAME].map_or((rect.left(), rect.right()), |c| (c.min, c.max));
-        let x = left + f32::from(n.depth - 1) * INDENT + 4.0;
+        let x = left + f32::from(n.depth.saturating_sub(1)) * INDENT + 4.0;
         let arrow = if n.open { "⏷" } else { "⏵" };
         let font = TextStyle::Body.resolve(ui.style());
         let clip = ui.painter().with_clip_rect(Rect::from_x_y_ranges(left..=right, rect.y_range()));

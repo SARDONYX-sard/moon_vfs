@@ -132,7 +132,7 @@ impl Entry {
             Compression::Zlib => Box::new(flate2::read::ZlibDecoder::new(input)),
             Compression::Lz4 => Box::new(lz4_flex::frame::FrameDecoder::new(input)),
         };
-        decoder.take(size + 1).read_to_end(&mut output)?;
+        decoder.take(size.saturating_add(1)).read_to_end(&mut output)?;
         if output.len() as u64 != size {
             return Err(Error::Names("incorrect member size"));
         }
@@ -157,7 +157,7 @@ fn morrowind(r: &mut impl Read) -> Result<Vec<Entry>, Error> {
         let rest = names.get(u32::from_le_bytes(*offset) as usize..)?;
         rest.split(|&b| b == 0).next().map(<[u8]>::to_vec)
     };
-    let data_start = 12 + hashes_at + count * 8;
+    let data_start = count.saturating_mul(8).saturating_add(hashes_at).saturating_add(12);
     let all: Option<Vec<_>> = offsets
         .as_chunks::<4>()
         .0
@@ -167,7 +167,7 @@ fn morrowind(r: &mut impl Read) -> Result<Vec<Entry>, Error> {
             Some(Entry {
                 name: name(offset)?,
                 size: u32::from_le_bytes(record[..4].try_into().ok()?),
-                offset: data_start + u64::from(u32::from_le_bytes(record[4..].try_into().ok()?)),
+                offset: data_start.checked_add(u32::from_le_bytes(record[4..].try_into().ok()?).into())?,
                 embedded: false,
                 compression: Compression::Stored,
             })
@@ -198,7 +198,7 @@ fn bsa(r: &mut impl Read) -> Result<Vec<Entry>, Error> {
     if flags & FOLDER_NAMES == 0 || flags & FILE_NAMES == 0 {
         return Err(Error::Names("the archive stores no file names"));
     }
-    let records = block(r, u64::from(folders) * record)?;
+    let records = block(r, u64::from(folders).saturating_mul(record))?;
     let mut counted = Vec::new();
     for record in records.chunks_exact(record as usize) {
         let count = u32::from_le_bytes([record[8], record[9], record[10], record[11]]);
@@ -277,6 +277,7 @@ fn block(r: &mut impl Read, len: u64) -> Result<Vec<u8>, Error> {
 }
 
 #[cfg(test)]
+#[expect(clippy::arithmetic_side_effects, reason = "an overflow fails the test")]
 mod tests {
     use super::*;
     use std::io::Cursor;

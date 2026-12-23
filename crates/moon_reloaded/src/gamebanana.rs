@@ -237,18 +237,18 @@ fn reloaded_url(url: &str) -> Option<&str> {
 pub fn plain_text(html: &str) -> String {
     let mut out = String::with_capacity(html.len());
     let mut rest = html;
-    while let Some(start) = rest.find('<') {
-        out.push_str(&rest[..start]);
-        let Some(end) = rest[start..].find('>') else {
+    while let Some((text, tag)) = rest.split_once('<') {
+        out.push_str(text);
+        let Some((tag, after)) = tag.split_once('>') else {
             rest = "";
             break;
         };
-        let tag = rest[start + 1..start + end].trim_start_matches('/').to_ascii_lowercase();
+        let tag = tag.trim_start_matches('/').to_ascii_lowercase();
         let name = tag.split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or("");
         if matches!(name, "br" | "p" | "div" | "li" | "h1" | "h2" | "h3" | "h4" | "tr") && !out.ends_with('\n') {
             out.push('\n');
         }
-        rest = &rest[start + end + 1..];
+        rest = after;
     }
     out.push_str(rest);
     let decoded = out

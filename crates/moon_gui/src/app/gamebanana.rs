@@ -146,7 +146,7 @@ impl App {
             })
         };
         if let Some(archive) = archive {
-            self.downloads.finished += 1;
+            self.downloads.finished = self.downloads.finished.saturating_add(1);
             self.ask_install(archive);
         }
     }
@@ -155,7 +155,7 @@ impl App {
 impl Banana {
     /// Search (the first page, or the next one when `more`).
     pub(crate) fn search(&mut self, ctx: &egui::Context, more: bool) {
-        self.page = if more { self.page + 1 } else { 1 };
+        self.page = if more { self.page.saturating_add(1) } else { 1 };
         let (site, page, query) = (self.site.clone(), self.page, self.query.clone());
         let (shared, ctx) = (self.shared.clone(), ctx.clone());
         lock(&shared).searching = true;
@@ -244,7 +244,7 @@ impl Banana {
                 result: None,
                 handled: false,
             });
-            shared.downloads.len() - 1
+            shared.downloads.len().saturating_sub(1)
         };
         let (shared, ctx) = (self.shared.clone(), ctx.clone());
         let (url, dest) = (file.url.clone(), self.downloads_dir.join(safe_name(&file.name)));
@@ -323,7 +323,7 @@ fn fetch_to(url: &str, dest: &Path, progress: impl Fn(u64)) -> Result<(), String
             break;
         }
         file.write_all(&buffer[..n]).map_err(|e| fail(&e))?;
-        done += n as u64;
+        done = done.saturating_add(n as u64);
         progress(done);
     }
     drop(file);

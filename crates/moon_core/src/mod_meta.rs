@@ -114,8 +114,7 @@ fn decode_color(raw: &str) -> Option<[u8; 3]> {
     if bytes.len() < QCOLOR_LEN || bytes[..4] != [0, 0, 0, 0x43] || bytes[4] != 1 {
         return None;
     }
-    let channel = |i: usize| bytes[7 + 2 * i]; // high byte of each u16
-    Some([channel(0), channel(1), channel(2)])
+    Some([bytes[7], bytes[9], bytes[11]]) // high byte of each u16
 }
 
 fn encode_color([r, g, b]: [u8; 3]) -> String {
@@ -141,7 +140,7 @@ fn unescape_bytes(text: &str) -> Vec<u8> {
             Some('x') => {
                 let mut value = 0u32;
                 while let Some(d) = chars.peek().and_then(|d| d.to_digit(16)) {
-                    value = value * 16 + d;
+                    value = (value << 4) | d; // only the low byte is kept, however many digits
                     chars.next();
                 }
                 out.push((value & 0xff) as u8);
@@ -202,6 +201,11 @@ mod tests {
         let text = std::fs::read_to_string(dir.path().join(META_FILE)).unwrap();
         assert!(text.contains("gameName=SkyrimSE"));
         assert_eq!(ModMeta::read(dir.path()), meta);
+    }
+
+    #[test]
+    fn a_hex_escape_of_any_length_keeps_its_low_byte() {
+        assert_eq!(unescape_bytes(r"\x123456789abcdef\x7"), [0xef, 7]);
     }
 
     #[test]

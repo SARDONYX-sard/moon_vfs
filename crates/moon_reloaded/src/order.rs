@@ -74,7 +74,7 @@ pub fn load_order<'a>(mods: &'a [ModConfig<'a>], installed: &FxHashSet<Cow<'_, s
                 order.enabled.push(mods[node].mod_id.as_str());
                 continue;
             };
-            *next += 1;
+            *next = next.saturating_add(1);
             let key = fold(dep);
             match index.get(key.as_ref()) {
                 Some(&child) if mark[child] == Mark::New => {
