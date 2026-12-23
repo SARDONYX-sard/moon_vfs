@@ -73,6 +73,9 @@ pub enum Message {
     Loaded,
     /// A call ended with effects or an error.
     Done(Outcome),
+    /// What a running call does (`line`, shown with a spinner until the next one), or that it
+    /// ended (`None`).
+    Busy { plugin: String, line: Option<(Level, String)> },
     /// A plugin waits on a dialog: show it, then answer it (or drop it to cancel).
     Ask(Box<Ask>),
     /// A context-menu action finished preparing its edit.
@@ -262,6 +265,37 @@ mod tests {
         host.event(Event::Installed { name: "M".into() }, snap);
         let Message::Done(outcome) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!() };
         assert_eq!(outcome.effects, [Effect::Log(Level::Info, "installed M".into())]);
+    }
+
+    #[test]
+    fn a_spinner_line_shows_during_the_call_and_ends_with_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        write(
+            tmp.path(),
+            "slow",
+            r#"return { tool = { title = "Slow", run = function(ctx)
+                ctx.log.info("before")
+                ctx.log.info("reading", { spinner = true })
+                ctx.log.info("after", { spinner = false })
+                error("stopped")
+            end } }"#,
+        );
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let host = Host::start(tmp.path().to_path_buf(), ["slow".to_owned()].into(), BTreeMap::new(), move |m| {
+            let _ = tx.send(m);
+        });
+        let next = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(next(), Message::Loaded);
+        host.run_tool("slow".into(), Snapshot::default());
+        let log = |text: &str| vec![Effect::Log(Level::Info, text.into())];
+        let plugin = || "slow".to_owned();
+        assert_eq!(next(), Message::Done(Outcome { plugin: plugin(), effects: log("before"), error: None }));
+        assert_eq!(next(), Message::Busy { plugin: plugin(), line: Some((Level::Info, "reading".into())) });
+        // A failing call ends its spinner too.
+        assert_eq!(next(), Message::Busy { plugin: plugin(), line: None });
+        let Message::Done(outcome) = next() else { panic!() };
+        assert_eq!(outcome.effects, log("after"));
+        assert!(outcome.error.is_some());
     }
 
     #[test]

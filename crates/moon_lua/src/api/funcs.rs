@@ -18,7 +18,19 @@ const fn shaped(name: &'static str, ty: &'static str, doc: &'static str) -> Prop
 
 const GAME: Func = Func { class: "moon.Game", ..Func::EMPTY };
 const MODS: Func = Func { class: "moon.Mods", ..Func::EMPTY };
-const LOG: Func = Func { class: "moon.Log", params: &[a("text", "")], ..Func::EMPTY };
+const LOG: Func = Func {
+    class: "moon.Log",
+    params: &[
+        a("text", ""),
+        shaped(
+            "options",
+            "{ spinner: boolean? }?",
+            "`spinner`: show the line at once, here and in the status bar, with a spinner until the next such \
+             line or the end of the call.",
+        ),
+    ],
+    ..Func::EMPTY
+};
 const UI: Func = Func { class: "moon.Ui", ..Func::EMPTY };
 const TREE: Func = Func { class: "moon.Tree", ..Func::EMPTY };
 const ENTRY: Func = Func { class: "moon.Entry", ..Func::EMPTY };
@@ -150,7 +162,12 @@ pub(super) const ALL: &[Func] = &[
         params: &[a("name", "Mod folder name.")],
         ..MODS
     },
-    Func { name: "info", summary: "A line for the log window.", example: "ctx.log.info(\"done\")", ..LOG },
+    Func {
+        name: "info",
+        summary: "A line for the log window.",
+        example: "ctx.log.info(\"reading the paks\", { spinner = true })\nctx.log.info(\"done\")",
+        ..LOG
+    },
     Func { name: "warn", summary: "A warning for the log window.", example: "ctx.log.warn(\"odd\")", ..LOG },
     Func { name: "error", summary: "An error for the log window.", example: "ctx.log.error(\"failed\")", ..LOG },
     Func {

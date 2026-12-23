@@ -54,6 +54,8 @@ pub(crate) struct LuaPlugins {
     pub open_after_load: Option<String>,
     pub mod_action: Option<ModAction>,
     next_action: u64,
+    /// What the running call says it does (`{ spinner = true }`): one call runs at a time.
+    busy: Option<crate::jobs::Running>,
 }
 
 impl App {
@@ -90,6 +92,7 @@ impl App {
             open_after_load: None,
             mod_action: None,
             next_action: 0,
+            busy: None,
         });
     }
 
@@ -114,6 +117,14 @@ impl App {
                 self.plugin_games_loaded();
             }
             Message::Ask(ask) => lua.asks.push_back(crate::ui::lua_ask::Pending::new(ask)),
+            Message::Busy { plugin, line } => {
+                lua.busy = None;
+                if let Some((level, text)) = line {
+                    let running = self.jobs.tasks.start(format!("[{plugin}] {text}"));
+                    self.log.push_task(kind(level), running.task.clone(), self.settings.log_level);
+                    lua.busy = Some(running);
+                }
+            }
             Message::ModAction { token, result } => self.lua_mod_plan(token, result),
             Message::Done(outcome) => {
                 let id = outcome.plugin;
@@ -130,12 +141,7 @@ impl App {
     fn lua_effect(&mut self, plugin: &str, effect: Effect) {
         match effect {
             Effect::Log(level, text) => {
-                let level = match level {
-                    Level::Info => Kind::Info,
-                    Level::Warn => Kind::Warning,
-                    Level::Error => Kind::Error,
-                };
-                self.log.push(level, &format!("[{plugin}] {text}"), self.settings.log_level);
+                self.log.push(kind(level), &format!("[{plugin}] {text}"), self.settings.log_level);
             }
             Effect::Notify(text) => self.info(format!("{plugin}: {text}")),
             Effect::SetEnabled(names, on) => {
@@ -186,6 +192,14 @@ impl App {
     pub(super) fn lua_call(&self) -> Option<(Host, Snapshot)> {
         let (lua, session) = (self.lua.as_ref()?, self.session.as_ref()?);
         lua.plugins.iter().any(|p| p.info.is_some()).then(|| (lua.host.clone(), snapshot_of(session, &self.ui_lang())))
+    }
+}
+
+const fn kind(level: Level) -> Kind {
+    match level {
+        Level::Info => Kind::Info,
+        Level::Warn => Kind::Warning,
+        Level::Error => Kind::Error,
     }
 }
 

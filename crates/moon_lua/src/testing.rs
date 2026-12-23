@@ -12,7 +12,7 @@
 //! - `t.tree(files)`: an installer's tree; `t.run(spec?)`: a run table.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeSet, VecDeque},
     fmt::Write as _,
     path::Path,
@@ -305,7 +305,7 @@ fn fake_ctx(lua: &Lua, info: &Info, locales: &Rc<Locales>, spec: Option<Table>) 
         };
         ask.answer(answer);
     };
-    lua.set_app_data(Asker { plugin: info.id.clone(), notify: Rc::new(notify) });
+    lua.set_app_data(Asker { plugin: info.id.clone(), notify: Rc::new(notify), busy: Cell::default() });
     Ok(ctx)
 }
 

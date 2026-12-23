@@ -2,7 +2,7 @@
 //! The call waits on the plugin thread for the answer; the time budget stops while the user
 //! reads, so a dialog left open does not kill the plugin.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use crossbeam_channel::Sender;
 use mlua::{Lua, Table, Value as LuaValue};
@@ -57,10 +57,12 @@ impl PartialEq for Ask {
     }
 }
 
-/// Who asks during the running call (Lua app data, set per call).
+/// Who speaks to the user during the running call (Lua app data, set per call).
 pub(crate) struct Asker {
     pub(crate) plugin: String,
     pub(crate) notify: Rc<dyn Fn(Message)>,
+    /// A line with a spinner shows: it ends with the call.
+    pub(crate) busy: Cell<bool>,
 }
 
 /// Send the dialog and wait for the answer, with the budget paused.

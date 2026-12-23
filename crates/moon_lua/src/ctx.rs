@@ -11,7 +11,9 @@ use std::{
 use mlua::{Lua, Table};
 
 use crate::{
+    Message, Outcome,
     api::bind::{self, MOD, Typed},
+    dialog::Asker,
     manifest::Values,
     permission::{Verb, allows},
     snapshot::{Mod, Run, Snapshot},
@@ -45,6 +47,20 @@ pub(crate) fn push(lua: &Lua, effect: Effect) {
     if let Some(effects) = lua.app_data_ref::<Effects>() {
         effects.0.borrow_mut().push(effect);
     }
+}
+
+/// Show a line with a spinner now, not with the effects at the end of the call: it tells what
+/// the user is waiting for. The effects so far go first, to keep the log in order.
+fn busy(lua: &Lua, level: Level, text: String) {
+    crate::testing::record(lua, &Effect::Log(level, text.clone()));
+    let Some(asker) = lua.app_data_ref::<Asker>() else { return };
+    let plugin = &asker.plugin;
+    let effects = lua.app_data_ref::<Effects>().map(|e| e.0.take()).unwrap_or_default();
+    if !effects.is_empty() {
+        (asker.notify)(Message::Done(Outcome { plugin: plugin.clone(), effects, error: None }));
+    }
+    asker.busy.set(true);
+    (asker.notify)(Message::Busy { plugin: plugin.clone(), line: Some((level, text)) });
 }
 
 /// `ctx` for one call.
@@ -93,8 +109,13 @@ pub(crate) fn build(lua: &Lua, snap: &Snapshot, settings: &Values, granted: &BTr
 
     let log = lua.create_table()?;
     for (name, level) in [("info", Level::Info), ("warn", Level::Warn), ("error", Level::Error)] {
-        bind::function(lua, &log, "moon.Log", name, move |lua, text: String| {
-            push(lua, Effect::Log(level, text));
+        bind::function(lua, &log, "moon.Log", name, move |lua, (text, options): (String, Option<Table>)| {
+            let spinner = options.map_or(Ok(None), |o| o.get::<Option<bool>>("spinner"))?;
+            if spinner == Some(true) {
+                busy(lua, level, text);
+            } else {
+                push(lua, Effect::Log(level, text));
+            }
             Ok(())
         })?;
     }

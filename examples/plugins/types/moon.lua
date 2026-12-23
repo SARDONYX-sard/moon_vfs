@@ -265,10 +265,12 @@ local Log = {}
 ---
 ---# Example
 ---```lua
+---ctx.log.info("reading the paks", { spinner = true })
 ---ctx.log.info("done")
 ---```
 ---@param text string
-function Log.info(text) end
+---@param options { spinner: boolean? }? `spinner`: show the line at once, here and in the status bar, with a spinner until the next such line or the end of the call.
+function Log.info(text, options) end
 
 ---A warning for the log window.
 ---
@@ -277,7 +279,8 @@ function Log.info(text) end
 ---ctx.log.warn("odd")
 ---```
 ---@param text string
-function Log.warn(text) end
+---@param options { spinner: boolean? }? `spinner`: show the line at once, here and in the status bar, with a spinner until the next such line or the end of the call.
+function Log.warn(text, options) end
 
 ---An error for the log window.
 ---
@@ -286,7 +289,8 @@ function Log.warn(text) end
 ---ctx.log.error("failed")
 ---```
 ---@param text string
-function Log.error(text) end
+---@param options { spinner: boolean? }? `spinner`: show the line at once, here and in the status bar, with a spinner until the next such line or the end of the call.
+function Log.error(text, options) end
 
 ---Messages and dialogs.
 ---@class moon.Ui

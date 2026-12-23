@@ -3,6 +3,7 @@
 //! back through the callback given at start.
 
 use std::{
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     rc::Rc,
@@ -166,14 +167,17 @@ impl State {
         let plugin = &self.loaded[at];
         let lua = &plugin.lua;
         lua.set_app_data(Effects::default());
-        lua.set_app_data(Asker { plugin: plugin.info.id.clone(), notify: Rc::clone(&self.notify) });
+        let asker = Asker { plugin: plugin.info.id.clone(), notify: Rc::clone(&self.notify), busy: Cell::default() };
+        lua.set_app_data(asker);
         lua.set_app_data(Tr { lang: snap.lang.clone(), locales: Rc::clone(&plugin.locales) });
         let empty = Values::new();
         let stored = self.settings.get(&plugin.info.id).unwrap_or(&empty);
         let settings = plugin.info.settings_with(stored);
         let granted = self.granted(&plugin.info);
         let result = ctx::build(lua, snap, &settings, &granted).and_then(|ctx| sandbox::timed(lua, || f(lua, ctx)));
-        lua.remove_app_data::<Asker>();
+        if lua.remove_app_data::<Asker>().is_some_and(|asker| asker.busy.get()) {
+            (self.notify)(Message::Busy { plugin: plugin.info.id.clone(), line: None });
+        }
         lua.remove_app_data::<Tr>();
         let effects = lua.remove_app_data::<Effects>().map(|e| e.0.into_inner()).unwrap_or_default();
         if !effects.is_empty() || result.is_err() {
