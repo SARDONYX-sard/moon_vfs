@@ -179,6 +179,7 @@ fn path_menu(
         }
         item(ui, t(k::tree::OPEN), Clicked::Manage(Manage::OpenPath(mine.to_path_buf())));
         item(ui, t(k::tree::REVEAL), Clicked::Manage(Manage::Reveal(mine.to_path_buf())));
+        crate::builtin::copy_path_item(ui, t(k::tree::COPY_PATH), &[mine]);
         let files = vec![target.rel.to_owned()];
         if target.hidden {
             item(ui, t(k::tree::UNHIDE), Clicked::Manage(Manage::UnhideFiles(target.id, files)));
@@ -197,11 +198,6 @@ fn path_menu(
             if let Some(id) = other {
                 item(ui, &tf(k::common::GO_TO, &[("name", name)]), Clicked::Select(*id));
             }
-        }
-        ui.separator();
-        if ui.add(MenuItem::new(t(k::tree::COPY_PATH))).clicked() {
-            ui.ctx().copy_text(mine.display().to_string());
-            ui.close();
         }
     }));
 }

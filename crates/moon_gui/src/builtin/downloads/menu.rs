@@ -9,6 +9,7 @@ use egui_glass::MenuItem;
 use moon_core::install::download_meta;
 use moon_i18n::{k, t, tf};
 
+use super::super::list::copy_path_item;
 use super::Download;
 
 /// Returns whether the list changes (the directory is read again).
@@ -43,6 +44,7 @@ pub(super) fn menu(ui: &mut Ui, ctx: &mut PanelCtx<'_>, d: &Download, all: &[Dow
         item(ui, t(k::downloads::OPEN_META), None, vec![Request::OpenPath(meta)], false);
     }
     item(ui, t(k::tree::REVEAL), None, vec![Request::Reveal(d.path.clone())], false);
+    copy_path_item(ui, t(k::tree::COPY_PATH), &[&d.path]);
     ui.separator();
     let hide = if d.info.hidden { t(k::downloads::UNHIDE) } else { t(k::downloads::HIDE) };
     item(ui, hide, None, vec![hidden(d, !d.info.hidden)], true);

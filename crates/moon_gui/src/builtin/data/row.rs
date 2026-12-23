@@ -6,6 +6,7 @@ use egui::{Align2, Rangef, Rect, RichText, Sense, TextStyle, Ui, pos2, vec2};
 use egui_glass::Palette;
 use moon_i18n::{k, t, tf};
 
+use super::super::list::copy_path_item;
 use super::packed;
 use super::{DataPanel, Fold, GAME, INDENT, NAME, ORIGIN, ROW, elided, layer_name, menu_item, source_of};
 
@@ -64,6 +65,7 @@ impl DataPanel {
                 if menu_item(ui, t(k::tree::REVEAL_ARCHIVE)) {
                     ctx.requests.push(Request::Reveal(source.archive.path.clone()));
                 }
+                copy_path_item(ui, t(k::tree::COPY_PATH), &[&source.archive.path]);
                 return;
             }
             // The folder as it is in the mod that wins one of its files.
@@ -72,8 +74,9 @@ impl DataPanel {
                 ctx.requests.push(Request::OpenPath(path.clone()));
             }
             if menu_item(ui, t(k::tree::REVEAL)) {
-                ctx.requests.push(Request::Reveal(path));
+                ctx.requests.push(Request::Reveal(path.clone()));
             }
+            copy_path_item(ui, t(k::tree::COPY_PATH), &[path]);
             // The same folder in the game's data folder, when it is there too.
             if self.real {
                 let real = source_of(ctx.session, GAME, &n.rel);

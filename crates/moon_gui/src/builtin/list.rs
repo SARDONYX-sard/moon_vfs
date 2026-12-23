@@ -103,6 +103,22 @@ impl FileSelection {
     }
 }
 
+/// The "Copy path" entry of a menu: `paths`, one per line.
+pub(crate) fn copy_path_item<P: AsRef<std::path::Path>>(ui: &mut Ui, label: &str, paths: &[P]) {
+    if ui.add(MenuItem::new(label)).clicked() {
+        let lines: Vec<String> = paths.iter().map(|p| shown_path(p.as_ref())).collect();
+        ui.ctx().copy_text(lines.join("\n"));
+        ui.close();
+    }
+}
+
+/// A path as the system writes it: mod files are kept with `/`, which not every Windows
+/// program that a path is pasted into takes.
+fn shown_path(path: &std::path::Path) -> String {
+    let text = path.display().to_string();
+    if cfg!(windows) { text.replace('/', "\\") } else { text }
+}
+
 /// A packed entry can reveal its container but must never delete it.
 pub(super) fn file_menu(
     ui: &mut Ui,
@@ -120,12 +136,19 @@ pub(super) fn file_menu(
         ui.close();
         return false;
     }
+    copy_path_item(ui, &label(k::tree::COPY_PATH), &paths);
     if trash && ui.add(MenuItem::new(label(k::saves::DELETE)).danger()).clicked() {
         ctx.requests.push(Request::Trash(paths));
         ui.close();
         return true;
     }
     false
+}
+
+#[cfg(windows)]
+#[test]
+fn copied_paths_use_the_separator_of_the_system() {
+    assert_eq!(shown_path(std::path::Path::new(r"D:\mods\A/textures/x.dds")), r"D:\mods\A\textures\x.dds");
 }
 
 #[test]

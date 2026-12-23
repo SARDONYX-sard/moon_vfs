@@ -272,6 +272,14 @@ impl PluginsPanel {
             );
         }
         ui.separator();
+        let paths: Vec<_> = list
+            .plugins()
+            .iter()
+            .filter(|p| self.selected.contains(&p.name.to_lowercase()))
+            .map(|p| p.path.clone())
+            .collect();
+        super::super::list::copy_path_item(ui, &format!("{} ({})", t(k::tree::COPY_PATH), paths.len()), &paths);
+        push(self, ui, &format!("{} ({})", t(k::tree::REVEAL), paths.len()), Request::RevealMany(paths));
         if let Some(origin) = origin
             && let Some(entry) = session.mods().get(origin)
         {

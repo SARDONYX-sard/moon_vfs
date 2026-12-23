@@ -7,7 +7,7 @@ use egui_glass::{MenuItem, Palette};
 use moon_i18n::{k, t, tf};
 
 use super::{FileCtx, Fold, INDENT, Line, ModFilesPanel, OTHERS, PATH, ROW, STATE, State, Target, dir_of, name_of};
-use crate::builtin::list::{Cells, Header};
+use crate::builtin::list::{Cells, Header, copy_path_item};
 
 /// `cell` with its left edge moved right by `by`.
 fn indented(cell: Option<Rect>, by: f32) -> Option<Rect> {
@@ -92,7 +92,8 @@ impl ModFilesPanel {
             ui.separator();
             let path = moon_overlay::path::join(&dir_of(ctx.session, target), &d.rel);
             item(ui, ctx, t(k::tree::OPEN_FOLDER), Request::OpenPath(path.clone()));
-            item(ui, ctx, t(k::tree::REVEAL), Request::Reveal(path));
+            item(ui, ctx, t(k::tree::REVEAL), Request::Reveal(path.clone()));
+            copy_path_item(ui, t(k::tree::COPY_PATH), &[path]);
         }));
     }
 }
@@ -157,6 +158,7 @@ fn path_menu(ui: &mut Ui, ctx: &mut FileCtx<'_>, target: Target, line: &Line) {
     }
     item(ui, ctx, t(k::tree::OPEN), Request::OpenPath(mine.clone()));
     item(ui, ctx, t(k::tree::REVEAL), Request::Reveal(mine.clone()));
+    copy_path_item(ui, t(k::tree::COPY_PATH), &[mine]);
     // Hiding renames a mod's file; the overwrite directory has no such list.
     if let Some(id) = target {
         let files = vec![line.path.to_string()];
@@ -177,10 +179,5 @@ fn path_menu(ui: &mut Ui, ctx: &mut FileCtx<'_>, target: Target, line: &Line) {
         if let Some(winner) = winner {
             item(ui, ctx, &tf(k::common::GO_TO, &[("name", name)]), Request::Select(winner));
         }
-    }
-    ui.separator();
-    if ui.add(MenuItem::new(t(k::tree::COPY_PATH))).clicked() {
-        ui.ctx().copy_text(mine.display().to_string());
-        ui.close();
     }
 }
