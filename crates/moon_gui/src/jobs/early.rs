@@ -114,6 +114,25 @@ mod tests {
     }
 
     #[test]
+    fn a_program_and_folder_only_mods_have_are_made_real() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (target, layer) = (tmp.path().join("Data"), tmp.path().join("mod"));
+        std::fs::create_dir_all(layer.join("tools")).unwrap();
+        for file in ["d_merge.exe", "tools/a.txt", "other.txt"] {
+            std::fs::write(layer.join(file), "").unwrap();
+        }
+        let overlay = Overlay::resolve(&[moon_overlay::scan_dir(&layer).unwrap()]);
+        let plan = MountPlan { target: target.clone(), layers: vec![layer], ..MountPlan::default() };
+        let spec = moon_deploy::LaunchSpec {
+            program: target.join("D_Merge.exe"),
+            cwd: Some(target.join("tools")),
+            ..Default::default()
+        };
+        let rels: Vec<_> = launch_files(&plan, &overlay, &spec).into_iter().map(|f| f.rel).collect();
+        assert_eq!(rels, ["d_merge.exe", "tools/a.txt"]);
+    }
+
+    #[test]
     fn libraries_are_below_the_game_folder_unless_absolute() {
         let game = Path::new("/g");
         assert!(same_path(

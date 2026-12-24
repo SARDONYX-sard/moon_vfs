@@ -40,14 +40,17 @@ impl Program {
 pub(super) struct Env<'a> {
     pub(super) ctx: &'a egui::Context,
     pub(super) icons: &'a mut ExeIcons,
-    /// Expands a path template of the instance.
-    pub(super) expand: &'a dyn Fn(&str) -> PathBuf,
+    /// The real file of a program's path template (a mod's, when only a run shows it).
+    pub(super) program_file: &'a dyn Fn(&str) -> PathBuf,
     pub(super) game_dir: &'a Path,
     /// Mod names, for "create files in mod".
     pub(super) mods: &'a [String],
     /// The libraries the game definition loads, into every program.
     pub(super) defaults: &'a [ForceLoad],
 }
+
+/// Height kept below the program list for its buttons.
+const LIST_BUTTONS_H: f32 = 36.0;
 
 struct ProgramDrag(usize);
 
@@ -64,14 +67,18 @@ fn move_program(exes: &mut [Program], from: usize, gap: usize) -> usize {
 
 pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Program>, selected: &mut usize, env: &mut Env<'_>) {
     let p = Palette::get(ui.ctx());
+    // Each side scrolls within the given height: a program with many options must not push the
+    // window's Save button out of it.
+    let height = ui.available_height();
     ui.horizontal_top(|ui| {
         // --- list --------------------------------------------------------------------------
         ui.vertical(|ui| {
             ui.set_width(200.0);
-            ScrollArea::vertical().id_salt("exe_list").max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
+            let list = (height - LIST_BUTTONS_H).max(60.0);
+            ScrollArea::vertical().id_salt("exe_list").max_height(list).auto_shrink([false, true]).show(ui, |ui| {
                 let mut rows = Vec::with_capacity(exes.len());
                 for (i, Program { exe, .. }) in exes.iter().enumerate() {
-                    let icon = env.icons.get(env.ctx, &(env.expand)(&exe.binary));
+                    let icon = env.icons.get(env.ctx, &(env.program_file)(&exe.binary));
                     let image = exe_icons::image(icon.as_ref(), 16.0).unwrap_or_else(|| Icon::Program.image());
                     let title = if exe.hidden { RichText::new(&exe.title).color(p.text3) } else { (&exe.title).into() };
                     let image = image.fit_to_exact_size(egui::vec2(16.0, 16.0));
@@ -131,97 +138,107 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Program>, selected: &mut usize, env
         ui.separator();
 
         // --- details -----------------------------------------------------------------------
+        // In a column of its own: a scroll area lays out like its parent, here in a row.
         ui.vertical(|ui| {
-            let Some(program) = exes.get_mut(*selected) else {
-                ui.label(RichText::new(t(k::executables::NO_PROGRAM_ADD_ONE_WITH_ADD)).color(p.text3));
-                return;
-            };
-            let exe = &mut program.exe;
-            // Field widths are minimums, not desired widths: a grid's middle column keeps the
-            // width of its first (narrow) sizing pass, and a desired width never grows it.
-            egui::Grid::new("exe_fields").num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
-                ui.label(t(k::executables::TITLE));
-                ui.add(egui::TextEdit::singleline(&mut exe.title).min_size(egui::vec2(300.0, 0.0)));
-                ui.end_row();
-                path_row(ui, t(k::executables::BINARY), &mut exe.binary, env, false);
-                path_row(ui, t(k::executables::START_IN), &mut exe.working_dir, env, true);
-                ui.label(t(k::executables::ARGUMENTS));
-                ui.add(egui::TextEdit::singleline(&mut exe.arguments).min_size(egui::vec2(300.0, 0.0)));
-                ui.end_row();
-                ui.label(t(k::settings::BACKEND));
-                let global = t(k::settings::BACKEND_GLOBAL);
-                ComboBox::from_id_salt("exe_backend")
-                    .width(220.0)
-                    .selected_text(exe.backend.map_or(global, backend_label))
-                    .show_ui(
-                        ui,
-                        egui_glass::frost::menu_contents(|ui| {
-                            ui.selectable_value(&mut exe.backend, None, global);
-                            for &b in BACKENDS {
-                                ui.selectable_value(&mut exe.backend, Some(b), backend_label(b))
-                                    .on_hover_text(backend_hint(b));
-                            }
-                        }),
-                    );
-                ui.end_row();
-                ui.label(t(k::executables::STEAM_APP_ID));
-                ui.add(
-                    egui::TextEdit::singleline(&mut exe.steam_app_id)
-                        .hint_text(t(k::executables::GAME_DEFAULT))
-                        .min_size(egui::vec2(120.0, 0.0)),
-                );
-                ui.end_row();
-            });
-            let resolved = (env.expand)(&exe.binary);
-            // Game-relative executables may only exist after deployment.
-            if !exe.binary.is_empty() && !exe.binary.starts_with(GAME_DIR) && !resolved.is_file() {
-                ui.colored_label(p.warn, tf(k::executables::NOT_FOUND, &[("path", &resolved.display().to_string())]));
-            }
-
-            widgets::section_label(ui, t(k::common::OPTIONS));
-            // Switched on before a mod is picked: remembered here, or the switch would read
-            // the still empty mod name and turn itself off again the next frame.
-            let pending = ui.scope_id().with(("output_mod_on", *selected));
-            let mut to_mod = !exe.output_mod.is_empty() || ui.data(|d| d.get_temp(pending).unwrap_or(false));
-            ui.horizontal(|ui| {
-                if ui
-                    .add(Switch::new(&mut to_mod, t(k::executables::CREATE_FILES_IN_MOD_INSTEAD_OF_OVERWRITE)))
-                    .changed()
-                {
-                    ui.data_mut(|d| d.insert_temp(pending, to_mod));
-                    if !to_mod {
-                        exe.output_mod.clear();
-                    }
-                }
-                if to_mod {
-                    let shown = if exe.output_mod.is_empty() {
-                        t(k::executables::CHOOSE_A_MOD)
-                    } else {
-                        exe.output_mod.as_str()
-                    };
-                    ComboBox::from_id_salt("output_mod").selected_text(shown).width(180.0).show_ui(
-                        ui,
-                        egui_glass::frost::menu_contents(|ui| {
-                            for name in env.mods {
-                                if ui.selectable_label(exe.output_mod == *name, name.as_str()).clicked() {
-                                    exe.output_mod.clone_from(name);
+            ScrollArea::vertical().id_salt("exe_details").max_height(height).auto_shrink(false).show(ui, |ui| {
+                let Some(program) = exes.get_mut(*selected) else {
+                    ui.label(RichText::new(t(k::executables::NO_PROGRAM_ADD_ONE_WITH_ADD)).color(p.text3));
+                    return;
+                };
+                let exe = &mut program.exe;
+                // Field widths are minimums, not desired widths: a grid's middle column keeps the
+                // width of its first (narrow) sizing pass, and a desired width never grows it.
+                egui::Grid::new("exe_fields").num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
+                    ui.label(t(k::executables::TITLE));
+                    ui.add(egui::TextEdit::singleline(&mut exe.title).min_size(egui::vec2(300.0, 0.0)));
+                    ui.end_row();
+                    path_row(ui, t(k::executables::BINARY), &mut exe.binary, env, false);
+                    path_row(ui, t(k::executables::START_IN), &mut exe.working_dir, env, true);
+                    ui.label(t(k::executables::ARGUMENTS));
+                    ui.add(egui::TextEdit::singleline(&mut exe.arguments).min_size(egui::vec2(300.0, 0.0)));
+                    ui.end_row();
+                    ui.label(t(k::settings::BACKEND));
+                    let global = t(k::settings::BACKEND_GLOBAL);
+                    ComboBox::from_id_salt("exe_backend")
+                        .width(220.0)
+                        .selected_text(exe.backend.map_or(global, backend_label))
+                        .show_ui(
+                            ui,
+                            egui_glass::frost::menu_contents(|ui| {
+                                ui.selectable_value(&mut exe.backend, None, global);
+                                for &b in BACKENDS {
+                                    ui.selectable_value(&mut exe.backend, Some(b), backend_label(b))
+                                        .on_hover_text(backend_hint(b));
                                 }
-                            }
-                        }),
+                            }),
+                        );
+                    ui.end_row();
+                    ui.label(t(k::executables::STEAM_APP_ID));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut exe.steam_app_id)
+                            .hint_text(t(k::executables::GAME_DEFAULT))
+                            .min_size(egui::vec2(120.0, 0.0)),
+                    );
+                    ui.end_row();
+                });
+                let resolved = (env.program_file)(&exe.binary);
+                // Game-relative executables may only exist after deployment.
+                if !exe.binary.is_empty() && !exe.binary.starts_with(GAME_DIR) && !resolved.is_file() {
+                    ui.colored_label(
+                        p.warn,
+                        tf(k::executables::NOT_FOUND, &[("path", &resolved.display().to_string())]),
                     );
                 }
+
+                widgets::section_label(ui, t(k::common::OPTIONS));
+                // Switched on before a mod is picked: remembered here, or the switch would read
+                // the still empty mod name and turn itself off again the next frame.
+                let pending = ui.scope_id().with(("output_mod_on", *selected));
+                let mut to_mod = !exe.output_mod.is_empty() || ui.data(|d| d.get_temp(pending).unwrap_or(false));
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(Switch::new(&mut to_mod, t(k::executables::CREATE_FILES_IN_MOD_INSTEAD_OF_OVERWRITE)))
+                        .changed()
+                    {
+                        ui.data_mut(|d| d.insert_temp(pending, to_mod));
+                        if !to_mod {
+                            exe.output_mod.clear();
+                        }
+                    }
+                    if to_mod {
+                        let shown = if exe.output_mod.is_empty() {
+                            t(k::executables::CHOOSE_A_MOD)
+                        } else {
+                            exe.output_mod.as_str()
+                        };
+                        ComboBox::from_id_salt("output_mod").selected_text(shown).width(180.0).show_ui(
+                            ui,
+                            egui_glass::frost::menu_contents(|ui| {
+                                for name in env.mods {
+                                    if ui.selectable_label(exe.output_mod == *name, name.as_str()).clicked() {
+                                        exe.output_mod.clone_from(name);
+                                    }
+                                }
+                            }),
+                        );
+                    }
+                });
+                cpu_options(ui, exe);
+                ui.horizontal(|ui| {
+                    ui.add(Switch::new(&mut exe.toolbar, t(k::executables::SHOW_IN_THE_TOOL_BAR)));
+                    if exe.toolbar {
+                        ui.selectable_value(&mut exe.toolbar_side, ToolbarSide::Left, t(k::executables::TOOLBAR_LEFT));
+                        ui.selectable_value(
+                            &mut exe.toolbar_side,
+                            ToolbarSide::Right,
+                            t(k::executables::TOOLBAR_RIGHT),
+                        );
+                    }
+                });
+                ui.add(Switch::new(&mut exe.minimize_while_running, t(k::executables::MINIMIZE_WHILE_RUNNING)));
+                ui.add(Switch::new(&mut exe.hidden, t(k::executables::HIDE_FROM_THE_RUN_LIST)));
+                super::libraries::ui(ui, program, env);
             });
-            cpu_options(ui, exe);
-            ui.horizontal(|ui| {
-                ui.add(Switch::new(&mut exe.toolbar, t(k::executables::SHOW_IN_THE_TOOL_BAR)));
-                if exe.toolbar {
-                    ui.selectable_value(&mut exe.toolbar_side, ToolbarSide::Left, t(k::executables::TOOLBAR_LEFT));
-                    ui.selectable_value(&mut exe.toolbar_side, ToolbarSide::Right, t(k::executables::TOOLBAR_RIGHT));
-                }
-            });
-            ui.add(Switch::new(&mut exe.minimize_while_running, t(k::executables::MINIMIZE_WHILE_RUNNING)));
-            ui.add(Switch::new(&mut exe.hidden, t(k::executables::HIDE_FROM_THE_RUN_LIST)));
-            super::libraries::ui(ui, program, env);
         });
     });
 }
@@ -315,13 +332,14 @@ mod tests {
         let mut env = Env {
             ctx: &ctx,
             icons: &mut ExeIcons::default(),
-            expand: &|_| PathBuf::new(),
+            program_file: &|_| PathBuf::new(),
             game_dir: Path::new(""),
             mods: &[],
             defaults: &[],
         };
         let mut frame = |events| {
-            ctx.run_ui(RawInput { events, ..Default::default() }, |root| {
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(690.0, 336.0));
+            ctx.run_ui(RawInput { screen_rect: Some(screen), events, ..Default::default() }, |root| {
                 ui(root, &mut programs, &mut selected, &mut env);
             })
             .drop_without_applying_deltas();
@@ -377,7 +395,7 @@ mod tests {
             let mut env = Env {
                 ctx: &ctx,
                 icons: &mut ExeIcons::default(),
-                expand: &|_| PathBuf::new(),
+                program_file: &|_| PathBuf::new(),
                 game_dir: Path::new(""),
                 mods: &[],
                 defaults: &defaults,
@@ -392,6 +410,7 @@ mod tests {
                 .drop_without_applying_deltas();
             }
             assert!(used.width() <= 691.0, "{custom} rows: {} wide", used.width());
+            assert!(used.height() <= 201.0, "{custom} rows: {} high, over the buttons below", used.height());
             used.height()
         };
         let (few, many) = (height(4), height(40));

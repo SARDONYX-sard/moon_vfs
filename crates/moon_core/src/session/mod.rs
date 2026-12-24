@@ -20,6 +20,7 @@ mod order_sync;
 mod overwrite;
 mod parless;
 mod plugins;
+mod provided;
 mod reloaded;
 pub mod root;
 

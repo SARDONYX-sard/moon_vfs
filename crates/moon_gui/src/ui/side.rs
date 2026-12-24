@@ -34,7 +34,7 @@ impl App {
                 };
                 let ctx = &self.ctx;
                 let icon = |icons: &mut crate::ui::exe_icons::ExeIcons, i: usize| {
-                    icons.get(ctx, &session.instance.expand(&exes[i].binary))
+                    icons.get(ctx, &session.program_file(&exes[i].binary))
                 };
                 let current = visible.contains(&index).then(|| icon(&mut self.exe_icons, index)).flatten();
                 let image =

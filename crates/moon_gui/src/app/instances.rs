@@ -99,7 +99,7 @@ impl App {
             instance.config.base_dir = if path == instance.dir() { None } else { Some(path) };
         }
         instance.save()?;
-        self.exe_icons.clear();
+        self.exe_icons.refresh();
 
         if self.session.as_ref().is_some_and(|s| s.instance.name() == name) {
             self.open_instance(name);

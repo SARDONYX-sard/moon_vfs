@@ -3,8 +3,9 @@
 //!
 //! Extracting an icon is a shell call that touches the disk (a sleeping drive takes
 //! seconds), so it runs on a thread of its own: the first frames draw a skeleton, the icon
-//! appears when read. Each program is read once and its texture (or the lack of one) kept
-//! until the executables change.
+//! appears when read. Each program is read once and its texture (or the lack of one) kept in
+//! memory, as MO2's `IconFetcher` does. A store on the disk would gain nothing: reading an
+//! icon takes a few milliseconds, about what reading it from a cache file would.
 
 use std::{
     path::{Path, PathBuf},
@@ -21,7 +22,11 @@ const SIZE: u32 = 32;
 /// A program's icon: being read, or read (`None`: it has none).
 enum Slot {
     Reading,
-    Read(Option<TextureHandle>),
+    /// `stale`: to be read again when next shown; until then the old icon stays.
+    Read {
+        texture: Option<TextureHandle>,
+        stale: bool,
+    },
 }
 
 /// What the reader sends back: the program and its pixels.
@@ -45,17 +50,27 @@ impl ExeIcons {
     /// Reserve the same space while reading. Only a completed miss uses the fallback glyph.
     pub(crate) fn get(&mut self, ctx: &Context, program: &Path) -> Option<TextureHandle> {
         self.receive(ctx);
-        if let Some(slot) = self.slots.get(program) {
-            return match slot {
-                Slot::Read(texture) => texture.clone(),
-                Slot::Reading => Some(self.placeholder(ctx)),
-            };
+        match self.slots.get_mut(program) {
+            Some(Slot::Read { texture, stale }) => {
+                let texture = texture.clone();
+                if std::mem::take(stale) {
+                    self.request(ctx, program);
+                }
+                return texture;
+            }
+            Some(Slot::Reading) => return Some(self.placeholder(ctx)),
+            None => {}
         }
-        let (to_reader, _) = self.reader.get_or_insert_with(|| spawn_reader(ctx.clone()));
-        let slot = if to_reader.send(program.to_path_buf()).is_ok() { Slot::Reading } else { Slot::Read(None) };
+        let slot = if self.request(ctx, program) { Slot::Reading } else { Slot::Read { texture: None, stale: false } };
         let pending = matches!(slot, Slot::Reading);
         self.slots.insert(program.to_path_buf(), slot);
         pending.then(|| self.placeholder(ctx))
+    }
+
+    /// Have the reader read `program`; whether it is there to do so.
+    fn request(&mut self, ctx: &Context, program: &Path) -> bool {
+        let (to_reader, _) = self.reader.get_or_insert_with(|| spawn_reader(ctx.clone()));
+        to_reader.send(program.to_path_buf()).is_ok()
     }
 
     fn placeholder(&mut self, ctx: &Context) -> TextureHandle {
@@ -83,14 +98,18 @@ impl ExeIcons {
                 let image = egui::ColorImage::from_rgba_unmultiplied(size, &icon.rgba);
                 ctx.load_texture(program.to_string_lossy(), image, TextureOptions::LINEAR)
             });
-            self.slots.insert(program, Slot::Read(texture));
+            self.slots.insert(program, Slot::Read { texture, stale: false });
         }
     }
 
-    /// Forget every icon (the programs were edited or another instance opened). Reads under
-    /// way still arrive and fill their slots again: the same programs, so no harm.
-    pub(crate) fn clear(&mut self) {
-        self.slots.clear();
+    /// Read every icon again when next shown (the programs were edited or another profile
+    /// opened: a file may have been replaced). The old ones stay meanwhile, so nothing flickers.
+    pub(crate) fn refresh(&mut self) {
+        for slot in self.slots.values_mut() {
+            if let Slot::Read { stale, .. } = slot {
+                *stale = true;
+            }
+        }
     }
 }
 
@@ -138,6 +157,22 @@ fn guess_program(dir: &Path, game: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refresh_keeps_the_old_icon_until_the_new_one_is_read() {
+        let ctx = Context::default();
+        let program = Path::new("no such program.exe");
+        let mut icons = ExeIcons::default();
+        let old = icons.placeholder(&ctx);
+        icons.slots.insert(program.into(), Slot::Read { texture: Some(old.clone()), stale: false });
+        icons.refresh();
+        assert_eq!(icons.get(&ctx, program).map(|t| t.id()), Some(old.id()));
+        // Asked once; the answer (it has none) then replaces the old icon.
+        let (_, answers) = icons.reader.as_ref().unwrap();
+        let (path, icon) = answers.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+        assert_eq!((path.as_path(), icon), (program, None));
+        assert!(matches!(icons.slots[program], Slot::Read { stale: false, .. }));
+    }
 
     #[test]
     fn guesses_the_program_named_like_the_game() {

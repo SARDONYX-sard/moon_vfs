@@ -336,7 +336,7 @@ impl App {
                 self.selection.retain_existing(session.mods());
                 self.profiles = session.instance.profile_names().unwrap_or_default();
                 self.rows.invalidate();
-                self.exe_icons.clear();
+                self.exe_icons.refresh();
                 // A new instance whose data folders were never chosen: ask for them, as MO2
                 // does when an instance is created, instead of using a default silently.
                 if !import && !session.instance.mods_dir().exists() && session.mods().is_empty() {
@@ -535,7 +535,7 @@ impl App {
         if let Some(names) = imported.filter(|n| !n.is_empty()) {
             self.info(tf(k::status::IMPORTED_PROFILES, &[("names", &names.join(", "))]));
         }
-        self.exe_icons.clear();
+        self.exe_icons.refresh();
         if reopen {
             self.open_instance_with_import(&name, import);
         } else if import {
@@ -645,7 +645,9 @@ impl App {
             return;
         }
         // A program in a mod's `%GAME_DIR%/` folder runs from the game folder, where it is placed.
-        let program = session.in_game_folder(&session.instance.expand(&exe.binary));
+        // Through components: later steps compare it with paths that have no doubled separator.
+        let program: std::path::PathBuf =
+            session.in_game_folder(&session.instance.expand(&exe.binary)).components().collect();
         let cwd =
             (!exe.working_dir.is_empty()).then(|| session.in_game_folder(&session.instance.expand(&exe.working_dir)));
         // Without it, a Steam game started outside Steam asks Steam to start it again: that
@@ -664,13 +666,14 @@ impl App {
         // Said here: usvfs only reports a missing program or folder as a Win32 error (267).
         let game_dir = &session.instance.config.game_dir;
         let placed = |path: &std::path::Path| root.0.iter().any(|f| same_path(&game_dir.join(&f.rel), path));
-        if !program.is_file() && !placed(&program) {
+        // A mod's program in the data folder is virtual until the run mounts it.
+        if !program.is_file() && !placed(&program) && session.provided_file(&program).is_none() {
             self.error(tf(k::executables::NOT_FOUND, &[("path", &program.display().to_string())]));
             return;
         }
-        if let Some(cwd) =
-            cwd.as_ref().filter(|c| !c.is_dir() && !root.0.iter().any(|f| game_dir.join(&f.rel).starts_with(c)))
-        {
+        if let Some(cwd) = cwd.as_ref().filter(|c| {
+            !c.is_dir() && !root.0.iter().any(|f| game_dir.join(&f.rel).starts_with(c)) && !session.provides_dir(c)
+        }) {
             self.error(tf(k::executables::NOT_FOUND, &[("path", &cwd.display().to_string())]));
             return;
         }

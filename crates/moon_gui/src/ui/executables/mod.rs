@@ -64,27 +64,20 @@ impl App {
             .size(720.0, 0.0)
             .tall();
         window.show(&self.ctx, &mut open, |ui| {
-            let expand = |t: &str| instance.expand(t);
+            let program_file = |t: &str| session.program_file(t);
             let mut env = editor::Env {
                 ctx: &self.ctx,
                 icons: &mut self.exe_icons,
-                expand: &expand,
+                program_file: &program_file,
                 game_dir: &instance.config.game_dir,
                 mods: &state.mods,
                 defaults: &instance.game.force_load,
             };
-            // The editor's divider fills its height: bounded, it leaves room for the buttons.
-            let height = (ui.available_height() - 40.0).max(120.0);
-            let size = egui::vec2(ui.available_width(), height);
-            ui.allocate_ui_with_layout(size, egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.set_min_height(height);
+            (save, cancel) = above_buttons(ui, |ui| {
                 editor::ui(ui, &mut state.programs, &mut state.selected, &mut env);
-            });
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                save = ui.add(Button::new(t(k::common::SAVE)).primary()).clicked();
-                cancel = ui.add(Button::new(t(k::common::CANCEL)).ghost()).clicked();
-            });
+            })
+            .map(|button| button.clicked())
+            .into();
         });
         if save {
             let mut config: InstanceConfig = instance.config.clone();
@@ -110,6 +103,61 @@ impl App {
         }
         if open && !cancel {
             self.executables = Some(state);
+        }
+    }
+}
+
+/// Show `add` in the height left above Save and Cancel, which stay at the bottom: the editor
+/// scrolls within its height, so it cannot push them out of the window. Returns both buttons.
+fn above_buttons(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) -> [egui::Response; 2] {
+    const GAP: f32 = 8.0;
+    const BUTTON_H: f32 = 28.0;
+    let below = ui.spacing().item_spacing.y + GAP + BUTTON_H;
+    let height = (ui.available_height() - below).max(120.0);
+    ui.allocate_ui_with_layout(
+        egui::vec2(ui.available_width(), height),
+        egui::Layout::top_down(egui::Align::Min),
+        |ui| {
+            ui.set_min_height(height);
+            add(ui);
+        },
+    );
+    ui.add_space(GAP);
+    ui.horizontal(|ui| {
+        [ui.add(Button::new(t(k::common::SAVE)).primary()), ui.add(Button::new(t(k::common::CANCEL)).ghost())]
+    })
+    .inner
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_buttons_stay_in_sight_below_a_long_editor() {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(690.0, 300.0));
+        // The list and the options both overflow this height.
+        let mut programs: Vec<_> = (0..30).map(|_| editor::Program::default()).collect();
+        let program_file = |_: &str| std::path::PathBuf::new();
+        let mut env = editor::Env {
+            ctx: &ctx,
+            icons: &mut crate::ui::exe_icons::ExeIcons::default(),
+            program_file: &program_file,
+            game_dir: std::path::Path::new(""),
+            mods: &[],
+            defaults: &[],
+        };
+        for _ in 0..3 {
+            let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+            ctx.run_ui(input, |ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
+                let buttons = above_buttons(ui, |ui| editor::ui(ui, &mut programs, &mut 0, &mut env));
+                for button in buttons {
+                    assert!(screen.contains_rect(button.rect), "{:?}", button.rect);
+                }
+            })
+            .drop_without_applying_deltas();
         }
     }
 }
