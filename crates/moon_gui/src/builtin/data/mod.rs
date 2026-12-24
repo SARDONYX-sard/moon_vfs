@@ -121,7 +121,7 @@ impl DataPanel {
             ui.close();
             let dialog = rfd::FileDialog::new().add_filter("TXT", &["txt"]).set_file_name("data-tree.txt");
             if let Some(path) = dialog.save_file() {
-                let text = self.tree.text(ctx.session, &self.filter.trim().to_lowercase(), self.only_conflicts);
+                let text = self.tree.text(ctx.session, &moon_filter::Filter::new(&self.filter), self.only_conflicts);
                 ctx.requests.push(Request::WriteFile(path, text.into_bytes()));
             }
         }
@@ -185,7 +185,7 @@ impl DataPanel {
         let before = self.filter.len();
         let edited =
             // The file count lives in the hint: the tool bar has no room left in a narrow pane.
-            egui_glass::widgets::search_field(ui, &mut self.filter, &hint, ui.available_width()).changed();
+            crate::ui::search::field(ui, &mut self.filter, &hint, ui.available_width()).changed();
         self.dirty |= edited || self.filter.len() != before;
         refresh
     }
@@ -281,9 +281,9 @@ impl Panel for DataPanel {
             self.apply(fold);
         }
         if self.dirty {
-            let needle = self.filter.trim().to_lowercase();
+            let filter = crate::ui::search::filter(ui.ctx(), &self.filter);
             self.picked = Default::default();
-            self.tree.rows(&needle, self.only_conflicts, &mut self.rows);
+            self.tree.rows(&filter, self.only_conflicts, &mut self.rows);
             self.dirty = false;
         }
         if self.rows.is_empty() {

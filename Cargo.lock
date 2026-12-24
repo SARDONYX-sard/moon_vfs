@@ -2741,6 +2741,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "moon_filter"
+version = "0.0.0"
+dependencies = [
+ "regex",
+]
+
+[[package]]
 name = "moon_flagrum"
 version = "0.0.0"
 dependencies = [
@@ -2777,6 +2784,7 @@ name = "moon_grid"
 version = "0.0.0"
 dependencies = [
  "moon_core",
+ "moon_filter",
  "rustc-hash 2.1.5",
  "serde",
 ]
@@ -2805,6 +2813,7 @@ dependencies = [
  "moon_archive",
  "moon_core",
  "moon_deploy",
+ "moon_filter",
  "moon_fomod",
  "moon_glob",
  "moon_grid",

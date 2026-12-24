@@ -68,7 +68,7 @@ impl Pick {
             return self.mo2_ui(ui, env);
         }
         ui.horizontal(|ui| {
-            widgets::search_field(ui, &mut self.filter, t(k::new_game::FILTER_STEAM_GAMES), 260.0);
+            crate::ui::search::field(ui, &mut self.filter, t(k::new_game::FILTER_STEAM_GAMES), 260.0);
             if ui.add(Button::new(t(k::new_game::OTHER_FOLDER))).clicked()
                 && let Some(dir) = rfd::FileDialog::new().set_title(t(k::common::GAME_FOLDER)).pick_folder()
             {
@@ -81,9 +81,8 @@ impl Pick {
         }
         ui.add_space(6.0);
 
-        let needle = self.filter.trim().to_lowercase();
-        let shown: Vec<&AppInstall> =
-            self.apps.iter().filter(|a| needle.is_empty() || a.name.to_lowercase().contains(&needle)).collect();
+        let filter = crate::ui::search::filter(ui.ctx(), &self.filter);
+        let shown: Vec<&AppInstall> = self.apps.iter().filter(|a| filter.matches(&a.name)).collect();
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW_H, shown.len(), |ui, range| {
             for app in &shown[range] {
                 let known = games.by_steam_id(app.app_id);
@@ -111,7 +110,7 @@ impl Pick {
         let p = Palette::get(ui.ctx());
         let mut next = Next::Stay;
         ui.horizontal(|ui| {
-            widgets::search_field(ui, &mut self.filter, t(k::new_game::FILTER_MO2_INSTANCES), 260.0);
+            crate::ui::search::field(ui, &mut self.filter, t(k::new_game::FILTER_MO2_INSTANCES), 260.0);
             let missing: Vec<FoundInstance> = self
                 .mo2
                 .iter()
@@ -136,14 +135,9 @@ impl Pick {
             ui.label(RichText::new(t(k::new_game::NO_MO2_INSTANCE_IN_LOCALAPPDATA_MODORGANIZER_USE)).color(p.text3));
         }
         ui.add_space(6.0);
-        let needle = self.filter.trim().to_lowercase();
-        let shown: Vec<&FoundInstance> = self
-            .mo2
-            .iter()
-            .filter(|f| {
-                needle.is_empty() || f.name.to_lowercase().contains(&needle) || f.game.to_lowercase().contains(&needle)
-            })
-            .collect();
+        let filter = crate::ui::search::filter(ui.ctx(), &self.filter);
+        let shown: Vec<&FoundInstance> =
+            self.mo2.iter().filter(|f| filter.matches(&f.name) || filter.matches(&f.game)).collect();
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW_H, shown.len(), |ui, range| {
             for found in &shown[range] {
                 let known = if games.by_mo2_name(&found.game).is_some() { "" } else { " · new game" };

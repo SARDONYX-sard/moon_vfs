@@ -50,12 +50,12 @@ impl Panel for ArchivesPanel {
             t(k::common::FILTER),
             tf(k::archives::COUNT, &[("loaded", &loaded.to_string()), ("n", &self.list.len().to_string())])
         );
-        egui_glass::widgets::search_field(ui, &mut self.filter, &hint, ui.available_width());
+        crate::ui::search::field(ui, &mut self.filter, &hint, ui.available_width());
         if self.list.is_empty() {
             ui.label(egui::RichText::new(t(k::archives::NONE)).color(p.text3));
             return;
         }
-        let needle = self.filter.to_lowercase();
+        let filter = crate::ui::search::filter(ui.ctx(), &self.filter);
         let origin = |a: &Archive| {
             a.origin
                 .and_then(|id| ctx.session.mods().get(id))
@@ -68,7 +68,7 @@ impl Panel for ArchivesPanel {
             .map(|(i, a)| (i, origin(a)))
             .filter(|(i, o)| {
                 let a = &self.list[*i];
-                needle.is_empty() || a.name.to_lowercase().contains(&needle) || o.to_lowercase().contains(&needle)
+                filter.matches(&a.name) || filter.matches(o)
             })
             .collect();
         let columns = [

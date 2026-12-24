@@ -276,7 +276,7 @@ impl Panel for SavesPanel {
             self.depth = depth(game);
             self.dir = Some(dir.clone());
         }
-        egui_glass::widgets::search_field(ui, &mut self.filter, t(k::saves::FILTER), ui.available_width());
+        crate::ui::search::field(ui, &mut self.filter, t(k::saves::FILTER), ui.available_width());
         if self.saves.is_empty() {
             ui.label(
                 RichText::new(moon_i18n::tf(k::saves::NONE, &[("dir", &dir.display().to_string())])).color(p.text3),
@@ -286,15 +286,12 @@ impl Panel for SavesPanel {
         if let Some(checks) = &mut self.checks {
             checks.update(ctx.session);
         }
-        let needle = self.filter.trim().to_lowercase();
+        let filter = crate::ui::search::filter(ui.ctx(), &self.filter);
         let mut shown: Vec<usize> = (0..self.saves.len())
             .filter(|&i| {
                 let s = &self.saves[i];
-                needle.is_empty()
-                    || s.name.to_lowercase().contains(&needle)
-                    || s.header.as_ref().is_some_and(|h| {
-                        h.player.to_lowercase().contains(&needle) || h.location.to_lowercase().contains(&needle)
-                    })
+                filter.matches(&s.name)
+                    || s.header.as_ref().is_some_and(|h| filter.matches(&h.player) || filter.matches(&h.location))
             })
             .collect();
         let columns = [

@@ -118,19 +118,19 @@ impl Viewer {
                     |ui| {
                         let hint = format!("{} ({})", t(k::common::FILTER), rows.len());
                         let before = self.filter.clone();
-                        egui_glass::widgets::search_field(ui, &mut self.filter, &hint, ui.available_width());
+                        crate::ui::search::field(ui, &mut self.filter, &hint, ui.available_width());
+                        let filter = crate::ui::search::filter(ui.ctx(), &self.filter);
                         if before != self.filter {
                             self.matches.clear();
-                            if !self.filter.is_empty() {
-                                let needle = self.filter.to_lowercase();
+                            if !filter.is_empty() {
                                 self.matches.extend(
                                     rows.iter()
                                         .enumerate()
-                                        .filter_map(|(i, row)| row.label.to_lowercase().contains(&needle).then_some(i)),
+                                        .filter_map(|(i, row)| filter.matches(&row.label).then_some(i)),
                                 );
                             }
                         }
-                        let filtered = !self.filter.is_empty();
+                        let filtered = !filter.is_empty();
                         let count = if filtered { self.matches.len() } else { rows.len() };
                         let index = |i: usize| if filtered { self.matches[i] } else { i };
                         selected = self

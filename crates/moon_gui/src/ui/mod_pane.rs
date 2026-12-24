@@ -2,7 +2,7 @@
 //! below it.
 
 use egui::{Align, Layout, RichText, Ui, vec2};
-use egui_glass::{Button, Palette, widgets};
+use egui_glass::{Button, Palette};
 use moon_grid::{EnabledFilter, VersionFilter, can_drag};
 use moon_i18n::{k, t, tf};
 
@@ -91,7 +91,7 @@ impl App {
     fn search_filter(&mut self, ui: &mut Ui) {
         let width = (ui.available_width() - 255.0).max(120.0);
 
-        widgets::search_field(ui, &mut self.settings.view.filter, t(k::common::FILTER), width);
+        crate::ui::search::field(ui, &mut self.settings.view.filter, t(k::common::FILTER), width);
     }
 
     fn advanced_filter(&mut self, ui: &mut Ui) {

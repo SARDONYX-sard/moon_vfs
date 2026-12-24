@@ -9,7 +9,7 @@
 //! ```
 
 use egui::{RichText, Ui};
-use egui_glass::{Button, Palette, widgets};
+use egui_glass::{Button, Palette};
 use moon_i18n::{k, t, tf};
 use moon_lua::{Answer, Ask, AskKind, Values};
 
@@ -88,14 +88,13 @@ impl Pending {
                 }
                 if submit.is_some() {
                     let width = ui.available_width();
-                    if widgets::search_field(ui, &mut self.search, t(k::common::FILTER), width).changed() {
+                    if crate::ui::search::field(ui, &mut self.search, t(k::common::FILTER), width).changed() {
                         self.selected = None;
                     }
-                    let search = self.search.to_lowercase();
+                    let filter = crate::ui::search::filter(ui.ctx(), &self.search);
                     egui::ScrollArea::vertical().max_height(250.0).show(ui, |ui| {
                         for (i, choice) in choices.iter().enumerate() {
-                            if choice.to_lowercase().contains(&search)
-                                && ui.selectable_label(self.selected == Some(i), choice).clicked()
+                            if filter.matches(choice) && ui.selectable_label(self.selected == Some(i), choice).clicked()
                             {
                                 self.selected = Some(i);
                             }

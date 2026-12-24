@@ -125,6 +125,8 @@ impl Tree {
 mod tests {
     use rustc_hash::FxHashSet;
 
+    use moon_filter::Filter;
+
     use super::*;
 
     fn names(tree: &Tree, rows: &[Row]) -> Vec<String> {
@@ -179,18 +181,18 @@ mod tests {
     fn closed_folders_hide_their_files_and_filters_list_flat() {
         let mut tree = sample();
         let mut rows = Vec::new();
-        tree.rows("", false, &mut rows);
+        tree.rows(&Filter::new(""), false, &mut rows);
         assert_eq!(names(&tree, &rows), ["Meshes/", "b.esp"]);
 
         let mut open = FxHashSet::default();
         tree.set_open(0, true, true, &mut open);
-        tree.rows("", false, &mut rows);
+        tree.rows(&Filter::new(""), false, &mut rows);
         assert_eq!(names(&tree, &rows), ["Meshes/", "Meshes/a.nif", "b.esp"]);
         assert!(open.contains("meshes"));
 
-        tree.rows("", true, &mut rows);
+        tree.rows(&Filter::new(""), true, &mut rows);
         assert_eq!(names(&tree, &rows), ["Meshes/", "Meshes/a.nif"]);
-        tree.rows("b.e", false, &mut rows);
+        tree.rows(&Filter::new("b.e"), false, &mut rows);
         assert_eq!(names(&tree, &rows), ["b.esp"]);
     }
 

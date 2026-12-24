@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use egui::{Align2, FontId, RichText, ScrollArea, Sense, Ui, vec2};
-use egui_glass::{MenuItem, Palette, widgets};
+use egui_glass::{MenuItem, Palette};
 use moon_core::{ModId, Session};
 use moon_i18n::{Key, k, t, tf};
 
@@ -42,10 +42,10 @@ pub(super) fn conflicts_tab(ui: &mut Ui, session: &Session, info: &mut ModInfo, 
     if !hidden_only && session.layer_of(info.id).is_none() {
         ui.label(RichText::new(t(k::mod_info::NOT_ACTIVE_ENABLE_THE_MOD_TO_SEE_ITS_CONFLICTS)).color(p.text3));
     }
-    widgets::search_field(ui, &mut info.filter, t(k::mod_info::FILTER_PATHS), ui.available_width());
+    crate::ui::search::field(ui, &mut info.filter, t(k::mod_info::FILTER_PATHS), ui.available_width());
     ui.add_space(4.0);
-    let needle = info.filter.trim().to_lowercase();
-    let keep = |path: &str| needle.is_empty() || path.to_lowercase().contains(&needle);
+    let filter = crate::ui::search::filter(ui.ctx(), &info.filter);
+    let keep = |path: &str| filter.matches(path);
     // Built per frame from the filtered lists; the joined names only for unfolded sections.
     let mut lines = Vec::new();
     if !hidden_only {

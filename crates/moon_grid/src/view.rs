@@ -53,7 +53,7 @@ pub enum VersionFilter {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewState {
     pub mode: GridMode,
-    /// Case-insensitive substring of the mod name; empty = no filter.
+    /// A [`moon_filter::Filter`] of the mod name; empty = no filter.
     pub filter: String,
     #[serde(default)]
     pub enabled_filter: EnabledFilter,
@@ -152,15 +152,15 @@ pub fn visible_rows(
     view: &ViewState,
     mut sort_value: impl FnMut(&str, &ModEntry) -> SortValue,
 ) -> Vec<usize> {
-    let needle = view.filter.trim();
     let entries = list.entries();
     let mut rows: Vec<usize> = if !view.is_filtered() {
         unfolded(entries, view)
     } else {
+        let filter = moon_filter::Filter::new(&view.filter);
         // A filter shows matches even inside collapsed groups: the user is looking for them.
         (0..entries.len())
             .filter(|&i| {
-                contains_ignore_case(&entries[i].name, needle)
+                filter.matches(&entries[i].name)
                     && (!view.has_details() || entries[i].kind == ModKind::Regular)
                     && match view.enabled_filter {
                         EnabledFilter::All => true,
@@ -185,21 +185,6 @@ pub fn visible_rows(
         rows.reverse();
     }
     rows
-}
-
-/// Case-insensitive `haystack.contains(needle)`.
-///
-/// Runs for every row on every frame while a filter is typed, so the ASCII case (mod names are
-/// almost always ASCII) compares bytes in place instead of lowercasing a copy of each name.
-fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
-    if needle.is_empty() {
-        return true;
-    }
-    if haystack.is_ascii() && needle.is_ascii() {
-        let (h, n) = (haystack.as_bytes(), needle.as_bytes());
-        return h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n));
-    }
-    haystack.to_lowercase().contains(&needle.to_lowercase())
 }
 
 /// All rows except those inside collapsed separator groups.
@@ -242,6 +227,10 @@ mod tests {
 
         view.filter = "A".into();
         assert_eq!(visible_rows(&list, &view, no_values), [2, 3]);
+        view.filter = "a?".into();
+        assert_eq!(visible_rows(&list, &view, no_values), [3]);
+        view.filter = r"re:^(b|a\d{2})$".into();
+        assert_eq!(visible_rows(&list, &view, no_values), [0, 2]);
     }
 
     #[test]

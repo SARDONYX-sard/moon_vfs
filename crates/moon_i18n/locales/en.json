@@ -694,6 +694,7 @@
     "disable_selected": "Disable selected",
     "enable_selected": "Enable selected",
     "filter": "Filter",
+    "filter_syntax": "Text: names containing it\n*.dds, a?c*: wildcards (** crosses folders)\nre:^(a|b): regular expression",
     "game_folder": "Game folder",
     "general": "General",
     "go_to": "Go to {name}",

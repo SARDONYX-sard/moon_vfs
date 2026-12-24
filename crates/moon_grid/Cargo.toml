@@ -9,9 +9,10 @@ license.workspace      = true
 repository.workspace   = true
 
 [dependencies]
-moon_core.workspace  = true
-rustc-hash.workspace = true
-serde.workspace      = true
+moon_core.workspace   = true
+moon_filter.workspace = true
+rustc-hash.workspace  = true
+serde.workspace       = true
 
 [lints]
 workspace = true

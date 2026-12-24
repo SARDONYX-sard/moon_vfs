@@ -166,12 +166,11 @@ impl ModFilesPanel {
 
     /// The rows to show: the open folders, or the matching lines as a flat list when flat
     /// or filtering (the full path then tells where each file is).
-    fn rebuild_rows(&mut self, flat: bool) {
-        let needle = self.filter.trim().to_lowercase();
-        if flat || !needle.is_empty() {
+    fn rebuild_rows(&mut self, flat: bool, filter: &moon_filter::Filter) {
+        if flat || !filter.is_empty() {
             self.rows.clear();
             let matching = self.lines.iter().enumerate();
-            let matching = matching.filter(|(_, l)| needle.is_empty() || l.path.to_lowercase().contains(&needle));
+            let matching = matching.filter(|(_, l)| filter.matches(&l.path));
             self.rows.extend(matching.map(|(i, _)| Row::File { line: i as u32, depth: 0 }));
         } else {
             self.tree.rows(self.open_default(), &self.flipped, &mut self.rows);
@@ -213,8 +212,7 @@ impl ModFilesPanel {
         });
         // The clear button empties the text without a `changed` response: compare lengths.
         let before = self.filter.len();
-        let edited =
-            egui_glass::widgets::search_field(ui, &mut self.filter, t(k::common::FILTER), ui.available_width());
+        let edited = crate::ui::search::field(ui, &mut self.filter, t(k::common::FILTER), ui.available_width());
         self.dirty |= edited.changed() || self.filter.len() != before;
     }
 }
@@ -289,14 +287,15 @@ impl ModFilesPanel {
         if let Some(fold) = fold.take() {
             self.apply(fold);
         }
+        let filter = crate::ui::search::filter(ui.ctx(), &self.filter);
         if self.dirty {
-            self.rebuild_rows(flat);
+            self.rebuild_rows(flat, &filter);
         }
         if self.rows.is_empty() {
             ui.label(RichText::new(t(k::mod_files::NO_FILES)).color(p.text3));
             return;
         }
-        let tree = !flat && self.filter.trim().is_empty();
+        let tree = !flat && filter.is_empty();
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, self.rows.len(), |ui, range| {
             list::copy_selection(ui, || {

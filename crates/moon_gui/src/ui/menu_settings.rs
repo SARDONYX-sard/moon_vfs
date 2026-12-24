@@ -286,8 +286,8 @@ impl Editor {
         height: f32,
     ) -> bool {
         widgets::section_label(ui, t(k::mod_menu::COMMANDS));
-        widgets::search_field(ui, &mut self.search, t(k::common::FILTER), ui.available_width());
-        let filter = self.search.trim().to_lowercase();
+        crate::ui::search::field(ui, &mut self.search, t(k::common::FILTER), ui.available_width());
+        let filter = crate::ui::search::filter(ui.ctx(), &self.search);
         let mut added = None;
 
         ScrollArea::vertical().id_salt("commands").max_height(height).show(ui, |ui| {
@@ -310,7 +310,7 @@ impl Editor {
             }
             for key in self.menu.catalog(actions) {
                 let title = self.menu.item_title(&key, actions);
-                if !title.to_lowercase().contains(&filter) {
+                if !filter.matches(title) {
                     continue;
                 }
 

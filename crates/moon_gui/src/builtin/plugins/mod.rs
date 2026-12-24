@@ -231,7 +231,7 @@ impl PluginsPanel {
                 }
             });
         });
-        egui_glass::widgets::search_field(ui, &mut self.filter, t(k::common::FILTER), ui.available_width());
+        crate::ui::search::field(ui, &mut self.filter, t(k::common::FILTER), ui.available_width());
     }
 }
 
@@ -284,14 +284,14 @@ impl Panel for PluginsPanel {
         }
         self.toolbar(ui, ctx);
         self.records.show(ctx.session, ui.ctx());
-        let needle = self.filter.to_lowercase();
+        let filter = crate::ui::search::filter(ui.ctx(), &self.filter);
         let shown: Vec<usize> = ctx
             .session
             .plugins()
             .plugins()
             .iter()
             .enumerate()
-            .filter(|(_, pl)| needle.is_empty() || pl.name.to_lowercase().contains(&needle))
+            .filter(|(_, pl)| filter.matches(&pl.name))
             .map(|(i, _)| i)
             .collect();
         if shown.is_empty() {

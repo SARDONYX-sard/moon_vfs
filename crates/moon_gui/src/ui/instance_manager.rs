@@ -112,11 +112,11 @@ impl App {
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(LIST_WIDTH);
-                widgets::search_field(ui, &mut m.filter, t(k::common::FILTER), LIST_WIDTH);
-                let needle = m.filter.to_lowercase();
+                crate::ui::search::field(ui, &mut m.filter, t(k::common::FILTER), LIST_WIDTH);
+                let filter = crate::ui::search::filter(ui.ctx(), &m.filter);
                 ScrollArea::vertical().id_salt("instances").max_height(ui.available_height()).show(ui, |ui| {
                     for name in self.instances.clone() {
-                        if !needle.is_empty() && !name.to_lowercase().contains(&needle) {
+                        if !filter.matches(&name) {
                             continue;
                         }
                         let icon = self.instance_icon(ui.ctx(), &name);

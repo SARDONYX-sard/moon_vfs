@@ -692,6 +692,7 @@
     "disable_selected": "選んだものを無効",
     "enable_selected": "選んだものを有効",
     "filter": "フィルタ",
+    "filter_syntax": "文字列: その文字を含むもの\n*.dds、a?c*: ワイルドカード（** はフォルダーをまたぐ）\nre:^(a|b): 正規表現",
     "game_folder": "ゲームフォルダ",
     "general": "一般",
     "go_to": "{name} へ移動",

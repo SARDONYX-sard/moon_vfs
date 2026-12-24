@@ -155,34 +155,30 @@ impl Preview {
                     ui.colored_label(Palette::get(ctx).warn, message);
                 }
                 Some(Ok(Content::Archive(entries))) => {
-                    if egui_glass::widgets::search_field(
-                        ui,
-                        &mut self.filter,
-                        t(k::common::FILTER),
-                        ui.available_width(),
-                    )
-                    .changed()
+                    if crate::ui::search::field(ui, &mut self.filter, t(k::common::FILTER), ui.available_width())
+                        .changed()
                     {
                         self.matches.clear();
                         self.member_width = 0.0;
-                        if !self.filter.is_empty() {
-                            let needle = self.filter.to_lowercase();
+                        let filter = crate::ui::search::filter(ui.ctx(), &self.filter);
+                        if !filter.is_empty() {
                             self.matches.extend(
                                 entries
                                     .iter()
                                     .enumerate()
-                                    .filter_map(|(i, (name, _))| name.to_lowercase().contains(&needle).then_some(i)),
+                                    .filter_map(|(i, (name, _))| filter.matches(name).then_some(i)),
                             );
                         }
                     }
-                    let len = if self.filter.is_empty() { entries.len() } else { self.matches.len() };
+                    let unfiltered = crate::ui::search::filter(ui.ctx(), &self.filter).is_empty();
+                    let len = if unfiltered { entries.len() } else { self.matches.len() };
                     let mut picked = None;
                     let height = ui.text_style_height(&egui::TextStyle::Body);
                     preview_scroll(ui).id_salt(("members", &self.path)).show_rows(ui, height, len, |ui, range| {
                         // Keep horizontal offsets when the widest row scrolls out of view.
                         ui.set_min_width(self.member_width);
                         for row in range {
-                            let i = if self.filter.is_empty() { row } else { self.matches[row] };
+                            let i = if unfiltered { row } else { self.matches[row] };
                             let name = &entries[i].0;
                             let link = egui::Label::new(name).extend().sense(egui::Sense::click());
                             if ui.add_enabled(member_supported(&self.path, name), link).on_hover_text(name).clicked() {

@@ -195,7 +195,7 @@ mod tests {
         let loose = &tree.items[tree.by_key["a.txt"] as usize];
         assert_eq!(&*loose.hidden, &[packed::layer(0), packed::layer(1)]);
         assert_eq!(tree.nodes[0].conflicts, 2);
-        assert_eq!(tree.text(&session, "misc", true), "misc/\n  test.txt\tlate.bsa\n");
+        assert_eq!(tree.text(&session, &moon_filter::Filter::new("misc"), true), "misc/\n  test.txt\tlate.bsa\n");
         assert!(!tree.patch(&session));
     }
 
@@ -208,9 +208,12 @@ mod tests {
         std::fs::write(data.join("textures/sub/file.dds"), "test").unwrap();
         let game = moon_overlay::scan_dir(&data).unwrap();
         let tree = Tree::build(&session, &FxHashSet::default(), Some(&game), &packed::Index::default());
-        assert_eq!(tree.text(&session, "", true), "a.txt\tm\n");
-        assert_eq!(tree.text(&session, "dds", true), "");
-        assert!(tree.text(&session, "dds", false).starts_with("textures/\n  sub/\n    file.dds\t"));
+        assert_eq!(tree.text(&session, &moon_filter::Filter::new(""), true), "a.txt\tm\n");
+        assert_eq!(tree.text(&session, &moon_filter::Filter::new("dds"), true), "");
+        assert!(
+            tree.text(&session, &moon_filter::Filter::new("dds"), false)
+                .starts_with("textures/\n  sub/\n    file.dds\t")
+        );
     }
 
     #[test]

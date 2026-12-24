@@ -51,7 +51,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Overwrite row at the bottom (open, create mod, move content to a mod, clear)
 - [ ] Category filters panel (tree, And/Or, separators filter, clear, edit categories)
 - [ ] Group combo (none, by category, by Nexus id)
-- [x] Filter by name, enabled state and version status
+- [x] Filter by name (text, wildcards, `re:` regular expression), enabled state and version status
 - [x] Columns: enabled, name, conflicts, files, priority, version
 - [x] Optional sortable columns: latest version, Nexus ID and notes (right-click a header)
 - [x] Flags column with a clickable hidden files icon, sortable by hidden item count

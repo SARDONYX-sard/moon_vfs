@@ -132,7 +132,7 @@ impl Panel for DownloadsPanel {
                 f.layout_no_wrap(t(k::downloads::SHOW_HIDDEN).to_owned(), egui::FontId::default(), p.text).size().x
             }) + 56.0;
             let width = (ui.available_width() - switch).max(80.0);
-            egui_glass::widgets::search_field(ui, &mut self.filter, t(k::common::FILTER), width);
+            crate::ui::search::field(ui, &mut self.filter, t(k::common::FILTER), width);
             ui.add(Switch::new(&mut self.show_hidden, t(k::downloads::SHOW_HIDDEN)));
         });
         if self.list.is_empty() {
@@ -141,12 +141,12 @@ impl Panel for DownloadsPanel {
             );
             return;
         }
-        let needle = self.filter.to_lowercase();
+        let filter = crate::ui::search::filter(ui.ctx(), &self.filter);
         let mut shown: Vec<&Download> = self
             .list
             .iter()
             .filter(|d| self.show_hidden || !d.info.hidden)
-            .filter(|d| needle.is_empty() || d.name.to_lowercase().contains(&needle))
+            .filter(|d| filter.matches(&d.name))
             .collect();
         let columns = [
             Col::new("name", t(k::common::COL_NAME), Width::Fill),
