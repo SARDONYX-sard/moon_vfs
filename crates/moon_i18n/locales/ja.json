@@ -321,7 +321,6 @@
     "import_all_mo2_n": "MO2 インスタンスをすべて取り込む ({n})",
     "import_mo2_game_plugins": "MO2 のゲームプラグインを取り込む…",
     "instances": "インスタンス",
-    "location": "ロケーション",
     "manager": "インスタンスマネージャー",
     "mods_stay": "modsフォルダーは残ります (無い、または別のインスタンスが使用中)。",
     "move_from_mod_organizer_2": "MOD ORGANIZER 2 から移行",

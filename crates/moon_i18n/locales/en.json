@@ -323,7 +323,6 @@
     "import_all_mo2_n": "Import all MO2 instances ({n})",
     "import_mo2_game_plugins": "Import MO2 game plugins…",
     "instances": "INSTANCES",
-    "location": "Location",
     "manager": "Instance manager",
     "mods_stay": "Its mods folder stays (missing, or used by another instance).",
     "move_from_mod_organizer_2": "MOVE FROM MOD ORGANIZER 2",

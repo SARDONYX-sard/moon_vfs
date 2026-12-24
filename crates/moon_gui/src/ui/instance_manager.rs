@@ -27,7 +27,6 @@ const PATH_WIDTH: f32 = 300.0;
 #[derive(Debug, Clone)]
 struct Details {
     name: String,
-    location: PathBuf,
     base: PathBuf,
     game: String,
     mode: InstanceMode,
@@ -201,7 +200,6 @@ impl App {
         let instance = Instance::open(&self.home, &self.games, name).ok()?;
         Some(Details {
             name: name.to_owned(),
-            location: instance.dir().to_path_buf(),
             base: instance.config.base_dir.clone().unwrap_or_else(|| instance.dir().to_path_buf()),
             mode: instance.mode(),
             game: instance.game.name.clone(),
@@ -221,7 +219,6 @@ impl App {
                 self.actions.push(Action::Instances(op));
             }
             ui.end_row();
-            self.path_row(ui, t(k::instances::LOCATION), &d.location);
             if let Some(path) =
                 edit_path_row(ui, &mut self.actions, t(k::instances::BASE_FOLDER), &mut m.base_path, &d.base, editable)
             {
@@ -277,16 +274,6 @@ impl App {
             self.actions.push(Action::OpenInstance(d.name.clone()));
             *open = false;
         }
-    }
-
-    fn path_row(&mut self, ui: &mut Ui, label: &str, path: &Path) {
-        ui.label(label);
-        // Cut to the column, whole on hover: long paths pushed the buttons out of the window.
-        let text = path.display().to_string();
-        let label = egui::Label::new(RichText::new(&text).small()).truncate();
-        ui.add_sized([PATH_WIDTH, 18.0], label).on_hover_text(&text);
-        open_folder_button(ui, &mut self.actions, path);
-        ui.end_row();
     }
 }
 
