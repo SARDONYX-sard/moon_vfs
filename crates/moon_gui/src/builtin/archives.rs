@@ -2,6 +2,7 @@
 //! plugin that loads it (MO2's archives tab, read-only: the engine decides, not the list).
 
 use crate::plugin_api::{Panel, PanelCtx, Request};
+use crate::ui::stripes;
 use egui::{ScrollArea, Sense, Ui, vec2};
 use egui_glass::{MenuItem, Palette, widgets::SortBy};
 use moon_core::{Archive, Session};
@@ -90,7 +91,7 @@ impl Panel for ArchivesPanel {
         self.picked.retain(&order);
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
-            crate::ui::list_style::stripes(ui, &p, range.clone(), ROW);
+            stripes::paint(ui, &p, stripes::List::Archives, range.clone(), ROW);
             self.picked.keys(ui, order.iter().copied(), |i| self.list[i].name.clone());
             for &(index, ref origin) in &shown[range] {
                 let archive = &self.list[index];

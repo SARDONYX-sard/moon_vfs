@@ -22,6 +22,7 @@ use moon_i18n::{Key, k, t};
 
 use super::list::{self, Cells, Col, Header, Width};
 use crate::plugin_api::{Panel, PanelCtx, Request};
+use crate::ui::stripes;
 
 const ROW: f32 = 22.0;
 /// Header columns.
@@ -335,7 +336,7 @@ impl Panel for SavesPanel {
         }
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
-            crate::ui::list_style::stripes(ui, &p, range.clone(), ROW);
+            stripes::paint(ui, &p, stripes::List::Saves, range.clone(), ROW);
             self.picked.keys(ui, shown.iter().copied(), |i| self.saves[i].path.display().to_string());
             for &at in &shown[range] {
                 self.row(ui, at, &shown, ctx, &head, &p);

@@ -16,6 +16,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use crate::plugin_api::{Panel, PanelCtx};
 use crate::ui::Switch;
+use crate::ui::stripes;
 use egui::{RichText, ScrollArea, Ui};
 use egui_glass::{Palette, widgets::SortBy};
 use moon_core::{ModId, Session};
@@ -302,7 +303,7 @@ impl ModFilesPanel {
         ui.spacing_mut().item_spacing.y = 0.0;
         let scroll = ScrollArea::vertical().auto_shrink(false);
         let drop = scroll.show_rows(ui, ROW, self.rows.len(), |ui, range| {
-            crate::ui::list_style::stripes(ui, &p, range.clone(), ROW);
+            stripes::paint(ui, &p, stripes::List::Files, range.clone(), ROW);
             list::copy_selection(ui, || {
                 self.rows.iter().map(|&row| self.path_of(row)).collect::<Vec<&str>>().join("\n")
             });

@@ -12,6 +12,7 @@ pub(crate) mod game_form;
 mod gamebanana;
 pub(crate) mod grid;
 pub(crate) mod icons;
+pub(crate) mod stripes;
 mod switch;
 pub(crate) use switch::Switch;
 pub(crate) mod instance_manager;

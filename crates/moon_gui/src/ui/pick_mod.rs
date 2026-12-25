@@ -6,10 +6,7 @@ use egui_glass::{Button, Palette};
 use moon_core::{ModEntry, ModId, ModKind, Session};
 use moon_i18n::{k, t};
 
-use super::{
-    list_style::{row_fill, stripes},
-    search,
-};
+use super::{list_style::row_fill, search, stripes};
 use crate::app::Manage;
 
 const ROW: f32 = 24.0;
@@ -52,7 +49,7 @@ pub(crate) fn ui(ui: &mut Ui, session: &Session, text: &mut String, selected: &m
     ui.spacing_mut().item_spacing.y = 0.0;
     let list = ScrollArea::vertical().auto_shrink(false).max_height(height);
     list.show_rows(ui, ROW, mods.len(), |ui, range| {
-        stripes(ui, &p, range.clone(), ROW);
+        stripes::paint(ui, &p, stripes::List::Mods, range.clone(), ROW);
         if mods.is_empty() {
             ui.label(RichText::new(t(k::mods::NO_MOD_MATCHES)).color(p.text3));
         }

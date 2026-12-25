@@ -69,6 +69,8 @@ pub(crate) struct GuiSettings {
     pub glass_opacity: f32,
     /// Strength of the stripes on every other row of a list, in percent; 0: none.
     pub list_stripe: f32,
+    /// The lists that differ from it, by the ids of `ui::stripes`.
+    pub list_stripes: std::collections::BTreeMap<String, f32>,
     /// A picture drawn over the window's background; empty: none.
     pub background_image: String,
     /// The picture is drawn: off keeps the path for turning it back on.
@@ -121,7 +123,8 @@ impl Default for GuiSettings {
             custom_title_bar: true,
             window_controls: if cfg!(target_os = "macos") { WindowControls::Mac } else { WindowControls::Windows },
             glass_opacity: 1.0,
-            list_stripe: crate::ui::list_style::STRIPE,
+            list_stripe: crate::ui::stripes::DEFAULT,
+            list_stripes: std::collections::BTreeMap::new(),
             background_image: String::new(),
             background_enabled: true,
             background_opacity: 0.6,
