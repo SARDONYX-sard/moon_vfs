@@ -815,6 +815,7 @@
     "unhide_all": "Un-hide all"
   },
   "mod_files": {
+    "summary": "{files} files · overwrites {wins} · overwritten {loses}",
     "drop_at_top": "Drop here for the top folder",
     "move_to": "{name} → {folder}",
     "top_folder": "top folder",

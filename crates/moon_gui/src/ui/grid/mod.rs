@@ -17,6 +17,7 @@ use egui::{Id, Rect, ScrollArea, Ui, vec2};
 use egui_glass::Palette;
 use moon_core::{ModId, Session};
 use moon_grid::{Selection, SortValue, ViewState, can_drag, visible_rows};
+use moon_i18n::{k, tf};
 
 use crate::app::{Action, Drag};
 
@@ -351,7 +352,7 @@ fn finish_drag(ui: &mut Ui, area: Rect, drag: &mut Option<Drag>, line: Option<f3
     if let Some(pos) = pointer {
         let layer = egui::LayerId::new(egui::Order::Tooltip, Id::unique("drag_ghost"));
         let painter = ui.ctx().layer_painter(layer);
-        let text = if state.ids.len() == 1 { "1 mod".to_owned() } else { format!("{} mods", state.ids.len()) };
+        let text = tf(k::mods::N_MODS, &[("n", &state.ids.len().to_string())]);
         let font = egui::TextStyle::Small.resolve(ui.style());
         let galley = painter.layout_no_wrap(text, font, p.on_accent());
         let rect = Rect::from_min_size(pos + vec2(14.0, 6.0), galley.size() + vec2(16.0, 8.0));

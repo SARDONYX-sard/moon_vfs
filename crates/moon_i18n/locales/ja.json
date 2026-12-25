@@ -813,6 +813,7 @@
     "unhide_all": "すべて再表示"
   },
   "mod_files": {
+    "summary": "{files} ファイル · 上書き {wins} · 上書きされた {loses}",
     "drop_at_top": "ここにドロップで一番上のフォルダーへ",
     "move_to": "{name} → {folder}",
     "top_folder": "一番上のフォルダー",

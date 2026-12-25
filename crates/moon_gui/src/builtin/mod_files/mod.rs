@@ -20,7 +20,7 @@ use crate::ui::stripes;
 use egui::{RichText, ScrollArea, Ui};
 use egui_glass::{Palette, widgets::SortBy};
 use moon_core::{ModId, Session};
-use moon_i18n::{k, t};
+use moon_i18n::{k, t, tf};
 use moon_overlay::LayerConflicts;
 use rustc_hash::FxHashSet;
 
@@ -183,10 +183,9 @@ impl ModFilesPanel {
     fn summary(ui: &mut Ui, session: &Session, c: Option<&LayerConflicts>, p: &Palette) {
         let Some(c) = c else { return };
         let name = |layer: &u32| name_of(session, session.mod_of_layer(*layer));
-        ui.label(
-            RichText::new(format!("{} files · overwrites {} · overwritten {}", c.files, c.overwrites, c.overwritten))
-                .small(),
-        );
+        let [files, wins, loses] = [c.files, c.overwrites, c.overwritten].map(|n| n.to_string());
+        let counts = tf(k::mod_files::SUMMARY, &[("files", &files), ("wins", &wins), ("loses", &loses)]);
+        ui.label(RichText::new(counts).small());
         for (title, layers, color) in
             [(t(k::mod_files::WINS_OVER), &c.wins_over, p.ok), (t(k::mod_files::LOSES_TO), &c.loses_to, p.danger)]
         {
