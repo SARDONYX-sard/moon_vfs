@@ -13,8 +13,8 @@ use crate::Result;
 
 /// The pinned release of <https://github.com/SARDONYX-sard/vfs>: a version bump is a deliberate
 /// change, with its checksum, so a replaced download cannot slip into a package.
-const VERSION: &str = "0.1.0";
-const SHA256: &str = "3ac34c6c8518f75e2de0e89afef4c61ec5288c093953eb1059231c3eb1a31cc2";
+const VERSION: &str = "0.1.1";
+const SHA256: &str = "c8a5d25186af769ce35e65f47d786583e7d9ad5188f3127b8e0c980057e927fb";
 
 /// The files of the release that are shipped; its `LICENSE` goes to `licenses/`.
 pub(crate) const FILES: [&str; 4] = ["usvfs_x64.dll", "usvfs_proxy_x64.exe", "usvfs_x86.dll", "usvfs_proxy_x86.exe"];
