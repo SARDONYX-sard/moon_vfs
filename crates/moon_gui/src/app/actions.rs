@@ -650,6 +650,7 @@ impl App {
             session.in_game_folder(&session.instance.expand(&exe.binary)).components().collect();
         let cwd =
             (!exe.working_dir.is_empty()).then(|| session.in_game_folder(&session.instance.expand(&exe.working_dir)));
+        let cwd = session.start_dir(&program, cwd);
         // Without it, a Steam game started outside Steam asks Steam to start it again: that
         // copy is not hooked (no mods) and Steam warns of "custom arguments". MO2 sets it too.
         let app_id = Some(exe.steam_app_id.trim().to_owned())

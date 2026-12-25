@@ -56,6 +56,43 @@ impl Session {
     }
 }
 
+impl Session {
+    /// The folder a program starts in. One in a mod is that of the data folder it is shown as, with
+    /// the files of all mods: Nemesis reads the patches in the `mod` folder below the one it starts
+    /// in, and in its own mod finds only those it came with. MO2 starts programs of mods so too.
+    ///
+    /// `chosen`: the folder the user set. `None`: the program's own, which needs no change.
+    pub fn start_dir(&self, program: &Path, chosen: Option<PathBuf>) -> Option<PathBuf> {
+        let shown = self.shown_dir(chosen.as_deref().or_else(|| program.parent())?);
+        shown.or(chosen)
+    }
+
+    /// Where a run shows `dir` of an active mod or of the overwrite. `None`: it does not.
+    fn shown_dir(&self, dir: &Path) -> Option<PathBuf> {
+        let (mods, overwrite) = (self.instance.mods_dir(), self.instance.overwrite_dir());
+        let is_below = |base: &Path| dir == base || key_below(dir, base).is_some();
+        let below = |base: &Path| dir.components().skip(base.components().count());
+        let rest: PathBuf = if is_below(&overwrite) {
+            below(&overwrite).collect()
+        } else if is_below(&mods) {
+            let mut parts = below(&mods);
+            let name = fold(&parts.next()?.as_os_str().to_string_lossy());
+            if !self.profile.mods.active_layers().any(|entry| fold(&entry.name) == name) {
+                return None;
+            }
+            parts.collect()
+        } else {
+            return None;
+        };
+        let target = self.instance.target_dir();
+        if rest.as_os_str().is_empty() {
+            return Some(target);
+        }
+        let shown = target.join(rest);
+        self.provides_dir(&shown).then_some(shown)
+    }
+}
+
 /// `path` below `base` as an overlay key; `None` outside of it or for `base` itself.
 fn key_below(path: &Path, base: &Path) -> Option<String> {
     // Through components: a template's `/` after a folder that ends with one doubles it.
@@ -103,5 +140,34 @@ mod tests {
         assert_eq!(session.provided_file(&game.join("Database/d_merge.exe")), None);
         assert!(session.provides_dir(&tools));
         assert!(!session.provides_dir(&game.join("Data").join("too")));
+    }
+
+    #[test]
+    fn a_program_of_a_mod_starts_among_the_files_of_all_mods() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = AppHome::open(tmp.path().join(".moon_vfs")).unwrap();
+        let game = tmp.path().join("game");
+        let instance =
+            Instance::create(&home, &GameRegistry::default(), "I", InstanceConfig::new("skyrimse", &game)).unwrap();
+        let (mods, overwrite, data) = (instance.mods_dir(), instance.overwrite_dir(), instance.target_dir());
+        let nemesis = mods.join("Nemesis").join("Nemesis_Engine");
+        for file in [nemesis.join("Nemesis.exe"), mods.join("Pandora/Pandora.exe"), overwrite.join("tools/a.exe")] {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "").unwrap();
+        }
+        let mut session = Session::open(instance, "Default").unwrap();
+        let program = nemesis.join("Nemesis.exe");
+        assert_eq!(session.start_dir(&program, None), None, "a disabled mod is not shown");
+
+        let ids: Vec<_> = session.mods().entries().iter().map(|e| e.id).collect();
+        session.edit(|m| m.set_enabled(&ids, true));
+        let engine = data.join("Nemesis_Engine");
+        assert_eq!(session.start_dir(&program, None), Some(engine.clone()));
+        assert_eq!(session.start_dir(&program, Some(nemesis)), Some(engine));
+        assert_eq!(session.start_dir(&mods.join("Pandora/Pandora.exe"), None), Some(data.clone()));
+        assert_eq!(session.start_dir(&overwrite.join("tools/a.exe"), None), Some(data.join("tools")));
+        // Outside of the mods, and what the user chose, nothing changes.
+        assert_eq!(session.start_dir(&game.join("SkyrimSE.exe"), None), None);
+        assert_eq!(session.start_dir(&program, Some(game.clone())), Some(game));
     }
 }
