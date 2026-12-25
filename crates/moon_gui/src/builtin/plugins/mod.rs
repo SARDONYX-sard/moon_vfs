@@ -315,6 +315,7 @@ impl Panel for PluginsPanel {
         let can_drag = sort == SortBy::new(row::PRIORITY, false);
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
+            crate::ui::list_style::stripes(ui, &p, range.clone(), ROW);
             if list::select_all(ui) {
                 let plugins = ctx.session.plugins().plugins();
                 self.anchor = None;

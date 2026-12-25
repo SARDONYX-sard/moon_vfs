@@ -168,6 +168,7 @@ impl Panel for DownloadsPanel {
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut reread = false;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
+            crate::ui::list_style::stripes(ui, &p, range.clone(), ROW);
             list::copy_selection(ui, || {
                 shown.iter().map(|d| d.path.display().to_string()).collect::<Vec<_>>().join("\n")
             });

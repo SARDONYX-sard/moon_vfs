@@ -302,6 +302,7 @@ impl ModFilesPanel {
         ui.spacing_mut().item_spacing.y = 0.0;
         let scroll = ScrollArea::vertical().auto_shrink(false);
         let drop = scroll.show_rows(ui, ROW, self.rows.len(), |ui, range| {
+            crate::ui::list_style::stripes(ui, &p, range.clone(), ROW);
             list::copy_selection(ui, || {
                 self.rows.iter().map(|&row| self.path_of(row)).collect::<Vec<&str>>().join("\n")
             });

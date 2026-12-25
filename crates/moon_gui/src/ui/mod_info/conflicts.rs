@@ -100,6 +100,7 @@ pub(super) fn conflicts_tab(ui: &mut Ui, session: &Session, info: &mut ModInfo, 
         ROW,
         lines.len(),
         |ui, range| {
+            crate::ui::list_style::stripes(ui, p, range.clone(), ROW);
             for line in &lines[range] {
                 let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
                 if response.hovered() {

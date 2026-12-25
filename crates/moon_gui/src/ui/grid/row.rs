@@ -133,7 +133,7 @@ impl Row<'_> {
         let fade = ctx.animate_bool_with_time(resp.id.with("drag"), dragged, 0.12);
         let base = match (entry.kind, self.stripe) {
             (ModKind::Separator, _) => p.fill2,
-            (_, true) => p.fill.gamma_multiply(0.32),
+            (_, true) => crate::ui::list_style::stripe(&p),
             (_, false) => egui::Color32::TRANSPARENT,
         };
         let base = self.links.tint(&p, id).unwrap_or(base);

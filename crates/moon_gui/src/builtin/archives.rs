@@ -90,6 +90,7 @@ impl Panel for ArchivesPanel {
         self.picked.retain(&order);
         ui.spacing_mut().item_spacing.y = 0.0;
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, shown.len(), |ui, range| {
+            crate::ui::list_style::stripes(ui, &p, range.clone(), ROW);
             self.picked.keys(ui, order.iter().copied(), |i| self.list[i].name.clone());
             for &(index, ref origin) in &shown[range] {
                 let archive = &self.list[index];

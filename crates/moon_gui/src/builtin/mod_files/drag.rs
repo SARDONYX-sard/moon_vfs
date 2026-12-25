@@ -139,4 +139,57 @@ mod tests {
         assert!(!accepts("", "a.ini") && !accepts("SUB", "sub/a.ini"), "it is there already");
         assert!(!accepts("sub", "sub") && !accepts("Sub/deep", "sub"), "a folder into itself");
     }
+
+    /// Drag from every place in the panel to every other: only the moves that make sense come out.
+    #[test]
+    fn drags_ask_for_the_moves_between_folders() {
+        use egui::{Event, Modifiers, PointerButton, RawInput, pos2};
+        use moon_core::{AppHome, GameRegistry, Instance, InstanceConfig, Session};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let home = AppHome::open(tmp.path().join("home")).unwrap();
+        let config = InstanceConfig::new("skyrimse", tmp.path().join("game"));
+        let instance = Instance::create(&home, &GameRegistry::default(), "I", config).unwrap();
+        std::fs::create_dir_all(instance.overwrite_dir().join("sub")).unwrap();
+        for file in ["sub/a.ini", "b.ini"] {
+            std::fs::write(instance.overwrite_dir().join(file), "").unwrap();
+        }
+        let session = Session::open(instance, "Default").unwrap();
+
+        let ctx = egui::Context::default();
+        let mut panel = ModFilesPanel::default();
+        let mut view = moon_grid::ListView::default();
+        let mut requests = Vec::new();
+        let mut frame = |event: Event| {
+            let screen_rect = Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 220.0)));
+            let input = RawInput { screen_rect, events: vec![event], ..Default::default() };
+            ctx.run_ui(input, |ui| panel.show_files(ui, &session, None, 0, &mut view, &mut requests))
+                .drop_without_applying_deltas();
+        };
+        let at = |y: u8| pos2(60.0, f32::from(y) * 10.0 + 5.0);
+        let button = |y, pressed| Event::PointerButton {
+            pos: at(y),
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        for from in 5..22 {
+            for to in (5..22).filter(|to| *to != from) {
+                frame(Event::PointerMoved(at(from)));
+                frame(button(from, true));
+                frame(Event::PointerMoved(at(to)));
+                frame(Event::PointerMoved(at(to)));
+                frame(button(to, false));
+            }
+        }
+        let moves: std::collections::BTreeSet<_> = requests
+            .into_iter()
+            .map(|r| match r {
+                Request::MoveFile(None, from, to) => (from, to),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        let expected = [("b.ini", "sub"), ("sub/a.ini", "")].map(|(a, b)| (a.to_owned(), b.to_owned()));
+        assert_eq!(moves, expected.into());
+    }
 }

@@ -293,6 +293,7 @@ impl Panel for DataPanel {
         ui.spacing_mut().item_spacing.y = 0.0;
         let mut picked = std::mem::take(&mut self.picked);
         ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, self.rows.len(), |ui, range| {
+            crate::ui::list_style::stripes(ui, &p, range.clone(), ROW);
             picked.keys(ui, self.file_ids(), |id| self.tree.items[id].rel.to_string());
             for &row in &self.rows[range] {
                 match row {
