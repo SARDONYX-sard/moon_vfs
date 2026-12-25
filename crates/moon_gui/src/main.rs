@@ -9,6 +9,8 @@
 // No console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(test)]
+mod alloc_profile;
 mod app;
 mod builtin;
 mod jobs;
@@ -17,6 +19,13 @@ mod settings;
 mod ui;
 
 use moon_core::AppHome;
+
+// Tests count allocations with their own allocator (see `alloc_profile`).
+#[cfg(all(feature = "mimalloc", not(test)))]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+#[cfg(all(feature = "mimalloc", test))]
+use mimalloc as _;
 
 /// Run the tests of the plugin in `dir`; the exit code is 1 when one failed.
 fn test_plugin(dir: &std::path::Path) -> i32 {

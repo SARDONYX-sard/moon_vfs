@@ -13,6 +13,8 @@ Run Cargo commands from the workspace root. See [Cargo.toml](../Cargo.toml) for 
 
 `cargo install-bin -f "D:\GAME\moon_vfs"` installs `D:\GAME\moon_vfs\moon_vfs.exe` and creates the directory if needed. Both `-f` and `--force` wait until the build and staging copy succeed before stopping the running app.
 
+`install-bin` and `cargo xtask dist` build with the `mimalloc` feature of `moon_gui`, its memory allocator. For a manual build add `--features mimalloc`.
+
 On Windows, `install-bin` and `cargo xtask dist` put the DLLs and proxies in `usvfs/` beside `moon_vfs.exe`. The license goes in `licenses/LICENSE-vfs`. The installer preserves existing files even with `--force` and skips the download when all four binaries are present in `usvfs/`.
 
 A custom DLL path takes precedence. Otherwise the app looks for `usvfs/usvfs_x64.dll` first, then `usvfs_x64.dll` beside the executable for older installations.
@@ -21,7 +23,7 @@ A custom DLL path takes precedence. Otherwise the app looks for `usvfs/usvfs_x64
 
 ```sh
 cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy --workspace --all-targets --features moon_gui/mimalloc --locked -- -D warnings
 cargo nextest run --workspace --locked
 cargo test --workspace --doc --locked
 cargo xtask test-plugin
@@ -29,6 +31,14 @@ cargo xtask test-plugin
 
 Use `cargo test --workspace --locked` for Rust tests if you don't have Nextest.
 See [Lua plugins](plugin.md) for individual plugin tests and LuaLS type generation.
+
+Count the heap allocations of a frame of each tab and of each edit, on a generated list of 600 mods:
+
+```sh
+cargo test -p moon_gui --profile release-no-lto alloc_profile -- --ignored --nocapture
+```
+
+Set `MOON_DHAT=<dir>` to also write the call sites, for the [DHAT viewer](https://nnethercote.github.io/dh_view/dh_view.html).
 
 [CI](../.github/workflows/ci.yaml) checks Windows, Linux and macOS. After changing a GitHub Actions `uses:` entry, run `gh actions-lock` and commit [actions.lock](../.github/workflows/actions.lock).
 

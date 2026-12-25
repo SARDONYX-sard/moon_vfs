@@ -40,14 +40,13 @@ impl<'a> Options<'a> {
 }
 
 pub(crate) fn build_exe(profile: &str, locked: bool) -> Result<std::path::PathBuf> {
-    let args: &[&str] = if locked {
-        &["build", "--profile", profile, "--locked", "-p", "moon_gui", "--bin", "moon_vfs"]
-    } else {
-        &["build", "--profile", profile, "-p", "moon_gui", "--bin", "moon_vfs"]
-    };
+    let mut args = vec!["build", "--profile", profile, "-p", "moon_gui", "--bin", "moon_vfs", "--features", "mimalloc"];
+    if locked {
+        args.push("--locked");
+    }
     let locales = root().join("crates/moon_i18n/locales");
     let hash = locales_hash(&locales).map_err(|e| format!("{}: {e}", locales.display()))?;
-    crate::run_with_env("cargo", args, &[("MOON_LOCALES_HASH", &hash)])?;
+    crate::run_with_env("cargo", &args, &[("MOON_LOCALES_HASH", &hash)])?;
     Ok(target_dir().join(profile).join(EXE))
 }
 

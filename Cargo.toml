@@ -44,6 +44,8 @@ chardetng         = "1.0.0"
 clrmeta           = "0.1.0"
 crossbeam-channel = "0.5.17"
 dds               = { version = "0.2.0", default-features = false }
+# Counts heap allocations in the ignored `alloc_profile` test of moon_gui.
+dhat              = "0.3.3"
 dirs              = "7.0.0"
 # Pin both crates together so the INI editor and the app share one egui_glass.
 egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "4799405200e9490dab626e5aaf8df39d95dc2db4", features = ["vim"] }
@@ -64,6 +66,7 @@ lz4_flex = { version = "0.14.2", default-features = false, features = ["safe-dec
 md-5 = "0.11.0"
 # Lua plugins; vendored: no system Lua needed on any platform.
 mlua         = { version = "0.12.3", features = ["lua54", "vendored"] }
+mimalloc     = { version = "3.7.3", default-features = false }
 mslnk        = "0.1.8"
 open         = "5.4.5"
 parking_lot  = "0.13.0"

@@ -53,7 +53,7 @@ jobs:
         with:
           tool: nextest
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --features moon_gui/mimalloc --locked -- -D warnings
       - name: Test
         run: cargo nextest run --workspace --locked --no-tests=warn
       - name: Lua plugin tests

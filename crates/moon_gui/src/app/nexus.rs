@@ -37,6 +37,10 @@ pub(crate) fn client(key: &str) -> Client {
 impl App {
     /// Log in with the saved key, if there is one: at start, so the account is ready.
     pub(super) fn nexus_resume(&mut self) {
+        // Tests must not use the key of whoever runs them.
+        if cfg!(test) {
+            return;
+        }
         self.nexus.checking = self.jobs.nexus_login(KeySource::Saved);
     }
 

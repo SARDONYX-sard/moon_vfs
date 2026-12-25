@@ -17,6 +17,11 @@ path = "src/main.rs"
 [build-dependencies]
 winresource.workspace = true
 
+[features]
+# The mimalloc allocator: many small allocations per frame, from several threads. Off by
+# default (it compiles C); `cargo xtask dist` (so CI) and `cargo install-bin` turn it on.
+mimalloc = ["dep:mimalloc"]
+
 [dependencies]
 bethesda_archive.workspace  = true
 bethesda_save.workspace     = true
@@ -35,6 +40,7 @@ encoding_rs.workspace       = true
 exe_icon.workspace          = true
 image                       = { workspace = true, features = ["dds", "tga", "webp"] }
 jiff.workspace              = true
+mimalloc                    = { workspace = true, optional = true }
 moon_archive.workspace      = true
 moon_core.workspace         = true
 moon_deploy.workspace       = true
@@ -56,6 +62,9 @@ serde_json.workspace        = true
 tempfile.workspace          = true
 trash.workspace             = true
 ureq.workspace              = true
+
+[dev-dependencies]
+dhat.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 mslnk.workspace = true
