@@ -211,7 +211,7 @@ impl PluginsPanel {
                 let count = if compact {
                     format!("{active}/{}", list.len())
                 } else {
-                    format!("Active {active} / {}", list.len())
+                    format!("{} {active} / {}", t(k::mods::ACTIVE), list.len())
                 };
                 ui.label(RichText::new(count).small());
                 // MO2's save / restore buttons of the plugins tab.
