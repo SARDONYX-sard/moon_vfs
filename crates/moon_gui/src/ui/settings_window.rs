@@ -260,6 +260,8 @@ fn look(ui: &mut Ui, s: &mut GuiSettings, themes: &crate::ui::theme_list::Themes
         }),
     );
     ui.add(Slider::new(&mut s.glass_opacity, 0.0..=2.0).text(t(k::settings::GLASS_OPACITY)));
+    let stripe = Slider::new(&mut s.list_stripe, 0.0..=super::list_style::STRIPE_MAX);
+    ui.add(stripe.step_by(0.5).suffix(" %").text(t(k::settings::LIST_STRIPE)));
     ui.horizontal(|ui| {
         ui.label(moon_i18n::t(k::settings::SIZE));
         let titles = crate::settings::UI_SCALES.map(|(name, _)| t(name));

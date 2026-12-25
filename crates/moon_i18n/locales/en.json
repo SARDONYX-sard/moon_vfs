@@ -125,6 +125,7 @@
     "export_translation_hint": "Writes <home>/locales/custom.json (English) and switches to it: edits show while the program runs. Rename it to <code>.json to share it.",
     "game_tab": "Game",
     "glass_opacity": "Glass opacity",
+    "list_stripe": "List stripes",
     "hard_links": "Hard links",
     "import_data": "Import data (JSON)…",
     "import_data_confirm": "Write the values of {path} into the data? Values of the same name are replaced; the rest stays. Restart afterwards to use them.",

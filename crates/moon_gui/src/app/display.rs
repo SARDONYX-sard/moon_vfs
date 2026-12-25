@@ -49,6 +49,7 @@ impl App {
         if self.ctx.zoom_factor() != scale {
             self.ctx.set_zoom_factor(scale);
         }
+        crate::ui::list_style::set_stripe(&self.ctx, self.settings.list_stripe);
         let opacity = self.settings.glass_opacity.to_bits();
         // Compare by reference: no per-frame clone of the theme name.
         let changed = self.applied.theme.as_ref().is_none_or(|(t, o)| *t != self.settings.theme || *o != opacity);

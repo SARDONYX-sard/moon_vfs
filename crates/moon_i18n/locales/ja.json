@@ -124,6 +124,7 @@
     "export_translation_hint": "<home>/locales/custom.json (英語) を出力して切り替え。編集は実行中に反映。共有時は <code>.json に改名。",
     "game_tab": "ゲーム",
     "glass_opacity": "ガラスの不透明度",
+    "list_stripe": "リストの縞の濃さ",
     "hard_links": "ハードリンク",
     "import_data": "データを読み込む (JSON)…",
     "import_data_confirm": "{path} の値をデータに書き込む？同じ名前の値は置き換わり、他はそのまま。反映には再起動。",
