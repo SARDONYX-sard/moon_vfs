@@ -1,5 +1,5 @@
 ---@meta
--- moon_vfs 0.5.0: written by moon_vfs, changes are overwritten.
+-- moon_vfs 0.5.1: written by moon_vfs, changes are overwritten.
 
 ---Load a module of the plugin's folder: `name.lua`, `lib/name.lua` or `name/init.lua` (dots are
 ---folders), run once and kept. `require("init")` is the plugin's table; `require("moon.test")`
