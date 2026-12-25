@@ -56,6 +56,9 @@ fn move_into(root: &Path, from: &str, to: &str) -> Result<()> {
         None => {
             // The folder dropped on is listed, so it exists: one rename, whatever is inside.
             let target_path = root.join(&target_rel);
+            if let Some(taken) = same_name(&target_path, source.is_dir())? {
+                return Err(Error::Invalid(format!("{} exists already", taken.display())));
+            }
             fs::rename(&source_path, &target_path).at(&source_path)?;
         }
         Some(existing) if existing.is_dir() && source.is_dir() => {
@@ -83,6 +86,23 @@ fn move_into(root: &Path, from: &str, to: &str) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// What stands beside `target` under its name in another case, unless both are folders. The game
+/// sees one file there; a file system that tells the two apart (Linux) would take both.
+fn same_name(target: &Path, is_dir: bool) -> Result<Option<PathBuf>> {
+    let (Some(dir), Some(name)) = (target.parent(), target.file_name()) else { return Ok(None) };
+    let name = name.to_string_lossy().to_lowercase();
+    for entry in fs::read_dir(dir).at(dir)? {
+        let entry = entry.at(dir)?;
+        let path = entry.path();
+        if entry.file_name().to_string_lossy().to_lowercase() == name
+            && !(is_dir && entry.file_type().at(&path)?.is_dir())
+        {
+            return Ok(Some(path));
+        }
+    }
+    Ok(None)
 }
 
 /// Every file below `dir`, hidden ones too, as paths starting with `rel`.
