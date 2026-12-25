@@ -7,7 +7,8 @@
 //! with the full text of every cut cell when the row is hovered.
 
 use egui::{
-    Align2, Color32, CursorIcon, FontId, Rangef, Rect, Response, Sense, Stroke, TextStyle, Ui, pos2,
+    Align2, Color32, CursorIcon, FontId, Rangef, Rect, RectAlign, Response, Sense, Stroke, TextStyle, Tooltip, Ui,
+    pos2,
     text::{LayoutJob, TextWrapping},
     vec2,
 };
@@ -440,17 +441,32 @@ impl Cells {
     /// The row's tooltip: the full text of every cut cell, then `extra` lines (`has_extra`:
     /// whether there are any; no tooltip at all when nothing was cut and there are none).
     pub(super) fn tooltip(self, response: Response, has_extra: bool, extra: impl FnOnce(&mut Ui)) -> Response {
+        self.show(Tooltip::for_enabled(&response), has_extra, extra);
+        response
+    }
+
+    /// [`Self::tooltip`] beside the list instead of below the row: a tall one would cover the
+    /// rows the user is comparing. Always on the left, since the side panel is at the window's
+    /// right edge; near the bottom it grows upwards.
+    pub(super) fn tooltip_left(self, response: Response, has_extra: bool, extra: impl FnOnce(&mut Ui)) -> Response {
+        let mut tooltip = Tooltip::for_enabled(&response);
+        tooltip.popup = tooltip.popup.align(RectAlign::LEFT_START).align_alternatives(&[RectAlign::LEFT_END]);
+        self.show(tooltip, has_extra, extra);
+        response
+    }
+
+    fn show(self, tooltip: Tooltip<'_>, has_extra: bool, extra: impl FnOnce(&mut Ui)) {
         if self.cut.is_empty() && !has_extra {
-            return response;
+            return;
         }
-        response.on_hover_ui(egui_glass::frost::tooltip_contents(|ui| {
+        tooltip.show(egui_glass::frost::tooltip_contents(|ui| {
             for text in &self.cut {
                 ui.label(text);
             }
             if has_extra {
                 extra(ui);
             }
-        }))
+        }));
     }
 }
 
@@ -458,6 +474,35 @@ impl Cells {
 mod tests {
     use super::*;
     use egui::{Event, Key, Modifiers, PointerButton, RawInput, ScrollArea};
+
+    #[test]
+    fn left_tooltip_never_covers_the_list() {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+        for y in [20.0, 300.0, 570.0] {
+            let ctx = egui::Context::default();
+            let row = Rect::from_min_size(pos2(500.0, y), vec2(300.0, 22.0));
+            let mut shown = None;
+            for frame in 0..10 {
+                let input = RawInput {
+                    screen_rect: Some(screen),
+                    time: Some(f64::from(frame)),
+                    events: if frame == 0 { vec![Event::PointerMoved(row.center())] } else { vec![] },
+                    ..Default::default()
+                };
+                ctx.run_ui(input, |ui| {
+                    let response = ui.interact(row, egui::Id::unique("row"), Sense::click());
+                    let id = Tooltip::next_tooltip_id(ui.ctx(), response.id);
+                    Cells::new().tooltip_left(response, true, |ui| {
+                        ui.allocate_space(vec2(200.0, 250.0));
+                    });
+                    shown = egui::AreaState::load(ui.ctx(), id).map(|area| area.rect());
+                })
+                .drop_without_applying_deltas();
+            }
+            let shown = shown.expect("the tooltip opens");
+            assert!(shown.right() <= row.left() && screen.contains_rect(shown), "row at {y}: {shown:?}");
+        }
+    }
 
     #[test]
     fn only_alt_left_click_opens_explorer() {

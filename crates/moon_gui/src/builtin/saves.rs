@@ -190,9 +190,9 @@ impl SavesPanel {
         let response = match header {
             Some(header) => {
                 let detail = self.detail(ui, &path);
-                cells.tooltip(response, true, |ui| tooltip(ui, &header, modified, detail, ctx.session, p))
+                cells.tooltip_left(response, true, |ui| tooltip(ui, &header, modified, detail, ctx.session, p))
             }
-            None => cells.tooltip(response, false, |_| {}),
+            None => cells.tooltip_left(response, false, |_| {}),
         };
         response.context_menu(egui_glass::frost::menu_contents(|ui| {
             // Reads the whole save for its plugin list, only when picked.
