@@ -137,7 +137,7 @@ impl Tool for IniEditor {
         let output = ui
             .with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                 if ctx.editor_vim {
-                    egui_code_editor::status_line(ui, &self.state, keymap, &self.text);
+                    egui_code_editor::status_line(ui, &self.state, keymap);
                 }
 
                 let rect = ui.available_rect_before_wrap().intersect(ui.clip_rect());

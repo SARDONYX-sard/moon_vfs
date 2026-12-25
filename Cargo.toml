@@ -46,8 +46,8 @@ crossbeam-channel = "0.5.17"
 dds               = { version = "0.2.0", default-features = false }
 dirs              = "7.0.0"
 # Pin both crates together so the INI editor and the app share one egui_glass.
-egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "de1e3abaa9b5f77fd82fe479b740e5fdd2c74dcf", features = ["vim"] }
-egui_glass       = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "de1e3abaa9b5f77fd82fe479b740e5fdd2c74dcf" }
+egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "4799405200e9490dab626e5aaf8df39d95dc2db4", features = ["vim"] }
+egui_glass       = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "4799405200e9490dab626e5aaf8df39d95dc2db4" }
 esplugin         = "6.1.4"
 flate2           = "1.1.11"
 encoding_rs      = "0.8.44"
