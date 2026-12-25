@@ -2,12 +2,13 @@
 //! conflict state, the mods on the other side, and the per-path menu of the mod information
 //! window (open, reveal, hide, unhide, open the winning copy, go to the winner). Replaces
 //! separate "conflicts" and "files" tabs: both answered the same question, which file of
-//! this mod is used.
+//! this mod is used. A file or folder dragged onto a folder moves there.
 //!
 //! Shown as a folder tree or as one flat list (a switch, kept with the list's layout). The
 //! lines are computed when the selection or the session changes, the visible rows when a
 //! folder opens or the filter changes; nothing per frame beyond the visible rows.
 
+mod drag;
 mod row;
 mod tree;
 
@@ -279,7 +280,9 @@ impl ModFilesPanel {
             Col::new("state", t(k::mod_files::COL_STATE), Width::Fixed(76.0)),
             Col::new("others", t(k::mod_files::COL_OTHER_MODS), Width::Share(0.3)),
         ];
+        let mut header = ui.available_rect_before_wrap();
         let head = list::header(ui, &columns, view, SortBy::new(PATH, false));
+        header.set_bottom(ui.cursor().top());
         if head.sort != self.sort {
             self.sort = head.sort;
             self.sort_lines();
@@ -297,18 +300,16 @@ impl ModFilesPanel {
         }
         let tree = !flat && filter.is_empty();
         ui.spacing_mut().item_spacing.y = 0.0;
-        ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, self.rows.len(), |ui, range| {
+        let scroll = ScrollArea::vertical().auto_shrink(false);
+        let drop = scroll.show_rows(ui, ROW, self.rows.len(), |ui, range| {
             list::copy_selection(ui, || {
-                self.rows
-                    .iter()
-                    .map(|row| match *row {
-                        Row::Dir(node) => self.tree.dirs[node as usize].rel.as_ref(),
-                        Row::File { line, .. } => self.lines[line as usize].path.as_ref(),
-                    })
-                    .collect::<Vec<&str>>()
-                    .join("\n")
+                self.rows.iter().map(|&row| self.path_of(row)).collect::<Vec<&str>>().join("\n")
             });
+            let drop = self.drop_at(ui, target, range.start);
             for &row in &self.rows[range] {
+                if let Some(drop) = &drop {
+                    drop.tint(ui, self.path_of(row));
+                }
                 match row {
                     Row::Dir(node) => self.dir_row(ui, ctx, target, node, &head, &mut fold),
                     Row::File { line, depth } => {
@@ -317,7 +318,11 @@ impl ModFilesPanel {
                     }
                 }
             }
+            drop
         });
+        if let Some(drop) = drop.inner {
+            drop.finish(ui, header, ctx.requests);
+        }
         if let Some(fold) = fold {
             self.apply(fold);
         }

@@ -48,6 +48,8 @@ pub(crate) enum Manage {
     /// Fold or unfold every separator group.
     SetAllCollapsed(bool),
     HideFiles(ModId, Vec<String>),
+    /// See [`Request::MoveFile`].
+    MoveFile(Option<ModId>, String, String),
     UnhideFiles(ModId, Vec<String>),
     /// MO2's "Restore hidden files" of these mods.
     RestoreHidden(Vec<ModId>),
@@ -222,6 +224,10 @@ impl App {
                 let rels: Vec<&str> = rels.iter().map(String::as_str).collect();
                 s.unhide_files(id, &rels).map(|()| tf(k::status::UNHID_FILES, &[("n", &rels.len().to_string())]))
             }),
+            Manage::MoveFile(id, from, to) => self.with_session(|s| {
+                let folder = if to.is_empty() { t(k::mod_files::TOP_FOLDER) } else { &to };
+                s.move_file(id, &from, &to).map(|()| tf(k::status::MOVED_FILE, &[("name", &from), ("folder", folder)]))
+            }),
             Manage::RestoreHidden(ids) => self.with_session(|s| {
                 s.restore_hidden(&ids).map(|n| tf(k::status::RESTORED_HIDDEN, &[("n", &n.to_string())]))
             }),
@@ -382,6 +388,7 @@ impl App {
             }
             Request::HideFiles(id, rels) => self.manage(Manage::HideFiles(id, rels)),
             Request::UnhideFiles(id, rels) => self.manage(Manage::UnhideFiles(id, rels)),
+            Request::MoveFile(id, from, to) => self.manage(Manage::MoveFile(id, from, to)),
             Request::EnableMods(ids) => self.edit(|m| m.set_enabled(&ids, true)),
             Request::SetPluginsEnabled(names, enabled) => {
                 self.edit_plugins(|list| list.set_enabled(&names, enabled));

@@ -79,7 +79,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Reinstall mod
 - [x] Create backup (`<mod>_backup1`, placed after the mod)
 - [x] Unhide all files and folders in selected mods from the top level of both default menus
-- [x] Move content to mod (overwrite)
+- [x] Move content to mod (overwrite), picked from a filtered list
 - [x] Clear overwrite
 - [ ] Change categories, primary category
 - [x] Open in Explorer

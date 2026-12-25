@@ -30,6 +30,7 @@ pub(crate) mod new_game;
 mod nexus_tab;
 mod overwrite_row;
 pub(crate) mod paths_form;
+mod pick_mod;
 pub(crate) mod place_ask;
 pub(crate) mod preview;
 mod profiles_dialog;

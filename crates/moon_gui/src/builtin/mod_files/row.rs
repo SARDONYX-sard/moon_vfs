@@ -48,7 +48,8 @@ impl ModFilesPanel {
         let p = Palette::get(ui.ctx());
         let d = &self.tree.dirs[node as usize];
         let open = self.tree.is_open(node, self.open_default(), &self.flipped);
-        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click_and_drag());
+        super::drag::start(&response, target, &d.rel);
         if response.hovered() {
             ui.painter().rect_filled(rect, 4.0, p.fill2);
         }
@@ -110,7 +111,8 @@ pub(super) fn file_row(
     fold: &mut Option<Fold>,
 ) {
     let p = Palette::get(ui.ctx());
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click_and_drag());
+    super::drag::start(&response, target, &line.path);
     if response.hovered() {
         ui.painter().rect_filled(rect, 4.0, p.fill2);
     }

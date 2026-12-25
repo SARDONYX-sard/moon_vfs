@@ -17,7 +17,7 @@ use crate::{
 };
 
 impl Session {
-    fn mod_root(&self, id: ModId) -> Result<std::path::PathBuf> {
+    pub(super) fn mod_root(&self, id: ModId) -> Result<std::path::PathBuf> {
         let entry = self.mods().get(id).ok_or_else(|| Error::Invalid("no such mod".into()))?;
         Ok(self.mod_dir(&entry.dir_name()))
     }

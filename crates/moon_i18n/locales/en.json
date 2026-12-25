@@ -463,6 +463,9 @@
     "other": "Other"
   },
   "mods": {
+    "move": "Move",
+    "move_overwrite_title": "Move overwrite content to mod",
+    "no_mod_matches": "No mod matches.",
     "actions": "Actions",
     "active": "Active:",
     "all_mods": "All mods",
@@ -519,7 +522,7 @@
     "list_options": "Mod List Actions",
     "manage_profiles": "Manage profiles",
     "mods_folder": "Mods folder",
-    "move_overwrite_to_mod": "Move content to mod",
+    "move_overwrite_to_mod": "Move content to mod…",
     "move_to_bin_q": "Move {what} to the recycle bin?",
     "my_games_folder": "My Games folder",
     "n_mods": "{n} mods",
@@ -622,6 +625,7 @@
     "stop": "Stop"
   },
   "status": {
+    "moved_file": "Moved {name} to {folder}",
     "view_log": "View log",
     "all_follow": "Every profile now follows the order of {name}",
     "already_ordered_like": "Already in the order of {name}",
@@ -806,6 +810,9 @@
     "unhide_all": "Un-hide all"
   },
   "mod_files": {
+    "drop_at_top": "Drop here for the top folder",
+    "move_to": "{name} → {folder}",
+    "top_folder": "top folder",
     "col_other_mods": "Other mods",
     "col_path": "Path",
     "col_state": "State",

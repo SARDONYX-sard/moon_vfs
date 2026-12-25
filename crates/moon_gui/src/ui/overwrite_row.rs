@@ -3,7 +3,7 @@
 
 use egui::{Align2, Sense, Ui, vec2};
 use egui_glass::{MenuItem, Palette};
-use moon_core::{ModKind, Session};
+use moon_core::Session;
 use moon_i18n::{k, t, tf};
 
 use crate::{
@@ -14,9 +14,6 @@ use crate::{
 use super::mod_menu::{self, Command, Menu};
 
 pub(crate) const ROW_H: f32 = 26.0;
-
-/// Mods listed in "Move content to mod" before it scrolls.
-const MENU_H: f32 = 360.0;
 
 /// `selected`: the row is the selection, its files are in the Files tab. `tint`: the picked
 /// mod shares files with it (see `grid::links`).
@@ -113,28 +110,7 @@ fn menu(ui: &mut Ui, session: &Session, files: usize, out: &mut Vec<Action>) {
                     text: String::new(),
                     then: Then::ModFromOverwrite,
                 }),
-                Command::MoveOverwrite => {
-                    ui.add_enabled_ui(files > 0, |ui| {
-                        ui.menu_button(
-                            label,
-                            egui_glass::frost::menu_contents(|ui| {
-                                egui::ScrollArea::vertical().max_height(MENU_H).show(ui, |ui| {
-                                    for entry in session.mods().entries().iter().filter(|e| e.kind == ModKind::Regular)
-                                    {
-                                        act(
-                                            ui,
-                                            out,
-                                            &entry.name,
-                                            true,
-                                            Action::Manage(Manage::MoveOverwrite(entry.id)),
-                                        );
-                                    }
-                                });
-                            }),
-                        );
-                    });
-                    return;
-                }
+                Command::MoveOverwrite => Action::Open(Dialog::MoveOverwrite { filter: String::new(), selected: None }),
                 Command::ClearOverwrite => Action::Open(Dialog::Confirm {
                     title: t(k::mods::CLEAR_OVERWRITE),
                     message: tf(k::mods::CLEAR_OVERWRITE_Q, &[("n", &files.to_string())]),

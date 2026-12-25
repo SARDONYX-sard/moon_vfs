@@ -16,6 +16,7 @@ mod hidden;
 mod loader_import;
 pub use loader_import::ImportProgress;
 mod manage;
+mod move_files;
 mod order_sync;
 mod overwrite;
 mod parless;

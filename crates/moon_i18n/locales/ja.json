@@ -461,6 +461,9 @@
     "other": "その他"
   },
   "mods": {
+    "move": "移動",
+    "move_overwrite_title": "Overwrite の内容を Mod へ移動",
+    "no_mod_matches": "一致する Mod がありません。",
     "actions": "アクション",
     "active": "有効:",
     "all_mods": "Mod 全般",
@@ -517,7 +520,7 @@
     "list_options": "Mod リスト全体の操作",
     "manage_profiles": "プロファイルの管理",
     "mods_folder": "Mods フォルダ",
-    "move_overwrite_to_mod": "内容を Mod へ移動",
+    "move_overwrite_to_mod": "内容を Mod へ移動…",
     "move_to_bin_q": "{what} をごみ箱へ移動する？",
     "my_games_folder": "My Games フォルダ",
     "n_mods": "{n} 個の Mod",
@@ -620,6 +623,7 @@
     "stop": "停止"
   },
   "status": {
+    "moved_file": "{name} を {folder} へ移動",
     "view_log": "ログを見る",
     "all_follow": "全プロファイルが {name} の順番に従うようにしました",
     "already_ordered_like": "既に {name} と同じ順番です",
@@ -804,6 +808,9 @@
     "unhide_all": "すべて再表示"
   },
   "mod_files": {
+    "drop_at_top": "ここにドロップで一番上のフォルダーへ",
+    "move_to": "{name} → {folder}",
+    "top_folder": "一番上のフォルダー",
     "col_other_mods": "他の Mod",
     "col_path": "パス",
     "col_state": "状態",

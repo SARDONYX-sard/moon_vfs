@@ -26,7 +26,7 @@ fn invalid(message: impl Into<String>) -> Error {
     Error::Invalid(message.into())
 }
 
-fn relative(path: &str) -> Result<PathBuf> {
+pub(crate) fn relative(path: &str) -> Result<PathBuf> {
     let name = path.split('/').next().unwrap_or_default().to_ascii_lowercase();
     if name == "meta.ini" || name.starts_with(WORK_PREFIX) {
         return Err(invalid(format!("Invalid mod file path: {path}")));

@@ -35,6 +35,11 @@ pub(crate) enum Dialog {
         keys: Vec<String>,
         selected: Option<usize>,
     },
+    /// Pick the mod that takes the overwrite's content.
+    MoveOverwrite {
+        filter: String,
+        selected: Option<ModId>,
+    },
     /// Install an archive: the name (guessed from the file name) can be edited.
     /// `mods_dir`: to tell, as the name is typed, whether a mod of that name exists.
     Install {
@@ -108,12 +113,14 @@ impl App {
             Dialog::Backups { kind: moon_core::BackupKind::Mods, .. } => t(k::dialog::MOD_LIST_BACKUPS),
             Dialog::Backups { .. } => t(k::dialog::LOAD_ORDER_BACKUPS),
             Dialog::Color { .. } => t(k::mods::SELECT_COLOR),
+            Dialog::MoveOverwrite { .. } => t(k::mods::MOVE_OVERWRITE_TITLE),
         };
         let mut outcome = Outcome::Stay;
         // Lists get a fixed height; prompts and confirmations fit their text.
         let (width, height) = match &dialog {
             Dialog::Profiles { .. } | Dialog::Transfer(_) => (640.0, 500.0),
             Dialog::Backups { .. } => (440.0, 360.0),
+            Dialog::MoveOverwrite { .. } => (480.0, 480.0),
             Dialog::Color { .. } => (COLOR_WIDTH, 0.0),
             _ => (440.0, 0.0),
         };
@@ -154,6 +161,17 @@ impl App {
                     super::mod_menu::preview_color(ui.ctx(), *id, *color);
                     buttons(ui, true, "OK", true)
                 }
+                Dialog::MoveOverwrite { filter, selected } => {
+                    let Some(session) = &self.session else { return };
+                    match super::pick_mod::ui(ui, session, filter, selected) {
+                        super::pick_mod::Picked::None => Outcome::Stay,
+                        super::pick_mod::Picked::Close => Outcome::Close,
+                        super::pick_mod::Picked::Run(request) => {
+                            self.actions.push(Action::Manage(request));
+                            Outcome::Close
+                        }
+                    }
+                }
                 Dialog::Backups { kind, keys, selected } => match super::backups::ui(ui, *kind, keys, selected) {
                     super::backups::Picked::None => Outcome::Stay,
                     super::backups::Picked::Close => Outcome::Close,
@@ -173,7 +191,12 @@ impl App {
                     Dialog::Prompt { text, then, .. } => then.request(text.trim().to_owned()),
                     Dialog::Confirm { then, .. } => then,
                     Dialog::Color { id, color } => Manage::SetColor(id, Some([color.r(), color.g(), color.b()])),
-                    Dialog::Profiles { .. } | Dialog::Transfer(_) | Dialog::Backups { .. } => return,
+                    Dialog::Profiles { .. }
+                    | Dialog::Transfer(_)
+                    | Dialog::Backups { .. }
+                    | Dialog::MoveOverwrite { .. } => {
+                        return;
+                    }
                     Dialog::Install { archive, mut guess, on, .. } => {
                         guess.name = guess.name.trim().to_owned();
                         self.actions.push(Action::Install(archive, guess, on));

@@ -16,6 +16,12 @@ impl Session {
         &self.overwrite
     }
 
+    /// Read the directory again; the overlay needs a `resolve` after it.
+    pub(super) fn rescan_overwrite(&mut self) {
+        let dir = self.instance.overwrite_dir();
+        self.overwrite = std::sync::Arc::new(moon_overlay::scan_dir(&dir).unwrap_or_default());
+    }
+
     /// Move everything in the overwrite directory into mod `id`; a file the mod has already is
     /// replaced (the overwrite holds the newer one, as MO2 does). The overwrite directory
     /// itself stays, empty.
@@ -27,7 +33,7 @@ impl Session {
         let target = self.mod_dir(&entry.dir_name());
         let source = self.instance.overwrite_dir();
         let result = merge_into(&source, &target);
-        self.overwrite = std::sync::Arc::new(moon_overlay::scan_dir(&source).unwrap_or_default());
+        self.rescan_overwrite();
         self.rescan(id);
         result
     }
@@ -63,7 +69,7 @@ impl Session {
         } else {
             trash::delete_all(&entries).map_err(|e| Error::Invalid(format!("{}: {e}", dir.display())))
         };
-        self.overwrite = std::sync::Arc::new(moon_overlay::scan_dir(&dir).unwrap_or_default());
+        self.rescan_overwrite();
         self.resolve();
         result.map(|()| count)
     }
