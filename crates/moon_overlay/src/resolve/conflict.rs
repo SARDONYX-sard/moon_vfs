@@ -7,7 +7,13 @@
 //!
 //! The states follow MO2 so that users moving from MO2 read the flags the same way.
 
+use smallvec::SmallVec;
+
 use super::Slot;
+
+/// Layer indexes. Inline storage for six: most mods share files with a handful of others, and
+/// every layer has two of these after each edit of the list.
+pub type Layers = SmallVec<u32, 6>;
 
 /// How a layer takes part in file conflicts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -36,9 +42,9 @@ pub struct LayerConflicts {
     /// Files this layer provides but a higher layer wins.
     pub overwritten: u32,
     /// Layers this one hides files of, ascending, without duplicates.
-    pub wins_over: Vec<u32>,
+    pub wins_over: Layers,
     /// Layers that hide files of this one, ascending, without duplicates.
-    pub loses_to: Vec<u32>,
+    pub loses_to: Layers,
 }
 
 /// Build the summaries from the resolved slots.
@@ -53,16 +59,18 @@ pub(super) fn compute<'a>(file_counts: &[u32], slots: impl Iterator<Item = &'a S
     for slot in slots.filter(|s| !s.hidden.is_empty()) {
         let winner = &mut out[slot.winner as usize];
         winner.overwrites = winner.overwrites.saturating_add(1);
-        winner.wins_over.extend_from_slice(&slot.hidden);
+        for &loser in &slot.hidden {
+            collect(&mut winner.wins_over, loser);
+        }
         for &loser in &slot.hidden {
             let loser = &mut out[loser as usize];
             loser.overwritten = loser.overwritten.saturating_add(1);
-            loser.loses_to.push(slot.winner);
+            collect(&mut loser.loses_to, slot.winner);
         }
     }
 
     for layer in &mut out {
-        // Collected per file above, so they hold many duplicates; sorting once at the end is
+        // A long list may still hold duplicates (see `collect`); sorting once at the end is
         // cheaper than keeping a set per layer while iterating.
         layer.wins_over.sort_unstable();
         layer.wins_over.dedup();
@@ -71,6 +79,14 @@ pub(super) fn compute<'a>(file_counts: &[u32], slots: impl Iterator<Item = &'a S
         layer.state = state_of(layer);
     }
     out
+}
+
+/// Add `layer` to `list`. Mods share many files with the same few others: a short list is
+/// searched first and so stays inline, a long one takes duplicates until it is sorted.
+fn collect(list: &mut Layers, layer: u32) {
+    if list.len() > 8 || !list.contains(&layer) {
+        list.push(layer);
+    }
 }
 
 const fn state_of(layer: &LayerConflicts) -> ConflictState {

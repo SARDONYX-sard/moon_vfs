@@ -22,12 +22,8 @@ pub(super) const CONFLICTS: usize = 5;
 impl PluginsPanel {
     fn checkbox_request(&self, plugins: &[moon_core::plugins::Plugin], index: usize, enabled: bool) -> Request {
         let clicked = &plugins[index];
-        let names = if self.selected.contains(&clicked.name.to_lowercase()) {
-            plugins
-                .iter()
-                .filter(|p| !p.primary && self.selected.contains(&p.name.to_lowercase()))
-                .map(|p| p.name.clone())
-                .collect()
+        let names = if self.selected.contains(&clicked.key) {
+            plugins.iter().filter(|p| !p.primary && self.selected.contains(&p.key)).map(|p| p.name.clone()).collect()
         } else {
             vec![clicked.name.clone()]
         };
@@ -46,11 +42,13 @@ impl PluginsPanel {
         allow_hover: bool,
     ) {
         let p = Palette::get(ui.ctx());
-        let plugin = &ctx.session.plugins().plugins()[i];
+        // Copies the shared reference: `ctx` stays free to be borrowed mutably below.
+        let session = ctx.session;
+        let plugin = &session.plugins().plugins()[i];
         let locked = ctx.session.plugins().is_locked(plugin);
         let can_drag = can_drag && !locked;
-        let key = plugin.name.to_lowercase();
-        let selected = self.selected.contains(&key);
+        let key = plugin.key.as_str();
+        let selected = self.selected.contains(key);
         let sense = if can_drag { Sense::click_and_drag() } else { Sense::click() };
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), sense);
         let hover = allow_hover && response.hovered();
@@ -174,27 +172,22 @@ impl PluginsPanel {
         } else if response.clicked() {
             let mods = ui.input(|i| i.modifiers);
             let plugins = ctx.session.plugins().plugins();
-            self.select_row(
-                &key,
-                shown.iter().map(|&j| plugins[j].name.to_lowercase()),
-                mods.command || mods.ctrl,
-                mods.shift,
-            );
+            self.select_row(key, shown.iter().map(|&j| plugins[j].key.clone()), mods.command || mods.ctrl, mods.shift);
             if ctx.follow_origin
-                && self.selected.contains(&key)
+                && self.selected.contains(key)
                 && let Some(origin) = plugin.origin
             {
                 ctx.requests.push(Request::Select(origin));
             }
         }
-        response.context_menu(egui_glass::frost::menu_contents(|ui| self.menu(ui, ctx, &key, i)));
+        response.context_menu(egui_glass::frost::menu_contents(|ui| self.menu(ui, ctx, key, i)));
         if !can_drag {
             return;
         }
         if response.drag_started() && !selected {
             self.selected.clear();
-            self.anchor = Some(key.clone());
-            self.selected.insert(key);
+            self.anchor = Some(key.to_owned());
+            self.selected.insert(key.to_owned());
         }
         response.dnd_set_drag_payload(i);
     }
@@ -205,7 +198,7 @@ impl PluginsPanel {
             // move_to removes movable selections before counting insertion positions.
             let above = list[..at]
                 .iter()
-                .filter(|p| !ctx.session.plugins().is_locked(p) && self.selected.contains(&p.name.to_lowercase()))
+                .filter(|p| !ctx.session.plugins().is_locked(p) && self.selected.contains(&p.key))
                 .count();
             let names = self.movable_names(ctx.session);
             self.push(ctx, Request::MovePlugins(names, at.saturating_sub(above)));
@@ -233,7 +226,7 @@ impl PluginsPanel {
         let (locked, movable): (Vec<_>, Vec<_>) = list
             .plugins()
             .iter()
-            .filter(|p| !p.primary && self.selected.contains(&p.name.to_lowercase()))
+            .filter(|p| !p.primary && self.selected.contains(&p.key))
             .partition(|p| list.is_locked(p));
         let names: Vec<_> = locked.iter().chain(&movable).map(|p| p.name.clone()).collect();
         let all: Vec<String> = list.plugins().iter().filter(|p| !p.primary).map(|p| p.name.clone()).collect();
@@ -272,12 +265,8 @@ impl PluginsPanel {
             );
         }
         ui.separator();
-        let paths: Vec<_> = list
-            .plugins()
-            .iter()
-            .filter(|p| self.selected.contains(&p.name.to_lowercase()))
-            .map(|p| p.path.clone())
-            .collect();
+        let paths: Vec<_> =
+            list.plugins().iter().filter(|p| self.selected.contains(&p.key)).map(|p| p.path.clone()).collect();
         super::super::list::copy_path_item(ui, &format!("{} ({})", t(k::tree::COPY_PATH), paths.len()), &paths);
         push(self, ui, &format!("{} ({})", t(k::tree::REVEAL), paths.len()), Request::RevealMany(paths));
         if let Some(origin) = origin
@@ -362,12 +351,9 @@ mod tests {
     #[test]
     fn checkbox_sets_the_selection_to_one_state_or_only_the_unselected_row() {
         let plugin = |name: &str, enabled, primary| moon_core::plugins::Plugin {
-            name: name.into(),
+            file: moon_core::plugins::PluginFile::new(name, None, Default::default(), Default::default()).into(),
             enabled,
             primary,
-            origin: None,
-            path: Default::default(),
-            header: Default::default(),
         };
         let plugins = [
             plugin("Base.esm", true, true),
@@ -375,10 +361,8 @@ mod tests {
             plugin("B.esp", false, false),
             plugin("C.esp", false, false),
         ];
-        let panel = PluginsPanel {
-            selected: plugins[..3].iter().map(|p| p.name.to_lowercase()).collect(),
-            ..Default::default()
-        };
+        let panel =
+            PluginsPanel { selected: plugins[..3].iter().map(|p| p.key.clone()).collect(), ..Default::default() };
         for (index, enabled) in [(1, false), (2, true)] {
             assert_eq!(
                 panel.checkbox_request(&plugins, index, enabled),

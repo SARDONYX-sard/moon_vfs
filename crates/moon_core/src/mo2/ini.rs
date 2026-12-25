@@ -108,6 +108,10 @@ pub fn decode(raw: &str) -> String {
         None => (raw, false),
     };
     let raw = raw.strip_prefix('"').and_then(|r| r.strip_suffix('"')).unwrap_or(raw);
+    // Nothing to decode in most values, and a `meta.ini` is read for every mod.
+    if !raw.contains('\\') && (!bytes || raw.is_ascii()) {
+        return raw.to_owned();
+    }
     let mut units: Vec<u16> = Vec::with_capacity(raw.len());
     let mut chars = raw.chars().peekable();
     while let Some(c) = chars.next() {

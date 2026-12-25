@@ -140,7 +140,7 @@ impl PluginsPanel {
             .plugins()
             .plugins()
             .iter()
-            .filter(|p| self.selected.contains(&p.name.to_lowercase()) && !session.plugins().is_locked(p))
+            .filter(|p| self.selected.contains(&p.key) && !session.plugins().is_locked(p))
             .map(|p| p.name.clone())
             .collect()
     }
@@ -158,8 +158,7 @@ impl PluginsPanel {
             let compact = ui.available_width() < 420.0;
             let plugins = ctx.session.plugins();
             let list = plugins.plugins();
-            let first =
-                list.iter().position(|p| self.selected.contains(&p.name.to_lowercase()) && !plugins.is_locked(p));
+            let first = list.iter().position(|p| self.selected.contains(&p.key) && !plugins.is_locked(p));
             // MO2's "Sort": LOOT's order, for the games LOOT knows.
             let loot = moon_loot::LootGame::for_id(&ctx.session.instance.game.id).is_some();
             if ctx.sorting_plugins {
@@ -241,7 +240,7 @@ impl PluginsPanel {
         let list = session.plugins().plugins();
         let flag = |i: usize| (list[i].header.master, list[i].header.light);
         match sort.column {
-            row::NAME => shown.sort_by_cached_key(|&i| list[i].name.to_lowercase()),
+            row::NAME => shown.sort_by(|&a, &b| list[a].key.cmp(&list[b].key)),
             row::ORIGIN => shown.sort_by_cached_key(|&i| self.derived.origin[i].to_lowercase()),
             row::CONFLICTS => shown.sort_by_key(|&i| self.records.get(i).map_or(0, records::Conflict::rank)),
             row::FLAGS => shown.sort_by_key(|&i| std::cmp::Reverse((flag(i), &self.derived.flags[i]))),
@@ -319,7 +318,7 @@ impl Panel for PluginsPanel {
             if list::select_all(ui) {
                 let plugins = ctx.session.plugins().plugins();
                 self.anchor = None;
-                self.selected = shown.iter().map(|&i| plugins[i].name.to_lowercase()).collect();
+                self.selected = shown.iter().map(|&i| plugins[i].key.clone()).collect();
             }
             let allow_hover = ui.ctx().dragged_id().is_none()
                 && !egui::DragAndDrop::has_any_payload(ui.ctx())
@@ -330,7 +329,7 @@ impl Panel for PluginsPanel {
                         .any(|(i, col)| i != row::NAME && col.is_some_and(|x| x.contains(pos.x)))
                 });
             let picked = if ctx.plugin_records && self.selected.len() == 1 {
-                ctx.session.plugins().plugins().iter().position(|p| self.selected.contains(&p.name.to_lowercase()))
+                ctx.session.plugins().plugins().iter().position(|p| self.selected.contains(&p.key))
             } else {
                 None
             };

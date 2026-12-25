@@ -236,7 +236,7 @@ impl Column for Files {
     fn cell(&self, ui: &mut Ui, row: &RowCtx<'_>) -> Option<RowAction> {
         let count = row.session.files(row.entry.id).map_or(0, moon_overlay::ModFiles::len);
         if count > 0 {
-            right_aligned(ui, &count.to_string(), Palette::get(ui.ctx()).text2);
+            right_aligned(ui, count, Palette::get(ui.ctx()).text2);
         }
         None
     }
@@ -267,7 +267,7 @@ impl Column for Priority {
     }
 
     fn cell(&self, ui: &mut Ui, row: &RowCtx<'_>) -> Option<RowAction> {
-        right_aligned(ui, &row.priority.to_string(), Palette::get(ui.ctx()).text3);
+        right_aligned(ui, row.priority, Palette::get(ui.ctx()).text3);
         None
     }
 }
@@ -453,9 +453,9 @@ impl Column for Metadata {
     }
 }
 
-/// Text at the right edge of the cell, vertically centred (numbers line up).
-fn right_aligned(ui: &mut Ui, text: &str, color: Color32) {
+/// A number at the right edge of the cell, vertically centred (numbers line up).
+fn right_aligned(ui: &mut Ui, number: usize, color: Color32) {
     let rect = ui.max_rect();
     let font = TextStyle::Small.resolve(ui.style());
-    ui.painter().text(pos2(rect.right() - 8.0, rect.center().y), Align2::RIGHT_CENTER, text, font, color);
+    ui.painter().text(pos2(rect.right() - 8.0, rect.center().y), Align2::RIGHT_CENTER, number, font, color);
 }

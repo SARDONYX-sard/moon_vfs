@@ -4,7 +4,10 @@
 //! Plugin headers are read once per file and cached: reconciling after a drag in the mod
 //! grid reads nothing from disk except plugins that just appeared.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use moon_overlay::ModFiles;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -14,7 +17,7 @@ use crate::{
     error::Result,
     game::PluginListFile,
     home::ns,
-    plugins::{Found, Header, PluginList, Stored, morrowind, txt},
+    plugins::{Header, PluginFile, PluginList, Stored, morrowind, txt},
 };
 
 /// Namespace of an instance's plugin orders (one row per profile).
@@ -75,7 +78,32 @@ pub(super) struct PluginState {
     companions: FxHashMap<String, Vec<String>>,
     /// Primary plugins: the game's, then its Creation Club list.
     pub(super) primary: Vec<String>,
-    headers: FxHashMap<PathBuf, Header>,
+    /// Every plugin met so far, with its header, by path.
+    files: FxHashMap<PathBuf, Arc<PluginFile>>,
+}
+
+/// The plugin `name` at `path`, from `files` when it was met before.
+fn plugin_file(
+    files: &mut FxHashMap<PathBuf, Arc<PluginFile>>,
+    (path, name): (&Path, &str),
+    origin: Option<ModId>,
+    record_len: usize,
+) -> Arc<PluginFile> {
+    match files.get_mut(path) {
+        Some(file) => {
+            // Ids are given anew when a list is loaded, and Windows paths differ in case.
+            if file.origin != origin {
+                Arc::make_mut(file).origin = origin;
+            }
+            Arc::clone(file)
+        }
+        None => {
+            let header = Header::read(path, record_len);
+            let file = Arc::new(PluginFile::new(name, origin, header, path.to_path_buf()));
+            files.insert(path.to_path_buf(), Arc::clone(&file));
+            file
+        }
+    }
 }
 
 impl Session {
@@ -115,60 +143,54 @@ impl Session {
         let state = &mut self.plugin_state;
 
         // Later sources replace earlier ones: game data, then mods by priority, then overwrite.
-        let mut found: FxHashMap<String, (String, Option<ModId>, PathBuf)> = FxHashMap::default();
-        let mut add = |name: &str, origin: Option<ModId>, path: PathBuf| {
-            found.insert(name.to_lowercase(), (name.to_owned(), origin, path));
-        };
-        let mut companions = FxHashMap::default();
-        let mut collect = |files: &RootFiles| {
-            for name in &files.companions {
-                companions.insert(name.to_lowercase(), name.clone());
-            }
-        };
-        collect(&state.base);
-        for name in &state.base.plugins {
-            add(name, None, target.join(name));
-        }
-        for entry in self.profile.mods.active_layers() {
-            let Some(files) = state.by_mod.get(&entry.id) else { continue };
-            collect(files);
+        let mut found: Vec<Arc<PluginFile>> = Vec::with_capacity(state.list.plugins().len());
+        let mut companions: FxHashMap<String, &String> = FxHashMap::default();
+        let overwrite = RootFiles::scanned(&self.overwrite);
+        let mods =
+            self.profile.mods.active_layers().filter_map(|entry| {
+                Some((state.by_mod.get(&entry.id)?, Some(entry.id), mods_dir.as_path(), &*entry.name))
+            });
+        let overwrite_dir = self.instance.overwrite_dir();
+        let sources = std::iter::once((&state.base, None, target.as_path(), "")).chain(mods).chain([(
+            &overwrite,
+            None,
+            overwrite_dir.as_path(),
+            "",
+        )]);
+        // One buffer for every path: this runs on each edit, for hundreds of mods.
+        let mut path = PathBuf::new();
+        for (files, origin, base, dir) in sources {
+            companions.extend(files.companions.iter().map(|name| (name.to_lowercase(), name)));
             for name in &files.plugins {
-                add(name, Some(entry.id), mods_dir.join(&*entry.name).join(name));
+                path.as_mut_os_string().clear();
+                path.push(base);
+                if !dir.is_empty() {
+                    path.push(dir);
+                }
+                path.push(name);
+                found.push(plugin_file(&mut state.files, (&path, name), origin, record_len));
             }
-        }
-        let overwrite = self.instance.overwrite_dir();
-        let files = RootFiles::scanned(&self.overwrite);
-        collect(&files);
-        for name in files.plugins {
-            let path = overwrite.join(&name);
-            add(&name, None, path);
         }
 
-        let stems: FxHashSet<_> = found.keys().map(|key| super::archives::stem(key)).collect();
         state.companions.clear();
-        for (key, name) in companions {
-            let owner = if key.ends_with(".ini") {
-                Some(super::archives::stem(&key)).filter(|stem| stems.contains(stem))
-            } else {
-                super::archives::candidates(&key).find(|stem| stems.contains(stem))
-            };
-            if let Some(stem) = owner {
-                state.companions.entry(stem.to_owned()).or_default().push(name);
+        if !companions.is_empty() {
+            let stems: FxHashSet<_> = found.iter().map(|file| super::archives::stem(&file.key)).collect();
+            for (key, name) in companions {
+                let owner = if key.ends_with(".ini") {
+                    Some(super::archives::stem(&key)).filter(|stem| stems.contains(stem))
+                } else {
+                    super::archives::candidates(&key).find(|stem| stems.contains(stem))
+                };
+                if let Some(stem) = owner {
+                    state.companions.entry(stem.to_owned()).or_default().push(name.clone());
+                }
             }
         }
         for names in state.companions.values_mut() {
             names.sort_unstable();
         }
-        let found: Vec<Found> = found
-            .into_values()
-            .map(|(name, origin, path)| {
-                let header =
-                    state.headers.entry(path.clone()).or_insert_with_key(|p| Header::read(p, record_len)).clone();
-                Found { name, origin, header, path }
-            })
-            .collect();
-        state.list.reconcile(&state.order, found, &state.primary);
-        state.order = merge_order(&state.list.stored(), &state.order);
+        state.list.reconcile(&state.order, &found, &state.primary);
+        remember_order(&mut state.order, &state.list);
     }
 
     /// Lock selected plugins at their current priorities or release their profile locks.
@@ -181,7 +203,7 @@ impl Session {
         let locks = &mut settings.locked_plugins;
         if locked {
             for (index, plugin) in self.plugins().plugins().iter().enumerate() {
-                if !self.plugins().is_locked(plugin) && names.contains(&plugin.name.to_lowercase()) {
+                if !self.plugins().is_locked(plugin) && names.contains(&plugin.key) {
                     locks.push((plugin.name.clone(), index as u32));
                 }
             }
@@ -199,7 +221,7 @@ impl Session {
     pub fn edit_plugins(&mut self, edit: impl FnOnce(&mut PluginList)) -> Result<()> {
         edit(&mut self.plugin_state.list);
         let state = &mut self.plugin_state;
-        state.order = merge_order(&state.list.stored(), &state.order);
+        remember_order(&mut state.order, &state.list);
         self.save_plugins()
     }
 
@@ -255,10 +277,21 @@ impl Session {
     }
 }
 
-/// `current` in order, then each remembered name that is not present now, placed after the
-/// name it followed before.
-fn merge_order(current: &Stored, remembered: &Stored) -> Stored {
-    let mut out = current.0.clone();
+/// Bring the remembered order in line with `list`: its plugins in order, then each remembered
+/// name that is not present now, placed after the name it followed before.
+fn remember_order(order: &mut Stored, list: &PluginList) {
+    // Usually nothing moved (a mod toggle, a rescan): `list` is what is remembered, less the
+    // absent names, and merging would only copy every name.
+    let mut current = list.plugins().iter().peekable();
+    for (name, enabled) in &order.0 {
+        current.next_if(|p| p.name == *name && p.enabled == *enabled);
+    }
+    if current.next().is_some() {
+        *order = merge_order(list.stored(), order);
+    }
+}
+
+fn merge_order(Stored(mut out): Stored, remembered: &Stored) -> Stored {
     let present = |out: &[(String, bool)], name: &str| out.iter().any(|(n, _)| n.eq_ignore_ascii_case(name));
     for (i, (name, enabled)) in remembered.0.iter().enumerate() {
         if present(&out, name) {
@@ -342,6 +375,33 @@ mod tests {
         s.edit_plugins(|p| p.set_enabled(&["M.esp".into()], true)).unwrap();
         assert!(s.plugin_txt_files()[0].1.contains("*M.esp"));
         assert!(s.file_time_order().is_empty());
+
+        // The cached plugin follows its mod to a new folder.
+        s.rename_mod(id, "Renamed").unwrap();
+        assert!(s.plugins().plugins()[1].path.ends_with("Renamed/M.esp"));
+        assert!(s.plugins().plugins()[1].enabled);
+    }
+
+    #[test]
+    fn the_remembered_order_changes_only_with_the_list() {
+        let list = |names: &[(&str, bool)]| {
+            let order = Stored(names.iter().map(|&(n, on)| (n.to_owned(), on)).collect());
+            let file = |n: &str| Arc::new(PluginFile::new(n, None, Header::default(), n.into()));
+            let found: Vec<_> = names.iter().map(|(n, _)| file(n)).collect();
+            let mut list = PluginList::default();
+            list.reconcile(&order, &found, &[]);
+            list
+        };
+        let before = Stored(vec![("a.esp".into(), true), ("gone.esp".into(), true), ("c.esp".into(), false)]);
+        let after = |names: &[(&str, bool)]| {
+            let mut order = before.clone();
+            remember_order(&mut order, &list(names));
+            order.0.into_iter().map(|(n, on)| format!("{n}{}", if on { "+" } else { "-" })).collect::<Vec<_>>()
+        };
+        assert_eq!(after(&[("a.esp", true), ("c.esp", false)]), ["a.esp+", "gone.esp+", "c.esp-"]);
+        assert_eq!(after(&[("a.esp", true), ("c.esp", true)]), ["a.esp+", "gone.esp+", "c.esp+"]);
+        assert_eq!(after(&[("c.esp", false), ("a.esp", true)]), ["c.esp-", "a.esp+", "gone.esp+"]);
+        assert_eq!(after(&[("a.esp", true), ("c.esp", false), ("n.esp", true)]).len(), 4);
     }
 
     #[test]
@@ -387,6 +447,6 @@ mod tests {
     fn absent_plugins_keep_their_place() {
         let remembered = Stored(vec![("a.esp".into(), true), ("b.esp".into(), true), ("c.esp".into(), false)]);
         let current = Stored(vec![("a.esp".into(), true), ("c.esp".into(), false)]);
-        assert_eq!(merge_order(&current, &remembered), remembered);
+        assert_eq!(merge_order(current, &remembered), remembered);
     }
 }

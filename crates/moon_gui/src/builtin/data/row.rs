@@ -162,15 +162,20 @@ impl DataPanel {
             }
         }));
         let archive = packed::source(&self.tree.sources, it.winner);
-        let (path, origin) = match archive {
-            Some(source) => (source.archive.path.clone(), source.archive.origin),
-            None => (source_of(session, it.winner, &it.rel), session.mod_of_layer(it.winner)),
+        let origin = match archive {
+            Some(source) => source.archive.origin,
+            None => session.mod_of_layer(it.winner),
         };
-        let preview = match archive {
-            Some(_) if crate::ui::preview::member_supported(&path, &it.rel) => {
-                Some(Request::PreviewMember(path.clone(), it.rel.to_string()))
+        // Built when the menu is open or the row is opened, not for every row of every frame.
+        let source_path = || match archive {
+            Some(source) => source.archive.path.clone(),
+            None => source_of(session, it.winner, &it.rel),
+        };
+        let preview_of = |path: &std::path::Path| match archive {
+            Some(_) if crate::ui::preview::member_supported(path, &it.rel) => {
+                Some(Request::PreviewMember(path.to_path_buf(), it.rel.to_string()))
             }
-            None if crate::ui::preview::supported(&path) => Some(Request::Preview(path.clone())),
+            None if crate::ui::preview::supported(path) => Some(Request::Preview(path.to_path_buf())),
             _ => None,
         };
         response.context_menu(egui_glass::frost::menu_contents(|ui| {
@@ -182,10 +187,11 @@ impl DataPanel {
             if multiple {
                 return;
             }
-            if let Some(request) = &preview
+            let path = source_path();
+            if let Some(request) = preview_of(&path)
                 && menu_item(ui, t(k::mod_info::PREVIEW))
             {
-                ctx.requests.push(request.clone());
+                ctx.requests.push(request);
             }
             if archive.is_none() && menu_item(ui, t(k::tree::OPEN)) {
                 ctx.requests.push(Request::OpenPath(path.clone()));
@@ -225,9 +231,10 @@ impl DataPanel {
                 ctx.requests.push(Request::Select(origin));
             }
             if response.double_clicked() {
+                let path = source_path();
                 if archive.is_none() {
                     ctx.requests.push(Request::OpenPath(path));
-                } else if let Some(request) = preview {
+                } else if let Some(request) = preview_of(&path) {
                     ctx.requests.push(request);
                 }
             }

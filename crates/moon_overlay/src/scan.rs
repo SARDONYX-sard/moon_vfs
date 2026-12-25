@@ -141,12 +141,19 @@ fn read_level(
     entries: &mut Vec<FileEntry>,
     hidden: &mut Vec<Arc<str>>,
 ) -> io::Result<()> {
-    let mut key = String::new();
+    // Reused for every entry: only the strings that are kept are allocated.
+    let (mut rel, mut key) = (String::new(), String::new());
+    if !rel_dir.is_empty() {
+        rel.push_str(rel_dir);
+        rel.push(SEP);
+    }
+    let prefix = rel.len();
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         // Names that are not valid Unicode cannot be named by the games' APIs we target either.
         let Ok(name) = entry.file_name().into_string() else { continue };
-        let rel = if rel_dir.is_empty() { name } else { format!("{rel_dir}{SEP}{name}") };
+        rel.truncate(prefix);
+        rel.push_str(&name);
 
         let file_type = entry.file_type()?;
         // A symlink is followed once to know what it points at; broken links are skipped.
@@ -162,11 +169,11 @@ fn read_level(
         // Hidden files and folders are left out of the overlay (a hidden folder with all of
         // its content), as in MO2.
         if is_hidden(&rel) {
-            hidden.push(Arc::from(rel));
+            hidden.push(Arc::from(rel.as_str()));
             continue;
         }
         if is_dir {
-            stack.push((entry.path(), rel));
+            stack.push((entry.path(), rel.clone()));
             continue;
         }
         if rel_dir.is_empty() && IGNORED_ROOT_FILES.iter().any(|f| f.eq_ignore_ascii_case(&rel)) {
@@ -174,7 +181,10 @@ fn read_level(
         }
         key.clear();
         fold_into(&rel, &mut key);
-        entries.push(FileEntry { key: Arc::from(key.as_str()), rel: Arc::from(rel) });
+        let shown: Arc<str> = Arc::from(rel.as_str());
+        // Many mods pack lower-case paths: the key is then the same string.
+        let key = if key == rel { Arc::clone(&shown) } else { Arc::from(key.as_str()) };
+        entries.push(FileEntry { key, rel: shown });
     }
     Ok(())
 }
@@ -224,6 +234,8 @@ mod tests {
         let files = scan_dir(dir.path()).unwrap();
         let keys: Vec<&str> = files.iter().map(|f| &*f.key).collect();
         assert_eq!(keys, ["sub/meta.ini", "textures/a.dds"]);
+        let shared: Vec<bool> = files.iter().map(|f| Arc::ptr_eq(&f.key, &f.rel)).collect();
+        assert_eq!(shared, [true, false], "a lower-case path is stored once");
 
         write(dir.path(), "Textures/b.dds.mohidden");
         write(dir.path(), "old.MOHIDDEN/c.dds");

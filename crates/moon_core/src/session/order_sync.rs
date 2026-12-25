@@ -18,10 +18,10 @@ use crate::{Instance, ModList, error::Result, instance::ProfileSettings};
 
 /// The order of a list, enabled states left out.
 fn order_hash(list: &ModList) -> u64 {
-    let mut h = FxHasher::default();
+    let (mut h, mut name) = (FxHasher::default(), String::new());
     for e in list.entries() {
         e.kind.hash(&mut h);
-        e.name.to_lowercase().hash(&mut h);
+        crate::plugins::lower(&e.name, &mut name).hash(&mut h);
     }
     h.finish()
 }

@@ -13,7 +13,7 @@ mod header;
 pub mod morrowind;
 pub mod txt;
 
-use std::path::PathBuf;
+use std::{ops::Deref, path::PathBuf, sync::Arc};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
@@ -39,38 +39,62 @@ pub fn set_file_times(files: &[PathBuf]) -> std::io::Result<()> {
     Ok(())
 }
 
-/// One plugin of the load order.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Plugin {
+/// A plugin file that exists: what does not depend on its place in the load order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PluginFile {
     pub name: String,
-    pub enabled: bool,
+    /// `name` in lower case, by which plugins are looked up. Kept because the list is searched
+    /// on every edit, and on every frame of the plugins tab.
+    pub key: String,
     /// The mod that provides it; `None` for the game's own data directory.
     pub origin: Option<ModId>,
     pub header: Header,
-    /// A primary plugin of the game: loaded first, cannot be disabled.
-    pub primary: bool,
     /// The file (games ordered by file time get theirs set before a launch).
     pub path: PathBuf,
 }
 
-impl Plugin {
-    fn from_found(f: Found, enabled: bool, primary: bool) -> Self {
-        Self { name: f.name, enabled, origin: f.origin, header: f.header, primary, path: f.path }
-    }
-
-    /// Loaded before regular plugins (ESM, ESL, or master flag).
-    pub const fn is_master(&self) -> bool {
-        self.header.master
+impl PluginFile {
+    pub fn new(name: impl Into<String>, origin: Option<ModId>, header: Header, path: PathBuf) -> Self {
+        let name = name.into();
+        Self { key: name.to_lowercase(), name, origin, header, path }
     }
 }
 
-/// A plugin that exists, found while reconciling.
-#[derive(Debug, Clone)]
-pub struct Found {
-    pub name: String,
-    pub origin: Option<ModId>,
-    pub header: Header,
-    pub path: PathBuf,
+/// One plugin of the load order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plugin {
+    /// Shared with the session's cache: rebuilding the list after an edit copies no strings.
+    pub file: Arc<PluginFile>,
+    pub enabled: bool,
+    /// A primary plugin of the game: loaded first, cannot be disabled.
+    pub primary: bool,
+}
+
+impl Deref for Plugin {
+    type Target = PluginFile;
+
+    fn deref(&self) -> &PluginFile {
+        &self.file
+    }
+}
+
+/// `name.to_lowercase()` written into `buffer`: looking up many names allocates once.
+pub(crate) fn lower<'a>(name: &str, buffer: &'a mut String) -> &'a str {
+    if name.is_ascii() {
+        buffer.clear();
+        buffer.push_str(name);
+        buffer.make_ascii_lowercase();
+    } else {
+        *buffer = name.to_lowercase();
+    }
+    buffer
+}
+
+impl Plugin {
+    /// Loaded before regular plugins (ESM, ESL, or master flag).
+    pub fn is_master(&self) -> bool {
+        self.header.master
+    }
 }
 
 /// The stored form: names in load order and whether they are enabled.
@@ -91,7 +115,7 @@ impl PluginList {
 
     /// A user lock fixes priority only. Primaries are fixed by the game itself.
     pub fn is_locked(&self, plugin: &Plugin) -> bool {
-        plugin.primary || (!self.locks.is_empty() && self.locks.contains_key(&plugin.name.to_lowercase()))
+        plugin.primary || (!self.locks.is_empty() && self.locks.contains_key(&plugin.key))
     }
 
     pub(crate) fn set_locks(&mut self, locks: &[(String, u32)]) {
@@ -114,7 +138,7 @@ impl PluginList {
             let mut fixed = Vec::new();
             let mut free = Vec::new();
             for p in group {
-                if let Some(&at) = self.locks.get(&p.name.to_lowercase()) {
+                if let Some(&at) = self.locks.get(&p.key) {
                     fixed.push((at, p));
                 } else {
                     free.push(p);
@@ -137,32 +161,30 @@ impl PluginList {
     }
 
     /// Bring the list in line with the plugins that exist, keeping the stored order and
-    /// states (`order`: the stored list, or the current one).
-    pub fn reconcile(&mut self, order: &Stored, found: Vec<Found>, primary: &[String]) {
-        let mut by_name: FxHashMap<String, Found> = found.into_iter().map(|f| (f.name.to_lowercase(), f)).collect();
+    /// states (`order`: the stored list, or the current one). Of files with the same name in
+    /// `found` the last one counts.
+    pub fn reconcile(&mut self, order: &Stored, found: &[Arc<PluginFile>], primary: &[String]) {
+        let mut by_name: FxHashMap<&str, &Arc<PluginFile>> = found.iter().map(|f| (f.key.as_str(), f)).collect();
         let mut plugins = Vec::with_capacity(by_name.len());
+        let plugin = |file: &Arc<PluginFile>, enabled, primary| Plugin { file: Arc::clone(file), enabled, primary };
+        let mut key = String::new();
         // Primaries first, in the game's order, when they exist.
         for name in primary {
-            if let Some(f) = by_name.remove(&name.to_lowercase()) {
-                plugins.push(Plugin::from_found(f, true, true));
+            if let Some(f) = by_name.remove(lower(name, &mut key)) {
+                plugins.push(plugin(f, true, true));
             }
         }
         for (name, enabled) in &order.0 {
-            if let Some(f) = by_name.remove(&name.to_lowercase()) {
-                plugins.push(Plugin::from_found(f, *enabled, false));
+            if let Some(f) = by_name.remove(lower(name, &mut key)) {
+                plugins.push(plugin(f, *enabled, false));
             }
         }
         // New plugins: in a stable order (masters first, then by name). Those of a mod start
         // enabled: the user just switched that mod on, and a plugin left off is easily
         // overlooked, while one that is not wanted is switched off on purpose.
-        let mut new: Vec<Found> = by_name.into_values().collect();
-        new.sort_by(|a, b| {
-            b.header.master.cmp(&a.header.master).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        });
-        plugins.extend(new.into_iter().map(|f| {
-            let enabled = f.origin.is_some();
-            Plugin::from_found(f, enabled, false)
-        }));
+        let mut new: Vec<_> = by_name.into_values().collect();
+        new.sort_by(|a, b| b.header.master.cmp(&a.header.master).then_with(|| a.key.cmp(&b.key)));
+        plugins.extend(new.into_iter().map(|f| plugin(f, f.origin.is_some(), false)));
         // Masters before regular plugins; a stable sort keeps the user's order within each.
         plugins.sort_by_key(|p| (!p.primary, !p.is_master()));
         self.plugins = plugins;
@@ -173,7 +195,7 @@ impl PluginList {
     pub fn set_enabled(&mut self, names: &[String], enabled: bool) {
         let names: FxHashSet<String> = names.iter().map(|n| n.to_lowercase()).collect();
         for p in &mut self.plugins {
-            if !p.primary && names.contains(&p.name.to_lowercase()) {
+            if !p.primary && names.contains(&p.key) {
                 p.enabled = enabled;
             }
         }
@@ -182,9 +204,8 @@ impl PluginList {
     /// Move plugins (by name) to `index` in the list; masters stay above regular plugins.
     pub fn move_to(&mut self, names: &[String], index: usize) {
         let names: FxHashSet<String> = names.iter().map(|n| n.to_lowercase()).collect();
-        let (moved, mut rest): (Vec<Plugin>, Vec<Plugin>) = std::mem::take(&mut self.plugins)
-            .into_iter()
-            .partition(|p| !self.is_locked(p) && names.contains(&p.name.to_lowercase()));
+        let (moved, mut rest): (Vec<Plugin>, Vec<Plugin>) =
+            std::mem::take(&mut self.plugins).into_iter().partition(|p| !self.is_locked(p) && names.contains(&p.key));
         let at = index.min(rest.len());
         rest.splice(at..at, moved);
         rest.sort_by_key(|p| (!p.primary, !p.is_master()));
@@ -198,8 +219,7 @@ impl PluginList {
     pub fn set_order(&mut self, order: &[String]) {
         let rank: FxHashMap<String, usize> = order.iter().enumerate().map(|(i, n)| (n.to_lowercase(), i)).collect();
         let first = self.plugins.partition_point(|p| p.primary);
-        self.plugins[first..]
-            .sort_by_key(|p| (!p.is_master(), rank.get(&p.name.to_lowercase()).copied().unwrap_or(usize::MAX)));
+        self.plugins[first..].sort_by_key(|p| (!p.is_master(), rank.get(&p.key).copied().unwrap_or(usize::MAX)));
         self.apply_locks();
     }
 
@@ -228,7 +248,8 @@ impl PluginList {
 
     /// Masters an enabled plugin needs that are not enabled before it, per plugin.
     pub fn missing_masters(&self) -> Vec<Vec<&str>> {
-        let mut loaded: FxHashSet<String> = FxHashSet::default();
+        let mut loaded: FxHashSet<&str> = FxHashSet::default();
+        let mut key = String::new();
         self.plugins
             .iter()
             .map(|p| {
@@ -236,14 +257,14 @@ impl PluginList {
                     p.header
                         .masters
                         .iter()
-                        .filter(|m| !loaded.contains(&m.to_lowercase()))
+                        .filter(|m| !loaded.contains(lower(m, &mut key)))
                         .map(String::as_str)
                         .collect()
                 } else {
                     Vec::new()
                 };
                 if p.enabled {
-                    loaded.insert(p.name.to_lowercase());
+                    loaded.insert(&p.key);
                 }
                 missing
             })
@@ -255,8 +276,8 @@ impl PluginList {
 mod tests {
     use super::*;
 
-    fn found(name: &str, master: bool) -> Found {
-        Found { name: name.into(), origin: None, header: Header { master, ..Header::default() }, path: name.into() }
+    fn found(name: &str, master: bool) -> Arc<PluginFile> {
+        Arc::new(PluginFile::new(name, None, Header { master, ..Header::default() }, name.into()))
     }
 
     #[test]
@@ -265,7 +286,7 @@ mod tests {
         let stored = Stored(vec![("b.esp".into(), true), ("Mod.esm".into(), true), ("gone.esp".into(), true)]);
         let found =
             vec![found("Skyrim.esm", true), found("b.esp", false), found("Mod.esm", true), found("new.esp", false)];
-        list.reconcile(&stored, found, &["Skyrim.esm".into()]);
+        list.reconcile(&stored, &found, &["Skyrim.esm".into()]);
         let names: Vec<_> = list.plugins().iter().map(|p| (p.name.as_str(), p.enabled)).collect();
         assert_eq!(names, [("Skyrim.esm", true), ("Mod.esm", true), ("b.esp", true), ("new.esp", false)]);
 
@@ -280,15 +301,17 @@ mod tests {
     fn new_plugins_of_a_mod_start_enabled_and_stay_off_once_switched_off() {
         let mut list = PluginList::default();
         let files = || {
-            let of_mod = |name, master| Found { origin: Some(ModId(1)), ..found(name, master) };
+            let of_mod = |name, master| {
+                Arc::new(PluginFile { origin: Some(ModId(1)), ..Arc::unwrap_or_clone(found(name, master)) })
+            };
             vec![found("Data.esp", false), of_mod("Mod.esm", true), of_mod("Mod.esp", false)]
         };
         let states = |l: &PluginList| l.plugins().iter().map(|p| (p.name.clone(), p.enabled)).collect::<Vec<_>>();
-        list.reconcile(&Stored::default(), files(), &[]);
+        list.reconcile(&Stored::default(), &files(), &[]);
         assert_eq!(states(&list), [("Mod.esm".into(), true), ("Data.esp".into(), false), ("Mod.esp".into(), true)]);
         list.set_enabled(&["Mod.esp".into()], false);
         let stored = list.stored();
-        list.reconcile(&stored, files(), &[]);
+        list.reconcile(&stored, &files(), &[]);
         assert_eq!(states(&list)[2], ("Mod.esp".into(), false));
     }
 
@@ -307,7 +330,7 @@ mod tests {
                 found("D.esp", false),
             ]
         };
-        list.reconcile(&Stored::default(), files(), &primary);
+        list.reconcile(&Stored::default(), &files(), &primary);
         list.set_locks(&[("b.ESP".into(), 4), ("D.esp".into(), 6)]);
         let names = |l: &PluginList| l.plugins().iter().map(|p| p.name.clone()).collect::<Vec<_>>();
         let sorted = ["Game.esm", "Update.esm", "Mod.esm", "C.esp", "B.esp", "A.esp", "D.esp"];
@@ -318,9 +341,10 @@ mod tests {
         list.set_order(&["Update.esm".into(), "D.esp".into(), "C.esp".into(), "A.esp".into()]);
         assert_eq!(names(&list), sorted);
         let stored = list.stored();
-        list.reconcile(&stored, files().into_iter().filter(|f| f.name != "C.esp").collect(), &primary);
+        let without_c: Vec<_> = files().into_iter().filter(|f| f.name != "C.esp").collect();
+        list.reconcile(&stored, &without_c, &primary);
         assert_eq!(names(&list), ["Game.esm", "Update.esm", "Mod.esm", "A.esp", "B.esp", "D.esp"]);
-        list.reconcile(&stored, files(), &primary);
+        list.reconcile(&stored, &files(), &primary);
         assert_eq!(names(&list), sorted);
         list.set_locks(&[]);
         list.move_to(&["D.esp".into()], 0);
@@ -333,7 +357,7 @@ mod tests {
         list.set_locks(&[("A.esp".into(), 0), ("Mod.esm".into(), 99), ("B.esp".into(), 0)]);
         list.reconcile(
             &Stored::default(),
-            vec![
+            &[
                 found("Game.esm", true),
                 found("Mod.esm", true),
                 found("A.esp", false),
@@ -349,12 +373,12 @@ mod tests {
     #[test]
     fn light_plugins_get_fe_slots_and_missing_masters_are_found() {
         let mut list = PluginList::default();
-        let mut light = found("l.esp", false);
+        let mut light = Arc::unwrap_or_clone(found("l.esp", false));
         light.header.light = true;
         light.header.masters = vec!["Absent.esm".into()];
         list.reconcile(
             &Stored(vec![("l.esp".into(), true)]),
-            vec![found("Skyrim.esm", true), light],
+            &[found("Skyrim.esm", true), Arc::new(light)],
             &["Skyrim.esm".into()],
         );
         assert_eq!(list.indexes(true), [Some("00".into()), Some("FE:000".into())]);
@@ -373,14 +397,7 @@ mod tests {
 
     #[test]
     fn set_order_follows_the_sorter_but_keeps_masters_first() {
-        let plugin = |name: &str, master| Plugin {
-            name: name.to_owned(),
-            enabled: true,
-            origin: None,
-            header: Header { master, ..Header::default() },
-            primary: false,
-            path: PathBuf::new(),
-        };
+        let plugin = |name: &str, master| Plugin { file: found(name, master), enabled: true, primary: false };
         let mut list = PluginList {
             plugins: vec![plugin("a.esm", true), plugin("b.esp", false), plugin("c.esp", false)],
             ..Default::default()

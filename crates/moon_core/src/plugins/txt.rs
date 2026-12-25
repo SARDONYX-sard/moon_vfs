@@ -64,10 +64,10 @@ pub fn parse(plugins_txt: &str, loadorder: Option<&str>) -> Stored {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::plugins::Header;
+    use crate::plugins::{Header, PluginFile};
 
     fn plugin(name: &str, enabled: bool, primary: bool) -> Plugin {
-        Plugin { name: name.into(), enabled, origin: None, header: Header::default(), primary, path: name.into() }
+        Plugin { file: PluginFile::new(name, None, Header::default(), name.into()).into(), enabled, primary }
     }
 
     #[test]

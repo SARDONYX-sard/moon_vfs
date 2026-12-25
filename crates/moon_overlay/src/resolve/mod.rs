@@ -13,7 +13,7 @@ use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
 pub use self::{
-    conflict::{ConflictState, LayerConflicts},
+    conflict::{ConflictState, LayerConflicts, Layers},
     relation::Relation,
 };
 use crate::{path::fold_into, scan::ModFiles};

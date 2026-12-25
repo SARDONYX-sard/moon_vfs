@@ -33,20 +33,22 @@ impl App {
         let p = Palette::get(&self.ctx);
         let edit_id = ui.unique_id().with("toolbar_edit");
         let mut editing = ui.data(|d| d.get_temp::<bool>(edit_id).unwrap_or(false));
-        let old = (self.settings.toolbar_order.clone(), self.settings.toolbar_hidden.clone());
-        let mut order = old.0.clone();
+        let mut order = self.settings.toolbar_order.clone();
         order.retain(|id| TOOLS.iter().any(|(icon, _)| icon.name() == id));
         for (icon, _) in TOOLS {
             if !order.iter().any(|id| id == icon.name()) {
                 order.push(icon.name().into());
             }
         }
-        let mut hidden = old.1.clone();
+        let mut hidden = self.settings.toolbar_hidden.clone();
         let nexus = self.session.as_ref().map(|s| s.instance.game.nexus_domain.clone()).unwrap_or_default();
         ui.spacing_mut().item_spacing.x = 6.0;
-        for id in order.clone() {
-            let Some(&(icon, key)) = TOOLS.iter().find(|(icon, _)| icon.name() == id) else { continue };
-            if hidden.contains(&id)
+        // The buttons as they are now: editing changes `order` on the way.
+        let tools: Vec<_> =
+            order.iter().filter_map(|id| TOOLS.iter().copied().find(|(icon, _)| icon.name() == id)).collect();
+        for (icon, key) in tools {
+            let id = icon.name();
+            if hidden.iter().any(|h| h == id)
                 || (self.session.is_none() && !matches!(icon, Icon::Instance | Icon::Settings))
                 || (icon == Icon::Nexus && nexus.is_empty())
             {
@@ -58,14 +60,14 @@ impl App {
             }
             let response = ui.add(button).on_hover_text(t(key));
             if editing {
-                response.dnd_set_drag_payload(ToolbarDrag(id.clone()));
+                response.dnd_set_drag_payload(ToolbarDrag(id.to_owned()));
                 if let Some(payload) = response.dnd_release_payload::<ToolbarDrag>()
                     && payload.0 != id
                 {
                     let after =
                         ui.input(|i| i.pointer.interact_pos()).is_some_and(|pos| pos.x > response.rect.center().x);
                     order.retain(|x| x != &payload.0);
-                    if let Some(index) = order.iter().position(|x| x == &id) {
+                    if let Some(index) = order.iter().position(|x| x == id) {
                         order.insert(index.saturating_add(usize::from(after)), payload.0.clone());
                     }
                 }
@@ -102,7 +104,7 @@ impl App {
             }
             response.context_menu(egui_glass::frost::menu_contents(|ui| {
                 if ui.add(egui_glass::MenuItem::new(t(k::toolbar::HIDE_BUTTON))).clicked() {
-                    hidden.push(id.clone());
+                    hidden.push(id.to_owned());
                     ui.close();
                 }
                 toolbar_menu(ui, &mut editing, &mut order, &mut hidden);
@@ -148,7 +150,7 @@ impl App {
             }));
         });
         ui.data_mut(|d| d.insert_temp(edit_id, editing));
-        if old != (order.clone(), hidden.clone()) {
+        if self.settings.toolbar_order != order || self.settings.toolbar_hidden != hidden {
             self.settings.toolbar_order = order;
             self.settings.toolbar_hidden = hidden;
             if let Err(e) = self.settings.save(&self.home) {

@@ -2,7 +2,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::{Mutex, PoisonError},
+    sync::{LazyLock, Mutex, PoisonError},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -88,9 +88,11 @@ pub fn watching() -> bool {
     WATCHED.lock().unwrap_or_else(PoisonError::into_inner).is_some()
 }
 
-/// The language of the system, as `ll` or `ll-CC` (for the "system" setting).
+/// The language of the system, as `ll` or `ll-CC` (for the "system" setting). Asked for once:
+/// the GUI needs it every frame.
 pub fn system_language() -> String {
-    sys_locale::get_locale().unwrap_or_else(|| "en".into())
+    static LANGUAGE: LazyLock<String> = LazyLock::new(|| sys_locale::get_locale().unwrap_or_else(|| "en".into()));
+    LANGUAGE.clone()
 }
 
 /// The languages available: built in and in `dirs` (file stems), English first.

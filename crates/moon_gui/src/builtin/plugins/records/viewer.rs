@@ -222,7 +222,7 @@ fn load(ctx: &Context, session: &Session, a: usize, b: usize) -> ([Source; 2], T
             if pair.iter().any(|s| {
                 s.name.eq_ignore_ascii_case(&p.name) || s.masters.iter().any(|m| m.eq_ignore_ascii_case(&p.name))
             }) {
-                scaled.push((p.name.to_lowercase(), p.path.clone()));
+                scaled.push((p.key.clone(), p.path.clone()));
             }
         }
     }
