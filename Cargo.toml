@@ -115,6 +115,16 @@ semicolon_if_nothing_returned   = "warn"
 needless_pass_by_value          = "warn"
 missing_errors_doc              = "warn"
 
+# Debug information was most of `target/debug` (`.pdb` and `.rlib`), and old builds of it are never removed.
+[profile.dev]
+# Backtraces still have the file and the line. For the values of variables in a debugger, set it to `true`.
+debug = "line-tables-only"
+
+# The dependencies: nobody steps through them.
+[profile.dev.package."*"]
+debug = false
+
+# NOTE: Set this to lto because there is a part of CI that assumes release dir, and use lto only when the tag is typed.
 [profile.release]
 codegen-units = 1
 lto           = "thin"
