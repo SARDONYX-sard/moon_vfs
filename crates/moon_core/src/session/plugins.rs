@@ -328,17 +328,18 @@ mod tests {
         assert_eq!(names(&s), [("Skyrim.esm".to_owned(), true)]);
         let id = s.mods().entries()[0].id;
         s.edit(|m| m.set_enabled(&[id], true));
-        assert_eq!(names(&s)[1], ("M.esp".to_owned(), false));
-        s.edit_plugins(|p| p.set_enabled(&["M.esp".into()], true)).unwrap();
+        assert_eq!(names(&s)[1], ("M.esp".to_owned(), true), "a plugin seen for the first time is on");
+        s.edit_plugins(|p| p.set_enabled(&["M.esp".into()], false)).unwrap();
         s.save().unwrap();
 
         // Saved with the profile; a switched-off mod keeps its plugin's state for later.
         let reopened = Session::open(s.instance.clone(), "Default").unwrap();
-        assert_eq!(names(&reopened)[1], ("M.esp".to_owned(), true));
+        assert_eq!(names(&reopened)[1], ("M.esp".to_owned(), false));
         s.edit(|m| m.set_enabled(&[id], false));
         assert_eq!(names(&s).len(), 1);
         s.edit(|m| m.set_enabled(&[id], true));
-        assert_eq!(names(&s)[1], ("M.esp".to_owned(), true));
+        assert_eq!(names(&s)[1], ("M.esp".to_owned(), false));
+        s.edit_plugins(|p| p.set_enabled(&["M.esp".into()], true)).unwrap();
         assert!(s.plugin_txt_files()[0].1.contains("*M.esp"));
         assert!(s.file_time_order().is_empty());
     }

@@ -6,7 +6,8 @@
 //!
 //! * the game's primary plugins (`Skyrim.esm`, ...) come first and are always enabled;
 //! * masters (ESM/ESL or master-flagged) load before the other plugins;
-//! * new plugins are appended, disabled; plugins that are gone are dropped.
+//! * new plugins are appended, enabled when a mod provides them; plugins that are gone are
+//!   dropped.
 
 mod header;
 pub mod morrowind;
@@ -151,12 +152,17 @@ impl PluginList {
                 plugins.push(Plugin::from_found(f, *enabled, false));
             }
         }
-        // New plugins: in a stable order (masters first, then by name), disabled.
+        // New plugins: in a stable order (masters first, then by name). Those of a mod start
+        // enabled: the user just switched that mod on, and a plugin left off is easily
+        // overlooked, while one that is not wanted is switched off on purpose.
         let mut new: Vec<Found> = by_name.into_values().collect();
         new.sort_by(|a, b| {
             b.header.master.cmp(&a.header.master).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
         });
-        plugins.extend(new.into_iter().map(|f| Plugin::from_found(f, false, false)));
+        plugins.extend(new.into_iter().map(|f| {
+            let enabled = f.origin.is_some();
+            Plugin::from_found(f, enabled, false)
+        }));
         // Masters before regular plugins; a stable sort keeps the user's order within each.
         plugins.sort_by_key(|p| (!p.primary, !p.is_master()));
         self.plugins = plugins;
@@ -254,7 +260,7 @@ mod tests {
     }
 
     #[test]
-    fn primaries_first_masters_before_plugins_and_new_ones_disabled() {
+    fn primaries_first_masters_before_plugins_and_new_ones_last() {
         let mut list = PluginList::default();
         let stored = Stored(vec![("b.esp".into(), true), ("Mod.esm".into(), true), ("gone.esp".into(), true)]);
         let found =
@@ -268,6 +274,22 @@ mod tests {
         let names: Vec<_> = list.plugins().iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["Skyrim.esm", "Mod.esm", "new.esp", "b.esp"]);
         assert_eq!(list.indexes(true), [Some("00".into()), Some("01".into()), Some("02".into()), Some("03".into())]);
+    }
+
+    #[test]
+    fn new_plugins_of_a_mod_start_enabled_and_stay_off_once_switched_off() {
+        let mut list = PluginList::default();
+        let files = || {
+            let of_mod = |name, master| Found { origin: Some(ModId(1)), ..found(name, master) };
+            vec![found("Data.esp", false), of_mod("Mod.esm", true), of_mod("Mod.esp", false)]
+        };
+        let states = |l: &PluginList| l.plugins().iter().map(|p| (p.name.clone(), p.enabled)).collect::<Vec<_>>();
+        list.reconcile(&Stored::default(), files(), &[]);
+        assert_eq!(states(&list), [("Mod.esm".into(), true), ("Data.esp".into(), false), ("Mod.esp".into(), true)]);
+        list.set_enabled(&["Mod.esp".into()], false);
+        let stored = list.stored();
+        list.reconcile(&stored, files(), &[]);
+        assert_eq!(states(&list)[2], ("Mod.esp".into(), false));
     }
 
     #[test]
