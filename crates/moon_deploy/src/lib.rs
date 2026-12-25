@@ -26,7 +26,7 @@ use moon_overlay::{MountPlan, Overlay};
 
 pub use self::{
     error::{Error, Result},
-    launch::Running,
+    launch::{Descendants, Running},
     launch::{terminate_tree, wait_any},
     tune::{Priority, tune},
 };

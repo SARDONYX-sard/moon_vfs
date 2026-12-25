@@ -107,6 +107,128 @@ fn finds_the_running_image_by_full_path() {
     assert!(Running::in_install(pid, other.path()).is_none());
 }
 
+/// The programs that a launcher leaves behind: the SKSE loader ends as soon as it has started
+/// the game.
+///
+/// [`Backend::hooked_processes`](crate::Backend::hooked_processes) alone has a gap: usvfs lists a
+/// process once that has run its hooks, and the loader is gone some milliseconds before. A run
+/// that ends there takes the mods' files away from a game that is just starting. Windows knows
+/// the parent of each process from the start, so the children are looked up there.
+#[derive(Debug)]
+pub struct Descendants {
+    /// Its handle stays open, so that Windows gives its id to no other process.
+    root: Running,
+    game_dir: std::path::PathBuf,
+    /// How long a child is waited for that is neither hooked nor in the game folder: it may yet
+    /// be hooked, or it is a browser that must not hold the run.
+    grace: std::time::Duration,
+    /// Children, theirs, and the hooked processes, each with when it was first seen.
+    seen: std::collections::BTreeMap<u32, std::time::Instant>,
+}
+
+impl Descendants {
+    /// `root`: the started program, running or not. `game_dir`: what runs from there is the game.
+    pub fn new(root: Running, game_dir: &std::path::Path) -> Self {
+        let game_dir = game_dir.canonicalize().unwrap_or_else(|_| game_dir.to_path_buf());
+        Self { root, game_dir, grace: std::time::Duration::from_secs(10), seen: std::collections::BTreeMap::new() }
+    }
+
+    /// The processes the run has to wait for, `hooked` among them. Not the root itself.
+    pub fn running(&mut self, hooked: &[u32]) -> Vec<u32> {
+        let (now, root) = (std::time::Instant::now(), self.root.pid());
+        let processes = processes();
+        for &pid in hooked {
+            self.seen.entry(pid).or_insert(now);
+        }
+        // Parents that ended since the last time still lead to their children.
+        loop {
+            let before = self.seen.len();
+            for &(pid, parent) in &processes {
+                if pid != root && (parent == root || self.seen.contains_key(&parent)) {
+                    self.seen.entry(pid).or_insert(now);
+                }
+            }
+            if self.seen.len() == before {
+                break;
+            }
+        }
+        // The id of one that ended may soon be that of a stranger.
+        self.seen.retain(|pid, _| hooked.contains(pid) || processes.iter().any(|(alive, _)| alive == pid));
+        self.seen
+            .iter()
+            .filter(|&(&pid, &since)| {
+                hooked.contains(&pid) || now.duration_since(since) < self.grace || self.is_game(pid)
+            })
+            .map(|(&pid, _)| pid)
+            .collect()
+    }
+
+    fn is_game(&self, pid: u32) -> bool {
+        #[cfg(windows)]
+        return Running::in_install(pid, &self.game_dir).is_some();
+        #[cfg(not(windows))]
+        {
+            let _ = (pid, &self.game_dir);
+            false
+        }
+    }
+}
+
+/// (process, parent) for every running process. Empty where nobody looks for them.
+fn processes() -> Vec<(u32, u32)> {
+    #[cfg(windows)]
+    return win::process_list(None);
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
+#[cfg(windows)]
+#[cfg(test)]
+mod descendants_tests {
+    use std::{path::Path, process::Command, time::Duration};
+
+    use super::*;
+
+    /// Ends at once, and leaves a program of `System32` that runs for some seconds.
+    fn launcher(game_dir: &Path, grace: Duration) -> Descendants {
+        let mut command = Command::new("cmd");
+        command.args(["/c", "start", "/b", "ping", "-n", "4", "127.0.0.1"]);
+        command.stdout(std::process::Stdio::null());
+        let mut root = Running::child(command.spawn().unwrap());
+        root.wait().unwrap();
+        Descendants { grace, ..Descendants::new(root, game_dir) }
+    }
+
+    fn system32() -> std::path::PathBuf {
+        Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32")
+    }
+
+    #[test]
+    fn a_game_is_waited_for_until_it_ends_though_nobody_hooked_it() {
+        let mut run = launcher(&system32(), Duration::ZERO);
+        let game = run.running(&[]);
+        assert!(!game.is_empty(), "the launcher has ended, its game has not");
+        let start = std::time::Instant::now();
+        while !run.running(&[]).is_empty() {
+            assert!(start.elapsed() < Duration::from_secs(30), "waits for a game that has ended");
+            wait_any(&game, Duration::from_millis(500));
+        }
+        assert!(start.elapsed() > Duration::from_secs(1), "the game ran for about 3 seconds");
+    }
+
+    #[test]
+    fn another_program_is_waited_for_only_until_it_could_be_hooked() {
+        let elsewhere = tempfile::tempdir().unwrap();
+        let mut run = launcher(elsewhere.path(), Duration::from_secs(60));
+        let children = run.running(&[]);
+        assert!(!children.is_empty(), "it may yet be hooked");
+        run.grace = Duration::ZERO;
+        assert!(run.running(&[]).is_empty(), "a browser does not hold the run");
+        assert_eq!(run.running(&children[..1]), children[..1], "a hooked one does");
+        children.into_iter().for_each(terminate_tree);
+    }
+}
+
 /// Wait up to `timeout` for any of `pids` to exit, or for all to be gone already. Returns
 /// early when one exits, so a caller polling a changing set does not wait for the slowest.
 pub fn wait_any(pids: &[u32], timeout: std::time::Duration) {
@@ -155,6 +277,8 @@ mod win {
             .take(64) // WaitForMultipleObjects' limit
             .collect();
         if handles.is_empty() {
+            // Gone, or not ours to open: a caller that asks again must not do so without a pause.
+            std::thread::sleep(timeout.min(std::time::Duration::from_millis(50)));
             return;
         }
         let ms = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
@@ -190,7 +314,7 @@ mod win {
     }
 
     /// (process, parent) for every running process.
-    fn process_list(name: Option<&std::ffi::OsStr>) -> Vec<(u32, u32)> {
+    pub(super) fn process_list(name: Option<&std::ffi::OsStr>) -> Vec<(u32, u32)> {
         let mut out = Vec::new();
         // SAFETY: the snapshot handle is checked and closed; the entry's size is set as the
         // API requires before the first call.

@@ -520,11 +520,14 @@ impl Jobs {
                         tune_error = Some(e.to_string());
                     }
                 };
+                let mut descendants = None;
                 let mut direct = |on_start: &mut dyn FnMut(u32)| {
                     let mut running = backend.launch(&spec)?;
                     launched.set(vec![running.pid()]);
                     on_start(running.pid());
-                    running.wait()
+                    let code = running.wait();
+                    descendants = Some(moon_deploy::Descendants::new(running, &game_dir));
+                    code
                 };
                 #[cfg(windows)]
                 let run = match steam {
@@ -534,9 +537,14 @@ impl Jobs {
                 #[cfg(not(windows))]
                 let run = direct(&mut on_start);
                 // A launcher exits once it has started the game, hooked as its child: the
-                // overlay stays while any hooked process runs (MO2 waits the same way).
+                // overlay stays while any hooked process runs (MO2 waits the same way), or the
+                // game that is not hooked yet.
                 while run.is_ok() && !launched.stopped() {
-                    let pids = backend.hooked_processes();
+                    let hooked = backend.hooked_processes();
+                    let pids = match &mut descendants {
+                        Some(descendants) => descendants.running(&hooked),
+                        None => hooked,
+                    };
                     if pids.is_empty() {
                         break;
                     }
