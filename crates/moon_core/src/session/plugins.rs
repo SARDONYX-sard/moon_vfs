@@ -238,6 +238,42 @@ impl Session {
         self.save_plugins()
     }
 
+    /// The plugins in the folder of mod `id`, as of its last scan.
+    pub(super) fn plugins_of(&self, id: ModId) -> &[String] {
+        self.plugin_state.by_mod.get(&id).map_or(&[], |files| &files.plugins)
+    }
+
+    /// Drop from the order of every profile those of `names` that no mod (on or off), the game
+    /// or the overwrite has any more. For plugins the user took away with their mod, or that its
+    /// new version does without: remembered, they would be reported as missing.
+    ///
+    /// # Errors
+    /// Fails when an order cannot be read or stored.
+    pub(super) fn forget_plugins_gone(&mut self, mut names: Vec<String>) -> Result<()> {
+        let overwrite = RootFiles::scanned(&self.overwrite);
+        let state = &self.plugin_state;
+        let sources = || state.by_mod.values().chain([&state.base, &overwrite]);
+        names.retain(|name| !sources().flat_map(|s| &s.plugins).any(|p| p.eq_ignore_ascii_case(name)));
+        if names.is_empty() {
+            return Ok(());
+        }
+
+        let ns = namespace(self.instance.name());
+        for profile in self.instance.profile_names()? {
+            // The open one's order is the one in memory.
+            if profile == self.profile.name {
+                continue;
+            }
+            let Some(mut order) = self.instance.store().get::<Stored>(&ns, &profile)? else { continue };
+            let before = order.0.len();
+            order.0.retain(|(name, _)| !names.iter().any(|n| n.eq_ignore_ascii_case(name)));
+            if order.0.len() != before {
+                self.instance.store().put(&ns, &profile, &order)?;
+            }
+        }
+        self.forget_plugins(&names)
+    }
+
     pub(super) fn save_plugins(&self) -> Result<()> {
         if self.instance.game.plugins.is_none() {
             return Ok(());

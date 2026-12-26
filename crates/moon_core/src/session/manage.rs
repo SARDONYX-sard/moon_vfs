@@ -115,10 +115,12 @@ impl Session {
             removed.push(id);
         }
         let count = self.edit(|list| list.remove(&removed));
+        let plugins: Vec<String> = removed.iter().flat_map(|&id| self.plugins_of(id)).cloned().collect();
         for id in &removed {
             self.forget(*id);
         }
         self.save()?;
+        self.forget_plugins_gone(plugins)?;
         result.map(|()| count)
     }
 
@@ -145,8 +147,11 @@ impl Session {
             Some(entry) => entry.id,
             None => self.edit(|list| list.push(name, false, ModKind::Regular)),
         };
+        // Of the version it replaces: the new one may do without some.
+        let before = self.plugins_of(id).to_vec();
         self.rescan(id);
         self.save()?;
+        self.forget_plugins_gone(before)?;
         Ok(id)
     }
 
@@ -220,6 +225,49 @@ mod tests {
         let names: Vec<_> = s.mods().entries().iter().map(|e| e.name.clone()).collect();
         let reopened = Session::open(s.instance.clone(), "Default").unwrap();
         assert_eq!(reopened.mods().entries().iter().map(|e| e.name.clone()).collect::<Vec<_>>(), names);
+    }
+
+    #[test]
+    fn plugins_that_went_with_their_mod_are_not_reported_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = AppHome::open(tmp.path().join("h")).unwrap();
+        std::fs::create_dir_all(tmp.path().join("game/Data")).unwrap();
+        let mut config = InstanceConfig::new("skyrimse", tmp.path().join("game"));
+        config.base_dir = Some(tmp.path().join("data"));
+        let instance = Instance::create(&home, &GameRegistry::default(), "I", config).unwrap();
+        for (dir, files) in
+            [("M", &["Old.esl", "Kept.esp"][..]), ("Gone", &["Gone.esp", "Shared.esp"]), ("Off", &["shared.esp"])]
+        {
+            std::fs::create_dir_all(instance.mods_dir().join(dir)).unwrap();
+            for file in files {
+                std::fs::write(instance.mods_dir().join(dir).join(file), "").unwrap();
+            }
+        }
+        // Two profiles with the same mods on; `Off` stays off.
+        instance.create_profile("Other", Default::default()).unwrap();
+        for profile in ["Other", "Default"] {
+            let mut s = Session::open(instance.clone(), profile).unwrap();
+            let ids = ["M", "Gone"].map(|name| s.mods().find(name).unwrap().id);
+            s.edit(|list| list.set_enabled(&ids, true));
+            s.save().unwrap();
+        }
+
+        let mut s = Session::open(instance.clone(), "Default").unwrap();
+        // A new version without the plugin, then a mod removed.
+        std::fs::remove_file(s.mod_dir("M").join("Old.esl")).unwrap();
+        s.add_installed("M").unwrap();
+        let gone = s.mods().find("Gone").unwrap().id;
+        s.remove_mods(&[gone], Disposal::Permanent).unwrap();
+
+        for profile in ["Default", "Other"] {
+            let s = Session::open(instance.clone(), profile).unwrap();
+            assert_eq!(s.problems(), [], "{profile}");
+            let ns = crate::session::plugins::namespace("I");
+            let order: crate::plugins::Stored = s.instance.store().get(&ns, profile).unwrap().unwrap();
+            let names: Vec<_> = order.0.iter().map(|(name, _)| name.to_lowercase()).collect();
+            assert!(names.contains(&"kept.esp".into()) && names.contains(&"shared.esp".into()), "{profile}: {names:?}");
+            assert!(!names.contains(&"old.esl".into()) && !names.contains(&"gone.esp".into()), "{profile}: {names:?}");
+        }
     }
 
     #[test]
