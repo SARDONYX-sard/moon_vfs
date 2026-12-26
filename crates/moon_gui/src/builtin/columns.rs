@@ -36,7 +36,7 @@ impl Column for Enabled {
         let p = Palette::get(ui.ctx());
         let (rect, resp) = ui.allocate_exact_size(vec2(MARK, MARK), Sense::click());
         let rect = rect.translate(vec2(0.0, (ui.available_height() - MARK).max(0.0) / 2.0));
-        crate::ui::list_style::check(ui, &p, rect, &resp, resp.id.with(entry.id.0), entry.enabled);
+        crate::ui::list_style::check(ui, &p, rect, &resp, resp.id, entry.enabled);
         resp.clicked().then_some(RowAction::ToggleEnabled(entry.id))
     }
 

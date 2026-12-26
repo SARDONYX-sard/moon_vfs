@@ -12,6 +12,7 @@ use moon_grid::{DropTarget, Selection, ViewState, drop_side};
 use super::ROW_H;
 use crate::app::{Action, Drag, Manage};
 use crate::settings::ModDoubleClick;
+use crate::ui::list_style::fade;
 
 pub(super) struct Row<'a> {
     pub configurable: bool,
@@ -128,9 +129,9 @@ impl Row<'_> {
 
         // --- background ----------------------------------------------------------------------
         let ctx = ui.ctx();
-        let hover = ctx.animate_bool_with_time(resp.id.with("hover"), resp.hovered() && drag.is_none(), 0.10);
-        let selected = ctx.animate_bool_with_time(resp.id.with("sel"), selection.contains(id), 0.12);
-        let fade = ctx.animate_bool_with_time(resp.id.with("drag"), dragged, 0.12);
+        let hover = fade(ctx, resp.id.with("hover"), resp.hovered() && drag.is_none(), 0.10);
+        let selected = fade(ctx, resp.id.with("sel"), selection.contains(id), 0.12);
+        let dimmed = fade(ctx, resp.id.with("drag"), dragged, 0.12);
         let base = match (entry.kind, self.stripe) {
             (ModKind::Separator, _) => p.fill2,
             (_, true) => crate::ui::stripes::color(ctx, &p, crate::ui::stripes::List::Mods),
@@ -149,7 +150,7 @@ impl Row<'_> {
             collapsed: self.view.collapsed.contains(&id),
         };
         let mut x = rect.left();
-        let opacity = 1.0 - 0.55 * fade;
+        let opacity = 1.0 - 0.55 * dimmed;
         // A separator is a band up to the priority column (MO2 keeps that column visible).
         let separator = entry.kind == ModKind::Separator;
         let mut band_end = rect.right();
@@ -170,7 +171,12 @@ impl Row<'_> {
             if !ui.is_rect_visible(cell) {
                 continue;
             }
-            let builder = UiBuilder::new().max_rect(cell).layout(Layout::left_to_right(Align::Center));
+            // Named after the mod: the default id counts the rows on screen, so while scrolling
+            // a cell would pass its state (hover, a press) to the mod that takes its place.
+            let builder = UiBuilder::new()
+                .scope_id(resp.id.with(("cell", index)))
+                .max_rect(cell)
+                .layout(Layout::left_to_right(Align::Center));
             // A child that does not take space in the parent: the row already did.
             let mut cell_ui = ui.new_child(builder);
             cell_ui.set_opacity(opacity);
@@ -211,6 +217,100 @@ fn to_action(action: RowAction, selection: &Selection) -> Action {
         RowAction::ToggleEnabled(id) => {
             let ids = if selection.contains(id) { selection.ids().to_vec() } else { vec![id] };
             Action::Toggle(ids, id)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{Grid, RowsCache};
+    use super::*;
+    use crate::ui::list_style::MARK;
+    use egui::{Event, Modifiers, MouseWheelUnit, RawInput, Shape, TouchPhase};
+    use moon_core::{AppHome, GameRegistry, Instance, InstanceConfig, ModId};
+
+    fn session(dir: &std::path::Path, mods: usize) -> Session {
+        let home = AppHome::open(dir.join("home")).unwrap();
+        let mut config = InstanceConfig::new("skyrimse", dir.join("game"));
+        config.base_dir = Some(dir.join("base"));
+        let instance = Instance::create(&home, &GameRegistry::default(), "I", config).unwrap();
+        for i in 0..mods {
+            std::fs::create_dir_all(instance.mods_dir().join(format!("Mod {i:03}"))).unwrap();
+        }
+        Session::open(instance, "Default").unwrap()
+    }
+
+    #[test]
+    fn checks_that_scroll_into_view_show_their_state_at_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut session = session(tmp.path(), 100);
+        let ids: Vec<ModId> = session.mods().entries().iter().map(|e| e.id).collect();
+        let mut registry = Registry::default();
+        registry.register(&crate::builtin::Builtin);
+        let (mut view, mut selection, mut drag) = (ViewState::new(), Selection::default(), None);
+        let mut cache = RowsCache::default();
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+
+        // The fills of the checks drawn in a frame that scrolls by `y` points.
+        let mut frame = |session: &Session, y: f32| {
+            time += 1.0 / 60.0;
+            let screen = Rect::from_min_size(egui::Pos2::ZERO, vec2(800.0, 400.0));
+            let mut events = vec![Event::PointerMoved(pos2(400.0, 200.0))];
+            if y != 0.0 {
+                events.push(Event::MouseWheel {
+                    unit: MouseWheelUnit::Point,
+                    delta: vec2(0.0, y),
+                    phase: TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                    modifiers: Modifiers::NONE,
+                });
+            }
+            let input = RawInput { time: Some(time), screen_rect: Some(screen), events, ..Default::default() };
+            let out = ctx.run_ui(input, |ui| {
+                Grid {
+                    session,
+                    registry: &registry,
+                    view: &mut view,
+                    selection: &mut selection,
+                    drag: &mut drag,
+                    cache: &mut cache,
+                    actions: &mut Vec::new(),
+                    mod_actions: &[],
+                    overwrite_picked: false,
+                    keyboard_blocked: false,
+                    vim_navigation: false,
+                    double_click: ModDoubleClick::default(),
+                    alt_click: ModDoubleClick::default(),
+                }
+                .show(ui);
+            });
+            let fills: Vec<egui::Color32> = out
+                .shapes
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    // Below the header, whose own check covers all mods.
+                    Shape::Rect(r) if r.rect.size() == vec2(MARK, MARK) && r.rect.top() > 40.0 => Some(r.fill),
+                    _ => None,
+                })
+                .collect();
+            out.drop_without_applying_deltas();
+            fills
+        };
+
+        for enabled in [true, false] {
+            session.edit(|list| list.set_enabled(&ids, enabled));
+            // At rest: the checks in view fade to their new state.
+            for _ in 0..30 {
+                frame(&session, 0.0);
+            }
+            let settled = *frame(&session, 0.0).last().unwrap();
+            for step in 0..120 {
+                let y = if step < 60 { -37.0 } else { 37.0 };
+                let fills = frame(&session, y);
+                assert!(fills.len() > 5, "the checks are found");
+                assert!(fills.iter().all(|&f| f == settled), "enabled {enabled}, step {step}: {fills:?}");
+            }
         }
     }
 }

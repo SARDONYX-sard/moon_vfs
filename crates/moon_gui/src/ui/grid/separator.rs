@@ -23,7 +23,7 @@ pub(super) fn show(ui: &mut Ui, band: Rect, entry: &ModEntry, open: bool, color:
     let arrow = Rect::from_min_size(band.min, vec2(22.0, band.height()));
     let arrow_id = ui.scope_id().with(("sep_arrow", entry.id));
     // 0 = folded (pointing right), 1 = open (pointing down).
-    let t = ui.ctx().animate_bool_with_time(arrow_id, open, 0.15);
+    let t = crate::ui::list_style::fade(ui.ctx(), arrow_id, open, 0.15);
     let angle = t * std::f32::consts::FRAC_PI_2;
     let (sin, cos) = angle.sin_cos();
     let c = arrow.center();
