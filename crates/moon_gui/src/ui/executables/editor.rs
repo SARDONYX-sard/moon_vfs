@@ -21,10 +21,10 @@ use crate::ui::{
 };
 
 /// A program being edited.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Program {
     pub(super) exe: Executable,
-    /// The title it is stored under; `None` for one added in this window.
+    /// Its title when the window opened; `None` for one added in this window.
     pub(super) stored_title: Option<String>,
     /// The libraries forced into it in the active profile, the game's own included.
     pub(super) libraries: ForcedLibraries,
@@ -70,7 +70,7 @@ fn move_program(exes: &mut [Program], from: usize, gap: usize) -> usize {
 pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Program>, selected: &mut usize, env: &mut Env<'_>) {
     let p = Palette::get(ui.ctx());
     // Each side scrolls within the given height: a program with many options must not push the
-    // window's Save button out of it.
+    // window's buttons out of it.
     let height = ui.available_height();
     ui.horizontal_top(|ui| {
         // --- list --------------------------------------------------------------------------

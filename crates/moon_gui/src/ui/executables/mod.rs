@@ -1,23 +1,35 @@
 //! The executables window: MO2's "Modify Executables" dialog (Tools › Executables, or
 //! `<Edit...>` at the end of the run list).
 //!
-//! The window edits a copy; Save hands it to the app, which stores it.
+//! The window edits a copy, which is stored by itself (see [`autosave`]).
 
+mod autosave;
 mod editor;
 mod libraries;
 mod output_mod;
 mod register;
 pub(crate) use register::can_register;
 
-use egui_glass::Button;
-use moon_core::{InstanceConfig, instance::ProgramLibraries};
+use egui::RichText;
+use egui_glass::{Button, Palette};
+use moon_core::instance::ForcedByProfile;
 use moon_i18n::{k, t};
 
-use crate::app::{Action, App};
+use crate::app::App;
 
 #[derive(Debug)]
 pub(crate) struct ExecutablesWindow {
     programs: Vec<editor::Program>,
+    /// The programs as last stored.
+    saved: Vec<editor::Program>,
+    /// The programs when the window opened, for "Revert".
+    opened: Vec<editor::Program>,
+    /// The forced libraries of every profile when the window opened.
+    forced: ForcedByProfile,
+    /// The programs that could not be stored: not tried again until something changes.
+    failed: Option<Vec<editor::Program>>,
+    /// The instance the programs belong to.
+    instance: String,
     /// The profile the forced libraries belong to: the active one when the window opened.
     profile: String,
     selected: usize,
@@ -28,17 +40,23 @@ impl ExecutablesWindow {
     /// `selected`: the program to show first (the one picked in the run list).
     ///
     /// # Errors
-    /// When the profile's settings cannot be read: saving the window would then erase them.
+    /// When the profiles' settings cannot be read: saving the window would then erase them.
     pub(crate) fn new(session: &moon_core::Session, selected: usize) -> moon_core::Result<Self> {
         let instance = &session.instance;
-        let forced = instance.profile_settings(&session.profile.name)?.forced_libraries;
+        let forced = instance.forced_libraries()?;
         let programs = instance.config.executables.iter().map(|exe| editor::Program {
             exe: exe.clone(),
             stored_title: Some(exe.title.clone()),
-            libraries: forced.get(&exe.title).cloned().unwrap_or_default().merged(&instance.game.force_load),
+            libraries: forced.get(&session.profile.name, &exe.title).merged(&instance.game.force_load),
         });
+        let programs: Vec<_> = programs.collect();
         Ok(Self {
-            programs: programs.collect(),
+            saved: programs.clone(),
+            opened: programs.clone(),
+            programs,
+            forced,
+            failed: None,
+            instance: instance.name().to_owned(),
             profile: session.profile.name.clone(),
             selected,
             output_mod: output_mod::Picker::default(),
@@ -50,8 +68,12 @@ impl App {
     pub(super) fn executables_window(&mut self) {
         let Some(mut state) = self.executables.take() else { return };
         let Some(session) = &self.session else { return };
+        // Another instance was opened: its programs must not be replaced with these.
+        if session.instance.name() != state.instance {
+            return;
+        }
         let mut open = true;
-        let (mut save, mut cancel) = (false, false);
+        let mut revert = false;
         let instance = &session.instance;
         let window = egui_glass::GlassWindow::new("executables", t(k::executables::EXECUTABLES))
             .subtitle(t(k::executables::PROGRAMS_STARTED_THROUGH_THE_VIRTUAL_FILE_SYSTEM))
@@ -68,43 +90,25 @@ impl App {
                 picker: &mut state.output_mod,
                 defaults: &instance.game.force_load,
             };
-            (save, cancel) = above_buttons(ui, |ui| {
+            let changed = state.programs != state.opened;
+            revert = above_footer(ui, changed, |ui| {
                 editor::ui(ui, &mut state.programs, &mut state.selected, &mut env);
             })
-            .map(|button| button.clicked())
-            .into();
+            .clicked();
         });
-        if save {
-            let mut config: InstanceConfig = instance.config.clone();
-            config.executables = state.programs.iter().map(|p| p.exe.clone()).collect();
-            let libraries: Vec<_> = state
-                .programs
-                .iter()
-                .map(|p| ProgramLibraries {
-                    stored_title: p.stored_title.clone(),
-                    title: p.exe.title.clone(),
-                    libraries: p.libraries.clone(),
-                })
-                .collect();
-            match instance.save_forced_libraries(&state.profile, &libraries) {
-                Ok(()) => self.actions.push(Action::SaveInstance(Box::new(config))),
-                Err(e) => {
-                    // The edits stay open for another try.
-                    self.error(e.to_string());
-                    self.executables = Some(state);
-                }
-            }
-            return;
+        if revert {
+            state.revert();
         }
-        if open && !cancel {
+        if self.autosave_executables(&mut state, !open) || open {
             self.executables = Some(state);
         }
     }
 }
 
-/// Show `add` in the height left above Save and Cancel, which stay at the bottom: the editor
-/// scrolls within its height, so it cannot push them out of the window. Returns both buttons.
-fn above_buttons(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) -> [egui::Response; 2] {
+/// Show `add` in the height left above the footer, which stays at the bottom: the editor
+/// scrolls within its height, so it cannot push it out of the window. Returns the Revert
+/// button, enabled when something `changed`.
+fn above_footer(ui: &mut egui::Ui, changed: bool, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
     const GAP: f32 = 8.0;
     const BUTTON_H: f32 = 28.0;
     let below = ui.spacing().item_spacing.y + GAP + BUTTON_H;
@@ -119,7 +123,11 @@ fn above_buttons(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) -> [egui::R
     );
     ui.add_space(GAP);
     ui.horizontal(|ui| {
-        [ui.add(Button::new(t(k::common::SAVE)).primary()), ui.add(Button::new(t(k::common::CANCEL)).ghost())]
+        let revert =
+            ui.add_enabled(changed, Button::new(t(k::settings::REVERT))).on_hover_text(t(k::executables::REVERT_HINT));
+        let p = Palette::get(ui.ctx());
+        ui.label(RichText::new(t(k::executables::SAVED_AUTOMATICALLY)).color(p.text3));
+        revert
     })
     .inner
 }
@@ -129,7 +137,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_buttons_stay_in_sight_below_a_long_editor() {
+    fn the_footer_stays_in_sight_below_a_long_editor() {
         let ctx = egui::Context::default();
         let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(690.0, 300.0));
         // The list and the options both overflow this height.
@@ -148,10 +156,8 @@ mod tests {
             let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
             ctx.run_ui(input, |ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(8.0, 6.0);
-                let buttons = above_buttons(ui, |ui| editor::ui(ui, &mut programs, &mut 0, &mut env));
-                for button in buttons {
-                    assert!(screen.contains_rect(button.rect), "{:?}", button.rect);
-                }
+                let revert = above_footer(ui, true, |ui| editor::ui(ui, &mut programs, &mut 0, &mut env));
+                assert!(screen.contains_rect(revert.rect), "{:?}", revert.rect);
             })
             .drop_without_applying_deltas();
         }

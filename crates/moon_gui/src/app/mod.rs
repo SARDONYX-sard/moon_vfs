@@ -380,6 +380,7 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.save_open_executables();
         self.track_window();
         let _ = self.settings.save(&self.home);
     }

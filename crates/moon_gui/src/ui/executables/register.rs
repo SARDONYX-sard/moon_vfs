@@ -1,4 +1,4 @@
-//! Prepare a draft for the winning physical file in Data. Save in the editor commits it.
+//! Add a program for the winning physical file in Data, shown in the editor.
 
 use super::{
     ExecutablesWindow,

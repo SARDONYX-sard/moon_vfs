@@ -613,6 +613,8 @@
     "remove": "Remove",
     "toolbar_left": "Above Run (left)",
     "toolbar_right": "Above Run (right)",
+    "revert_hint": "Puts every program back to how it was when this window opened.",
+    "saved_automatically": "Changes are saved automatically.",
     "show_in_the_tool_bar": "Show in the tool bar",
     "start_in_hint": "The base folder used by the program to read and write files with relative paths. Leave empty to use the program’s folder. %GAME_DIR% refers to the game folder.",
     "start_in": "Start in",
