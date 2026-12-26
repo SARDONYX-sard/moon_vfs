@@ -170,7 +170,9 @@ impl App {
             if !exe.toolbar || exe.toolbar_side != side {
                 continue;
             }
-            let texture = self.exe_icons.get(&self.ctx, &session.program_file(&exe.binary));
+            let texture = self
+                .exe_icons
+                .of_program(&self.ctx, self.rows.generation(), &exe.binary, |t| session.program_icon_file(t));
             let image = crate::ui::exe_icons::image(texture.as_ref(), 22.0).unwrap_or_else(|| Icon::Program.image());
             let button = Button::image(image, TOOL);
             let busy = self.jobs.is_busy();

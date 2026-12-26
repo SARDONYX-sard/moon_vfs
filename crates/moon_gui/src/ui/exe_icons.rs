@@ -35,6 +35,10 @@ type Read = (PathBuf, Option<exe_icon::Icon>);
 #[derive(Default)]
 pub(crate) struct ExeIcons {
     slots: FxHashMap<PathBuf, Slot>,
+    /// The file of each program's path template, as of `generation` of the mod list: finding
+    /// it asks every mod.
+    files: FxHashMap<String, PathBuf>,
+    generation: u64,
     skeleton: Option<TextureHandle>,
     /// To the reader thread, started on the first request.
     reader: Option<(Sender<PathBuf>, Receiver<Read>)>,
@@ -47,6 +51,30 @@ impl std::fmt::Debug for ExeIcons {
 }
 
 impl ExeIcons {
+    /// The icon of the program with the path `template`. `find` tells its file; it is asked once
+    /// per `generation` of the mod list (`RowsCache::generation`).
+    pub(crate) fn of_program(
+        &mut self,
+        ctx: &Context,
+        generation: u64,
+        template: &str,
+        find: impl FnOnce(&str) -> PathBuf,
+    ) -> Option<TextureHandle> {
+        if self.generation != generation {
+            self.generation = generation;
+            self.files.clear();
+        }
+        if !self.files.contains_key(template) {
+            self.files.insert(template.to_owned(), find(template));
+        }
+
+        // Taken for the call: `get` needs all of `self`.
+        let files = std::mem::take(&mut self.files);
+        let icon = files.get(template).and_then(|program| self.get(ctx, program));
+        self.files = files;
+        icon
+    }
+
     /// Reserve the same space while reading. Only a completed miss uses the fallback glyph.
     pub(crate) fn get(&mut self, ctx: &Context, program: &Path) -> Option<TextureHandle> {
         self.receive(ctx);
@@ -105,6 +133,7 @@ impl ExeIcons {
     /// Read every icon again when next shown (the programs were edited or another profile
     /// opened: a file may have been replaced). The old ones stay meanwhile, so nothing flickers.
     pub(crate) fn refresh(&mut self) {
+        self.files.clear();
         for slot in self.slots.values_mut() {
             if let Slot::Read { stale, .. } = slot {
                 *stale = true;
@@ -172,6 +201,22 @@ mod tests {
         let (path, icon) = answers.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
         assert_eq!((path.as_path(), icon), (program, None));
         assert!(matches!(icons.slots[program], Slot::Read { stale: false, .. }));
+    }
+
+    #[test]
+    fn a_program_is_looked_for_once_until_the_mods_change() {
+        let ctx = Context::default();
+        let (mut icons, mut asked) = (ExeIcons::default(), 0);
+        let mut show = |icons: &mut ExeIcons, generation| {
+            icons.of_program(&ctx, generation, "%GAME_DIR%/Data/tool.exe", |_| {
+                asked += 1;
+                PathBuf::from("no such program.exe")
+            });
+            asked
+        };
+        assert_eq!([show(&mut icons, 1), show(&mut icons, 1), show(&mut icons, 2)], [1, 1, 2]);
+        icons.refresh();
+        assert_eq!(show(&mut icons, 2), 3);
     }
 
     #[test]

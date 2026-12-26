@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use moon_overlay::path::{fold, join};
 
 use super::{Session, root};
+use crate::ModKind;
 
 impl Session {
     /// The real file of a program's path template: the mod's file a run shows there, else the
@@ -14,6 +15,35 @@ impl Session {
     pub fn program_file(&self, template: &str) -> PathBuf {
         let path = self.instance.expand(template);
         self.provided_file(&path).unwrap_or(path)
+    }
+
+    /// The file to take a program's icon from: as [`Self::program_file`], else that of a disabled
+    /// mod, so that a program keeps its icon in the profiles that do not use its mod.
+    ///
+    /// Asks every disabled mod: keep the answer instead of calling this each frame.
+    pub fn program_icon_file(&self, template: &str) -> PathBuf {
+        let path = self.instance.expand(template);
+        self.provided_file(&path)
+            // The game's own file of that name is what would run.
+            .or_else(|| self.disabled_file(&path).filter(|_| !path.is_file()))
+            .unwrap_or(path)
+    }
+
+    /// The file the disabled mods would show at `path`; the last mod wins, as if enabled.
+    fn disabled_file(&self, path: &Path) -> Option<PathBuf> {
+        let data_key = key_below(path, &self.instance.target_dir());
+        let root_key = key_below(path, &self.instance.config.game_dir).map(|key| format!("{}/{key}", root::DIR));
+
+        let mods = self.profile.mods.entries().iter().rev();
+        mods.filter(|entry| entry.kind == ModKind::Regular && !entry.enabled).find_map(|entry| {
+            let in_data = || self.scans.get(&entry.id)?.get(data_key.as_deref()?);
+            let in_root = || {
+                let key = root_key.as_deref()?;
+                self.roots.get(&entry.id)?.iter().find(|f| *f.key == *key)
+            };
+            let file = in_data().or_else(in_root)?;
+            Some(join(&self.mod_dir(&entry.name), &file.rel))
+        })
     }
 
     /// The active mods' (or overwrite's) file shown at `path` during a run, in the data folder
@@ -127,6 +157,15 @@ mod tests {
         // Disabled mods give nothing: the path stays the game's.
         assert_eq!(session.program_file(merge), session.instance.expand(merge));
         assert!(!session.provides_dir(&tools));
+        // Their icons are still found, unless the game has a file of that name itself.
+        let loader = "%GAME_DIR%/skse64_loader.exe";
+        assert_eq!(session.program_icon_file(merge), mods.join("D").join("D_Merge.exe"));
+        assert_eq!(session.program_icon_file(loader), join(&mods.join("S"), loader));
+        fs::create_dir_all(&game).unwrap();
+        fs::write(game.join("skse64_loader.exe"), "").unwrap();
+        assert_eq!(session.program_icon_file(loader), session.instance.expand(loader));
+        let none = "%GAME_DIR%/Data/none.exe";
+        assert_eq!(session.program_icon_file(none), session.instance.expand(none));
 
         let ids: Vec<_> = session.mods().entries().iter().map(|e| e.id).collect();
         session.edit(|m| m.set_enabled(&ids, true));

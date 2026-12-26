@@ -43,6 +43,10 @@ pub(super) struct Env<'a> {
     pub(super) icons: &'a mut ExeIcons,
     /// The real file of a program's path template (a mod's, when only a run shows it).
     pub(super) program_file: &'a dyn Fn(&str) -> PathBuf,
+    /// The file its icon is in (`Session::program_icon_file`).
+    pub(super) icon_file: &'a dyn Fn(&str) -> PathBuf,
+    /// Of the mod list, for [`ExeIcons::of_program`].
+    pub(super) generation: u64,
     pub(super) game_dir: &'a Path,
     /// The active profile's mods, for "create files in mod".
     pub(super) mods: &'a ModList,
@@ -80,7 +84,7 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Program>, selected: &mut usize, env
             ScrollArea::vertical().id_salt("exe_list").max_height(list).auto_shrink([false, true]).show(ui, |ui| {
                 let mut rows = Vec::with_capacity(exes.len());
                 for (i, Program { exe, .. }) in exes.iter().enumerate() {
-                    let icon = env.icons.get(env.ctx, &(env.program_file)(&exe.binary));
+                    let icon = env.icons.of_program(env.ctx, env.generation, &exe.binary, env.icon_file);
                     let image = exe_icons::image(icon.as_ref(), 16.0).unwrap_or_else(|| Icon::Program.image());
                     let title = if exe.hidden { RichText::new(&exe.title).color(p.text3) } else { (&exe.title).into() };
                     let image = image.fit_to_exact_size(egui::vec2(16.0, 16.0));
@@ -304,6 +308,8 @@ mod tests {
             ctx: &ctx,
             icons: &mut ExeIcons::default(),
             program_file: &|_| PathBuf::new(),
+            icon_file: &|_| PathBuf::new(),
+            generation: 0,
             game_dir: Path::new(""),
             mods: &ModList::new(),
             picker: &mut Picker::default(),
@@ -368,6 +374,8 @@ mod tests {
                 ctx: &ctx,
                 icons: &mut ExeIcons::default(),
                 program_file: &|_| PathBuf::new(),
+                icon_file: &|_| PathBuf::new(),
+                generation: 0,
                 game_dir: Path::new(""),
                 mods: &ModList::new(),
                 picker: &mut Picker::default(),

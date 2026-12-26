@@ -33,8 +33,9 @@ impl App {
                     visible.first().copied().unwrap_or(0)
                 };
                 let ctx = &self.ctx;
+                let generation = self.rows.generation();
                 let icon = |icons: &mut crate::ui::exe_icons::ExeIcons, i: usize| {
-                    icons.get(ctx, &session.program_file(&exes[i].binary))
+                    icons.of_program(ctx, generation, &exes[i].binary, |t| session.program_icon_file(t))
                 };
                 let current = visible.contains(&index).then(|| icon(&mut self.exe_icons, index)).flatten();
                 let image =

@@ -81,10 +81,13 @@ impl App {
             .tall();
         window.show(&self.ctx, &mut open, |ui| {
             let program_file = |t: &str| session.program_file(t);
+            let icon_file = |t: &str| session.program_icon_file(t);
             let mut env = editor::Env {
                 ctx: &self.ctx,
                 icons: &mut self.exe_icons,
                 program_file: &program_file,
+                icon_file: &icon_file,
+                generation: self.rows.generation(),
                 game_dir: &instance.config.game_dir,
                 mods: session.mods(),
                 picker: &mut state.output_mod,
@@ -147,6 +150,8 @@ mod tests {
             ctx: &ctx,
             icons: &mut crate::ui::exe_icons::ExeIcons::default(),
             program_file: &program_file,
+            icon_file: &program_file,
+            generation: 0,
             game_dir: std::path::Path::new(""),
             mods: &moon_core::ModList::new(),
             picker: &mut output_mod::Picker::default(),
