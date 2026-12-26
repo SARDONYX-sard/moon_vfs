@@ -26,7 +26,7 @@ use crate::error::{Error, Result};
 /// `LINKFLAG_*` of `usvfs.h`.
 pub(super) const LINKFLAG_CREATETARGET: u32 = 0x4;
 pub(super) const LINKFLAG_RECURSIVE: u32 = 0x8;
-/// Only SARDONYX-sard/vfs (after 0.1.1) has it: with `CREATETARGET`, files of the other links
+/// Only SARDONYX-sard/vfs has it, since 0.2.0: with `CREATETARGET`, files of the other links
 /// are copied there before they are changed. A DLL without it ignores the flag silently, so ask
 /// [`Api::supports_link_flag`] first.
 pub(super) const LINKFLAG_COPYONWRITE: u32 = 0x1000_0000;
