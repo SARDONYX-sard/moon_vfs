@@ -1,7 +1,7 @@
 //! The tool bar below the menu: MO2's row of large icon buttons, in MO2's order. Instance
 //! work (adding games, Steam, MO2 import and export) lives in the instance manager, as in MO2.
 
-use egui::{Align, Layout, Popup, RichText, Ui, vec2};
+use egui::{Align, Layout, Popup, Response, RichText, Ui, vec2};
 use egui_glass::{Button, Palette};
 use moon_core::instance::{Executable, config::ToolbarSide};
 use moon_i18n::{k, t};
@@ -81,7 +81,7 @@ impl App {
                     ui.painter().vline(x, response.rect.y_range(), egui::Stroke::new(2.0, p.accent));
                 }
             } else if icon == Icon::Tools {
-                Popup::menu(&response).show(egui_glass::frost::menu_contents(|ui| self.tool_plugins_menu(ui)));
+                click_menu(&response).show(egui_glass::frost::menu_contents(|ui| self.tool_plugins_menu(ui)));
             } else if response.clicked() {
                 match icon {
                     Icon::Instance => self.actions.push(Action::InstanceManager),
@@ -120,7 +120,7 @@ impl App {
                 })
         }) {
             let recovery = ui.add(crate::ui::icons::small(Icon::Menu)).on_hover_text(t(k::toolbar::CUSTOMIZE));
-            Popup::menu(&recovery)
+            click_menu(&recovery)
                 .show(egui_glass::frost::menu_contents(|ui| toolbar_menu(ui, &mut editing, &mut order, &mut hidden)));
             recovery.context_menu(egui_glass::frost::menu_contents(|ui| {
                 toolbar_menu(ui, &mut editing, &mut order, &mut hidden);
@@ -185,6 +185,14 @@ impl App {
     }
 }
 
+/// The menu of a left click, for a button that has a context menu too.
+///
+/// egui gives both the same id: a right click would open the two of them, and a left click none,
+/// as the context menu closes on it.
+fn click_menu(button: &Response) -> Popup<'_> {
+    Popup::menu(button).id(button.id.with("click_menu"))
+}
+
 pub(super) fn pin_menu(ui: &mut Ui, exe: &Executable, index: usize, actions: &mut Vec<Action>) {
     for (side, label) in
         [(ToolbarSide::Left, k::executables::TOOLBAR_LEFT), (ToolbarSide::Right, k::executables::TOOLBAR_RIGHT)]
@@ -222,5 +230,40 @@ fn toolbar_menu(ui: &mut Ui, editing: &mut bool, order: &mut Vec<String>, hidden
         hidden.clear();
         *editing = false;
         ui.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{Context, Event, Modifiers, PointerButton, Pos2, RawInput, pos2};
+
+    use super::*;
+
+    /// Whether the (left, right) menu of a button at the top left shows after a click on it.
+    fn menus_after(button: PointerButton) -> (bool, bool) {
+        const AT: Pos2 = pos2(20.0, 20.0);
+        let press = |pressed| Event::PointerButton { pos: AT, button, pressed, modifiers: Modifiers::NONE };
+
+        let ctx = Context::default();
+        let mut shown = (false, false);
+        // The last frame shows what the click before it opened.
+        for events in [vec![Event::PointerMoved(AT)], vec![press(true)], vec![press(false)], vec![]] {
+            shown = (false, false);
+            let input = RawInput { events, ..RawInput::default() };
+            let mut output = ctx.run_ui(input, |ui| {
+                let response = ui.add(egui::Button::new("tools").min_size(vec2(80.0, 40.0)));
+                click_menu(&response).show(|_| shown.0 = true);
+                response.context_menu(|_| shown.1 = true);
+            });
+            // Nothing is painted here; egui panics on textures dropped without this.
+            output.textures_delta.clear();
+        }
+        shown
+    }
+
+    #[test]
+    fn each_mouse_button_opens_its_own_menu() {
+        assert_eq!(menus_after(PointerButton::Primary), (true, false));
+        assert_eq!(menus_after(PointerButton::Secondary), (false, true));
     }
 }
