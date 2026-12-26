@@ -37,6 +37,7 @@ pub(crate) mod preview;
 mod problems;
 mod profiles_dialog;
 pub(crate) mod reloaded_settings;
+mod remove_dialog;
 pub(crate) mod search;
 mod settings_data;
 pub(crate) mod settings_window;

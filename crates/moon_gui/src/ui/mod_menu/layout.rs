@@ -110,6 +110,8 @@ impl Menu {
                     items: [CollapseAll, CollapseOthers, ExpandAll, ResetColor].into_iter().map(command).collect(),
                 },
                 command(Divider),
+                command(RemoveGroup),
+                command(Divider),
                 ModMenuItem::QuickActions {
                     quick_actions: [RenameSeparator, RemoveSeparator].into_iter().map(command).collect(),
                 },
@@ -197,6 +199,7 @@ impl Menu {
                 Divider,
                 RenameSeparator,
                 RemoveSeparator,
+                RemoveGroup,
                 Divider,
                 SortSelected,
                 SendTo,
@@ -353,6 +356,7 @@ commands! {
     ExpandAll => "expand_all", k::mods::EXPAND_ALL;
     RenameSeparator => "rename_separator", k::mods::RENAME_SEPARATOR;
     RemoveSeparator => "remove_separator", k::mods::REMOVE_SEPARATOR;
+    RemoveGroup => "remove_group", k::mods::REMOVE_GROUP;
     Color => "color", k::mods::SELECT_COLOR;
     ResetColor => "reset_color", k::mods::RESET_COLOR;
     Install => "install", k::mods::INSTALL_MOD_ELLIPSIS;

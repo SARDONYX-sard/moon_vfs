@@ -458,6 +458,10 @@ impl App {
                     Err(e) => self.error(e),
                 }
             }
+            Done::InstanceFoldersRemoved(name, result) => match result {
+                Ok(()) => self.info(tf(k::instances::REMOVED_FOLDERS, &[("name", &name)])),
+                Err(e) => self.error(e),
+            },
             Done::Sorted(result) => self.loot_done(result),
             Done::Nexus(login) => self.nexus_done(login),
             Done::Downloaded { id, result } => self.downloaded(id, result),

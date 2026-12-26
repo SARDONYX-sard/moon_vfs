@@ -1,13 +1,13 @@
 //! The overwrite directory: where files a game or tool creates land (MO2's "Overwrite" row).
-//! Its content can become a mod, be moved into one, or be cleared to the recycle bin.
+//! Its content can become a mod, be moved into one, or be cleared.
 
 use std::path::Path;
 
 use moon_overlay::ModFiles;
 
 use crate::{
-    ModId, Session, Side,
-    error::{Error, IoAt as _, Result},
+    Disposal, ModId, Session, Side,
+    error::{IoAt as _, Result},
 };
 
 impl Session {
@@ -52,11 +52,11 @@ impl Session {
         Ok(id)
     }
 
-    /// Move the overwrite directory's content to the recycle bin. Returns how many entries.
+    /// Remove the overwrite directory's content from the disk. Returns how many entries.
     ///
     /// # Errors
-    /// The directory cannot be read, or an entry cannot be moved.
-    pub fn clear_overwrite(&mut self) -> Result<usize> {
+    /// The directory cannot be read, or an entry cannot be removed.
+    pub fn clear_overwrite(&mut self, how: Disposal) -> Result<usize> {
         let dir = self.instance.overwrite_dir();
         let entries: Vec<_> = match std::fs::read_dir(&dir) {
             Ok(entries) => entries.filter_map(|e| e.ok()).map(|e| e.path()).collect(),
@@ -64,11 +64,7 @@ impl Session {
             Err(e) => return Err(e).at(dir),
         };
         let count = entries.len();
-        let result = if entries.is_empty() {
-            Ok(())
-        } else {
-            trash::delete_all(&entries).map_err(|e| Error::Invalid(format!("{}: {e}", dir.display())))
-        };
+        let result = how.remove_all(&entries);
         self.rescan_overwrite();
         self.resolve();
         result.map(|()| count)

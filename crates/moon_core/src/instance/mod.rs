@@ -22,6 +22,7 @@ pub use self::{
     game_paths::{PATH_VARIABLES, wildcard},
     profile::Profile,
     profile_settings::ProfileSettings,
+    registry::{DataFolder, OwnFolder},
 };
 use crate::{
     AppHome, GameDef, GameRegistry, ModList,

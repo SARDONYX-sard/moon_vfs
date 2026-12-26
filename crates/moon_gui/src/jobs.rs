@@ -10,8 +10,9 @@ use std::{
 };
 
 use crossbeam_channel::{Receiver, Sender};
-use moon_core::{Instance, Session};
+use moon_core::{Disposal, Instance, Session};
 use moon_deploy::{Backend, LaunchSpec, link::LinkBackend};
+use moon_i18n::{k, tf};
 use moon_overlay::{MountPlan, Overlay};
 
 fn resume_cleanup(dir: &Path) -> moon_deploy::Result<()> {
@@ -60,6 +61,8 @@ pub(crate) enum Done {
         notes: Vec<String>,
     },
     SavesTransferred(Result<(usize, usize), String>),
+    /// The folders of a deleted instance (its name) are gone, or why some are not.
+    InstanceFoldersRemoved(String, Result<(), String>),
     /// LOOT sorted the load order: the plugin names in their new order, or the error.
     Sorted(Result<Vec<String>, String>),
     Nexus(NexusLogin),
@@ -295,6 +298,20 @@ impl Jobs {
 
     pub(crate) fn transfer_saves(&mut self, plan: crate::builtin::saves::transfer::Plan) {
         self.spawn("transfer_saves", move || Done::SavesTransferred(plan.run()));
+    }
+
+    /// Delete `paths`, the data folders of an instance that is gone from the store: a mods folder
+    /// can hold several 100,000 files, which takes minutes. `dir`, the instance's own folder in
+    /// the home, goes too when nothing is left in it.
+    pub(crate) fn remove_instance_folders(&mut self, name: String, dir: PathBuf, paths: Vec<PathBuf>, how: Disposal) {
+        let mut stages = self.stages();
+        stages.next(tf(k::instances::REMOVING_FOLDERS, &[("name", &name)]));
+        self.spawn("remove_instance_folders", move || {
+            let result = how.remove_all_with(&paths, stages.progress()).map_err(|e| e.to_string());
+            // Fails when the folder is not empty, which is what keeps the rest of it.
+            let _ = std::fs::remove_dir(&dir);
+            Done::InstanceFoldersRemoved(name, result)
+        });
     }
 
     /// A job that does not count as busy (see [`Done::is_quiet`]); whether it started.

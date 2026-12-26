@@ -1,7 +1,10 @@
 //! The instance manager's commands: game candidates, create, rename, remove.
 
-use moon_core::instance::GameCandidate;
-use moon_i18n::{k, tf};
+use moon_core::{
+    Disposal,
+    instance::{DataFolder, GameCandidate},
+};
+use moon_i18n::{k, t, tf};
 
 use super::App;
 use crate::ui::instance_manager::InstanceManager;
@@ -12,9 +15,8 @@ pub(crate) enum InstanceOp {
     Create(Box<GameCandidate>),
     Rename(String, String),
     SetPath(String, bool, std::path::PathBuf),
-    /// Forget an instance; its folders stay, except the mods folder given (moved to the
-    /// recycle bin; only one `AppHome::own_mods_dir` allows).
-    Remove(String, Option<std::path::PathBuf>),
+    /// Forget an instance and delete the folders given; the others stay on the disk.
+    Remove(String, Vec<DataFolder>, Disposal),
 }
 
 impl App {
@@ -53,25 +55,39 @@ impl App {
             }),
             InstanceOp::Rename(from, to) => self.rename_instance(&from, &to),
             InstanceOp::SetPath(name, game, path) => self.set_instance_path(&name, game, path),
-            InstanceOp::Remove(name, mods) => {
-                if self.session.as_ref().is_some_and(|s| s.instance.name() == name) {
-                    self.apply(super::Action::CloseInstance);
-                }
-                self.home.remove_instance(&name).and_then(|()| {
-                    // After the rows are gone: a failed move leaves files, never a half instance.
-                    if let Some(dir) = mods {
-                        trash::delete(&dir)
-                            .map_err(|e| moon_core::Error::Invalid(format!("{}: {e}", dir.display())))?;
-                    }
-                    Ok(tf(k::instances::REMOVED, &[("name", &name)]))
-                })
-            }
+            InstanceOp::Remove(name, folders, how) => self.remove_instance(&name, &folders, how),
         };
         self.instances = self.home.instance_names().unwrap_or_default();
         match result {
+            Ok(message) if message.is_empty() => {}
             Ok(message) => self.info(message),
             Err(e) => self.error(e.to_string()),
         }
+    }
+
+    fn remove_instance(&mut self, name: &str, folders: &[DataFolder], how: Disposal) -> moon_core::Result<String> {
+        // Looked up again, not taken from the window: an instance made since may share a folder.
+        let mut paths = Vec::with_capacity(folders.len());
+        if !folders.is_empty() {
+            if !self.instance_paths_editable() {
+                return Err(moon_core::Error::Invalid(t(k::instances::BUSY).to_owned()));
+            }
+            let own = self.home.own_folders(name)?;
+            paths.extend(own.into_iter().filter(|f| folders.contains(&f.folder)).map(|f| f.path));
+        }
+
+        if self.session.as_ref().is_some_and(|s| s.instance.name() == name) {
+            self.apply(super::Action::CloseInstance);
+        }
+        self.home.remove_instance(name)?;
+
+        // After the rows are gone: a failed delete leaves files, never a half instance.
+        if paths.is_empty() {
+            return Ok(tf(k::instances::REMOVED, &[("name", name)]));
+        }
+        self.jobs.remove_instance_folders(name.to_owned(), self.home.instance_dir(name), paths, how);
+        // The task line tells what happens from here.
+        Ok(String::new())
     }
 
     pub(crate) fn instance_paths_editable(&self) -> bool {

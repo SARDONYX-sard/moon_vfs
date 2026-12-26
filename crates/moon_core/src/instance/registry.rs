@@ -1,19 +1,55 @@
 //! Removing and renaming instances: the instance manager's commands.
 //!
 //! An instance's rows are its config plus three namespace trees (profiles, load orders,
-//! backups), changed in one transaction. Its data folders (mods, downloads, overwrite) are
-//! never deleted here: they may be an MO2 instance's, used in place. The instance manager
-//! may move the mods folder to the recycle bin on request, only when [`AppHome::own_mods_dir`]
-//! says no other instance uses it.
+//! backups), changed in one transaction. Its data folders ([`DataFolder`]) are never deleted
+//! here: they may be an MO2 instance's, used in place. The instance manager deletes the ones
+//! the user picks, out of those [`AppHome::own_folders`] says nothing else uses.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::{
     AppHome, InstanceConfig,
     error::{Error, IoAt as _, Result},
     home::ns,
+    instance::clean,
     session::validate_name,
 };
+
+/// A folder with an instance's data on the disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataFolder {
+    Mods,
+    /// The profiles' own INIs and saves.
+    Profiles,
+    Overwrite,
+    Downloads,
+}
+
+impl DataFolder {
+    pub const ALL: [Self; 4] = [Self::Mods, Self::Profiles, Self::Overwrite, Self::Downloads];
+
+    /// Its path in `config`, before the variables are expanded.
+    fn template(self, config: &InstanceConfig) -> &str {
+        match self {
+            Self::Mods => &config.mods_dir,
+            Self::Profiles => &config.profiles_dir,
+            Self::Overwrite => &config.overwrite_dir,
+            Self::Downloads => &config.downloads_dir,
+        }
+    }
+}
+
+/// A data folder and where it is, e.g. `Mods` at `D:\MO2\mods`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnFolder {
+    pub folder: DataFolder,
+    pub path: PathBuf,
+}
+
+/// The paths that exist, with links resolved, so that they can be compared.
+fn real_paths(paths: &[PathBuf]) -> Vec<PathBuf> {
+    paths.iter().filter_map(|p| p.canonicalize().ok()).collect()
+}
 
 /// The namespace trees holding an instance's rows besides its config.
 fn trees(name: &str) -> [String; 3] {
@@ -21,33 +57,59 @@ fn trees(name: &str) -> [String; 3] {
 }
 
 impl AppHome {
-    /// The mods folder of instance `name` when it may be thrown away with the instance:
-    /// `None` when it does not exist, another instance uses it (or a folder inside it, or
-    /// holds it), or it holds the home or the game.
+    /// The data folders of instance `name` that may be deleted with it, in the order of
+    /// [`DataFolder::ALL`]. Left out is one that
+    ///
+    /// - does not exist;
+    /// - another instance uses, or that is inside or around a folder of another instance;
+    /// - holds something that is no part of it: moon_vfs's home, a game, a mod loader, one of
+    ///   the user's own folders (Documents, Downloads...), or another folder of this instance,
+    ///   which would go with it although it is a choice of its own.
     ///
     /// # Errors
     /// Fails on a store error.
-    pub fn own_mods_dir(&self, name: &str) -> Result<Option<PathBuf>> {
-        let Some(mods) = self.mods_dir_of(name)? else { return Ok(None) };
-        let Ok(mods) = mods.canonicalize() else { return Ok(None) };
-        // A drive root or a folder holding the home or the game is never "the mods".
-        let holds = |other: &Path| other.canonicalize().is_ok_and(|o| o.starts_with(&mods));
-        let config: Option<InstanceConfig> = self.store().get(ns::INSTANCE, name)?;
-        if mods.parent().is_none() || holds(self.root()) || config.is_some_and(|c| holds(&c.game_dir)) {
-            return Ok(None);
-        }
+    pub fn own_folders(&self, name: &str) -> Result<Vec<OwnFolder>> {
+        let Some(config) = self.config_of(name)? else { return Ok(Vec::new()) };
+        let folders = self.data_folders(name, &config);
+
+        let mut keep: Vec<PathBuf> =
+            [dirs::home_dir(), dirs::desktop_dir(), dirs::document_dir(), dirs::download_dir()]
+                .into_iter()
+                .flatten()
+                .collect();
+        keep.push(self.root().to_path_buf());
+        keep.extend([config.game_dir.clone()].into_iter().chain(config.loader_dir.clone()));
+        let mut others = Vec::new();
         for other in self.instance_names()?.iter().filter(|o| o.as_str() != name) {
-            let Some(dir) = self.mods_dir_of(other)? else { continue };
-            if dir.canonicalize().is_ok_and(|d| d.starts_with(&mods) || mods.starts_with(&d)) {
-                return Ok(None);
-            }
+            let Some(config) = self.config_of(other)? else { continue };
+            others.extend(self.data_folders(other, &config).map(|f| f.path));
+            keep.extend([config.game_dir].into_iter().chain(config.loader_dir));
         }
-        Ok(Some(mods))
+        let (keep, others) = (real_paths(&keep), real_paths(&others));
+
+        let real = folders.each_ref().map(|f| f.path.canonicalize().ok());
+        let is_own = |at: usize| {
+            let Some(dir) = &real[at] else { return false };
+            let holds_own =
+                real.iter().enumerate().any(|(i, o)| i != at && o.as_ref().is_some_and(|o| o.starts_with(dir)));
+            // Without a parent it is the root of a drive.
+            dir.is_dir()
+                && dir.parent().is_some()
+                && !holds_own
+                && !keep.iter().any(|k| k.starts_with(dir))
+                && !others.iter().any(|o| o.starts_with(dir) || dir.starts_with(o))
+        };
+        let own = std::array::from_fn::<bool, 4, _>(is_own);
+        Ok(folders.into_iter().zip(own).filter_map(|(folder, own)| own.then_some(folder)).collect())
     }
 
-    fn mods_dir_of(&self, name: &str) -> Result<Option<PathBuf>> {
-        let config: Option<InstanceConfig> = self.store().get(ns::INSTANCE, name)?;
-        Ok(config.map(|c| c.expand(&c.mods_dir, &self.instance_dir(name))))
+    fn config_of(&self, name: &str) -> Result<Option<InstanceConfig>> {
+        Ok(self.store().get(ns::INSTANCE, name)?)
+    }
+
+    fn data_folders(&self, name: &str, config: &InstanceConfig) -> [OwnFolder; 4] {
+        let dir = self.instance_dir(name);
+        DataFolder::ALL.map(|folder| OwnFolder { folder, path: clean(&config.expand(folder.template(config), &dir)) })
     }
 
     /// Forget an instance: its config, profiles, load orders and backups. Its folders stay.
@@ -108,6 +170,7 @@ impl AppHome {
 
 #[cfg(test)]
 mod tests {
+    use super::DataFolder;
     use crate::{AppHome, GameDef, GameRegistry, Instance, InstanceConfig, ModList, ModMenuItem};
 
     #[test]
@@ -194,25 +257,65 @@ mod tests {
         assert!(home.instance_dir("B").is_dir(), "folders stay");
     }
 
+    /// Which folders of `name` may go with it.
+    fn own(home: &AppHome, name: &str) -> Vec<DataFolder> {
+        home.own_folders(name).unwrap().iter().map(|f| f.folder).collect()
+    }
+
+    fn make_folders(base: &std::path::Path) {
+        for dir in ["mods", "profiles", "overwrite", "downloads"] {
+            std::fs::create_dir_all(base.join(dir)).unwrap();
+        }
+    }
+
     #[test]
-    fn a_mods_folder_another_instance_uses_is_not_its_own() {
+    fn folders_another_instance_uses_are_not_its_own() {
         let tmp = tempfile::tempdir().unwrap();
         let home = AppHome::open(tmp.path().join(".moon_vfs")).unwrap();
         let games = GameRegistry::default();
         let shared = tmp.path().join("mo2");
-        std::fs::create_dir_all(shared.join("mods")).unwrap();
+        make_folders(&shared);
         for name in ["A", "B"] {
             let mut config = InstanceConfig::new("skyrimse", tmp.path().join("game"));
             config.base_dir = Some(shared.clone());
             Instance::create(&home, &games, name, config).unwrap();
         }
-        let config = InstanceConfig::new("skyrimse", tmp.path().join("game"));
+        // Its own base, but the downloads of A and B.
+        let mut config = InstanceConfig::new("skyrimse", tmp.path().join("game"));
+        config.downloads_dir = shared.join("downloads").display().to_string();
         Instance::create(&home, &games, "C", config).unwrap();
 
-        assert_eq!(home.own_mods_dir("A").unwrap(), None, "shared with B");
-        assert_eq!(home.own_mods_dir("C").unwrap(), None, "no folder yet");
-        std::fs::create_dir_all(home.instance_dir("C").join("mods")).unwrap();
-        let own = home.own_mods_dir("C").unwrap().unwrap();
-        assert!(own.ends_with("mods"));
+        assert_eq!(own(&home, "A"), [], "shared with B");
+        make_folders(&home.instance_dir("C"));
+        assert_eq!(own(&home, "C"), [DataFolder::Mods, DataFolder::Profiles, DataFolder::Overwrite]);
+
+        home.remove_instance("B").unwrap();
+        assert_eq!(own(&home, "A"), [DataFolder::Mods, DataFolder::Profiles, DataFolder::Overwrite]);
+        home.remove_instance("C").unwrap();
+        assert_eq!(own(&home, "A"), DataFolder::ALL);
+    }
+
+    #[test]
+    fn a_folder_that_holds_something_else_is_not_its_own() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = AppHome::open(tmp.path().join(".moon_vfs")).unwrap();
+        let games = GameRegistry::default();
+        let base = tmp.path().join("base");
+        make_folders(&base);
+        std::fs::create_dir_all(base.join("downloads/game")).unwrap();
+        std::fs::create_dir_all(base.join("mods/overwrite")).unwrap();
+
+        // The mods hold the overwrite, the downloads the game; the profiles are missing.
+        let mut config = InstanceConfig::new("skyrimse", base.join("downloads/game"));
+        config.base_dir = Some(base);
+        config.overwrite_dir = "%BASE_DIR%/mods/overwrite".into();
+        config.profiles_dir = "%BASE_DIR%/none".into();
+        let mut instance = Instance::create(&home, &games, "A", config).unwrap();
+        assert_eq!(own(&home, "A"), [DataFolder::Overwrite]);
+
+        // The mods folder is the one with moon_vfs's home in it.
+        instance.config.mods_dir = tmp.path().display().to_string();
+        instance.save().unwrap();
+        assert!(!own(&home, "A").contains(&DataFolder::Mods));
     }
 }

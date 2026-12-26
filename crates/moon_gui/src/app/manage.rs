@@ -6,7 +6,7 @@
 use moon_i18n::{k, t, tf};
 use std::path::PathBuf;
 
-use moon_core::{BackupKind, ModId, ModKind, Side};
+use moon_core::{BackupKind, Disposal, ModId, ModKind, Side};
 
 use super::App;
 use crate::plugin_api::Request;
@@ -20,7 +20,7 @@ pub(crate) enum Manage {
         separator: bool,
     },
     Rename(ModId, String),
-    Remove(Vec<ModId>),
+    Remove(Vec<ModId>, Disposal),
     SetColor(ModId, Option<[u8; 3]>),
     /// Replace a mod's meta data (version, notes, ...) from the information window.
     SetMeta(ModId, Box<moon_core::ModMeta>),
@@ -59,7 +59,7 @@ pub(crate) enum Manage {
     /// MO2's overwrite row: make a mod of its content, move it into a mod, or clear it.
     ModFromOverwrite(String),
     MoveOverwrite(ModId),
-    ClearOverwrite,
+    ClearOverwrite(Disposal),
     /// Write the values of a JSON export into the store (Settings › Data).
     ImportStore(PathBuf),
 }
@@ -252,9 +252,13 @@ impl App {
             Manage::Rename(id, name) => {
                 self.with_session(|s| s.rename_mod(id, &name).map(|()| tf(k::status::RENAMED_TO, &[("name", &name)])))
             }
-            Manage::Remove(ids) => {
+            Manage::Remove(ids, how) => {
                 let result = self.with_session(|s| {
-                    s.remove_mods(&ids).map(|n| tf(k::status::MOVED_MODS_TO_BIN, &[("n", &n.to_string())]))
+                    let done = match how {
+                        Disposal::RecycleBin => k::status::MOVED_MODS_TO_BIN,
+                        Disposal::Permanent => k::status::DELETED_MODS,
+                    };
+                    s.remove_mods(&ids, how).map(|n| tf(done, &[("n", &n.to_string())]))
                 });
                 if let Some(session) = &self.session {
                     self.selection.retain_existing(session.mods());
@@ -268,8 +272,12 @@ impl App {
                 let name = s.mods().get(id).map(|e| e.name.clone()).unwrap_or_default();
                 s.move_overwrite_to(id).map(|()| tf(k::status::OVERWRITE_MOVED, &[("name", &name)]))
             }),
-            Manage::ClearOverwrite => self.with_session(|s| {
-                s.clear_overwrite().map(|n| tf(k::status::MOVED_FILES_TO_BIN, &[("n", &n.to_string())]))
+            Manage::ClearOverwrite(how) => self.with_session(|s| {
+                let done = match how {
+                    Disposal::RecycleBin => k::status::MOVED_FILES_TO_BIN,
+                    Disposal::Permanent => k::status::DELETED_FILES,
+                };
+                s.clear_overwrite(how).map(|n| tf(done, &[("n", &n.to_string())]))
             }),
             Manage::SetMeta(id, meta) => {
                 self.with_session(|s| s.set_meta(id, *meta).map(|()| t(k::status::SAVED).to_owned()))

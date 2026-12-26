@@ -69,7 +69,8 @@ for proposed work and changes to MO2's interactions.
 - [x] Install mod above
 - [x] Install mod inside (a separator)
 - [x] Install mod below
-- [x] Rename (in every profile, as MO2), remove (mods and separators), select / reset color
+- [x] Rename (in every profile, as MO2), remove (mods, separators, a separator with
+      its mods; to the recycle bin or permanently), select / reset color
 - [x] Enable / disable selected mods
 - [x] With a filter, enable / disable all visible acts on matches even inside collapsed groups
 - [x] Send to: top, bottom, priority…, separator…
@@ -211,8 +212,8 @@ for proposed work and changes to MO2's interactions.
 - [x] Create (game, paths, MO2 import)
 - [x] MO2 global instances (`%LOCALAPPDATA%/ModOrganizer`) listed for one-click import;
       games known only to MO2 plugins get a guessed definition to check
-- [x] Instance manager: list, rename, game / base locations, delete (folders stay), explore,
-      switch; Steam games are listed as candidates, never created unasked
+- [x] Instance manager: list, rename, game / base locations, delete (folders stay
+      unless picked: mods, profiles, overwrite, downloads), explore, switch; Steam games are listed as candidates, never created unasked
 
 ### Install
 

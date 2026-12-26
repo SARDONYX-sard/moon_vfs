@@ -14,7 +14,10 @@ pub(super) use layout::{Command, Menu};
 
 use crate::{
     app::{Action, Manage, ModTool, SendTo},
-    ui::dialogs::{Dialog, Then},
+    ui::{
+        dialogs::{Dialog, Then},
+        remove_dialog::{Removal, Remove},
+    },
 };
 
 /// A menu entry that queues an action.
@@ -239,6 +242,8 @@ impl RowMenu<'_> {
             }
             Website => session.meta(id).is_some_and(|meta| meta.web_page().is_some()),
             Nexus => has_nexus && session.meta(id).is_some_and(|meta| meta.nexus_id.is_some()),
+            // For empty groups it would be the plain removal.
+            RemoveGroup => self.group_mods() > 0,
             QueryInfo => has_nexus && crate::app::nexus_info::mod_archive(session, id).is_some(),
             _ => true,
         }
@@ -250,13 +255,46 @@ impl RowMenu<'_> {
         Some(match command {
             Rename | RenameSeparator => prompt(t(k::mods::RENAME_TITLE), self.entry.name.clone(), Then::Rename(id)),
             Reinstall => Action::ModTool(ModTool::Reinstall(id)),
-            Remove | RemoveSeparator => remove_action(&self.ids, &self.entry.name),
+            Remove | RemoveSeparator => {
+                let what = match self.ids.as_slice() {
+                    [_] => format!("`{}`", self.entry.name),
+                    ids => tf(k::mods::N_MODS, &[("n", &ids.len().to_string())]),
+                };
+                self.remove_action(what, self.ids.clone())
+            }
+            RemoveGroup => {
+                let ids = self.session.with_groups(&self.ids);
+                let mods = self.group_mods();
+                let separators = ids.len().saturating_sub(mods);
+                let what = tf(
+                    k::mods::N_SEPARATORS_WITH_MODS,
+                    &[("separators", &separators.to_string()), ("n", &mods.to_string())],
+                );
+                self.remove_action(what, ids)
+            }
             Backup => Action::ModTool(ModTool::Backup(id)),
             OpenFolder => Action::Manage(Manage::OpenPath(self.session.mod_dir(&self.entry.dir_name()))),
             ReloadedSettings => Action::ReloadedSettings(id),
             Information => Action::ModInfo(id),
             _ => return None,
         })
+    }
+
+    /// How many mods "Remove separator and its mods" takes, the separators not counted.
+    fn group_mods(&self) -> usize {
+        let mods = self.session.mods();
+        let ids = self.session.with_groups(&self.ids);
+        ids.iter().filter(|&&id| mods.get(id).is_some_and(|e| e.kind == ModKind::Regular)).count()
+    }
+
+    /// Ask to remove `ids`; more than one are listed below the question.
+    fn remove_action(&self, what: String, ids: Vec<ModId>) -> Action {
+        let names = if ids.len() > 1 {
+            ids.iter().filter_map(|&id| self.session.mods().get(id)).map(|e| e.name.clone()).collect()
+        } else {
+            Vec::new()
+        };
+        Action::Open(Dialog::Remove(Remove::new(t(k::mods::REMOVE_MODS), what, names, Removal::Mods(ids))))
     }
 
     fn draw(&self, ui: &mut Ui, command: Command, quick: bool, out: &mut Vec<Action>) {
@@ -450,16 +488,6 @@ fn link(ui: &mut Ui, label: &str, url: &str) {
         ui.close();
         let _ = open::that_detached(url);
     }
-}
-
-fn remove_action(ids: &[ModId], name: &str) -> Action {
-    let what = if ids.len() == 1 { format!("`{name}`") } else { tf(k::mods::N_MODS, &[("n", &ids.len().to_string())]) };
-    let confirm = Dialog::Confirm {
-        title: t(k::mods::REMOVE_MODS),
-        message: tf(k::mods::MOVE_TO_BIN_Q, &[("what", &what)]),
-        then: Manage::Remove(ids.to_vec()),
-    };
-    Action::Open(confirm)
 }
 
 fn row_act(ui: &mut Ui, out: &mut Vec<Action>, command: Command, quick: bool, action: Action) {

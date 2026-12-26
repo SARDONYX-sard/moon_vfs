@@ -10,6 +10,7 @@
 //! The CLI and the GUI are thin layers over this crate, so every behaviour is testable here
 //! without a window.
 
+pub mod disposal;
 pub mod error;
 pub mod file_path;
 pub mod game;
@@ -27,6 +28,7 @@ pub mod session;
 pub mod version;
 
 pub use self::{
+    disposal::Disposal,
     error::{Error, Result},
     game::{GameDef, GameRegistry},
     home::AppHome,

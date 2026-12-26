@@ -4,7 +4,7 @@
 //! the disk part fails, the list still matches the disk.
 
 use crate::{
-    ModId, ModKind, ModMeta, Session, Side,
+    Disposal, ModId, ModKind, ModMeta, Session, Side,
     error::{Error, IoAt as _, Result},
     mod_list::SEPARATOR_SUFFIX,
 };
@@ -92,13 +92,12 @@ impl Session {
         self.instance.rename_in_profiles(&old_name, new_name, kind, &self.profile.name)
     }
 
-    /// Move mod directories to the recycle bin and drop them from the list. Returns how many
-    /// were removed. The recycle bin (not a hard delete) because a mod may hold hours of work.
+    /// Remove mod directories from the disk and drop the mods from the list. Returns how many
+    /// were removed. Foreign entries (the game's own content) are skipped.
     ///
     /// # Errors
-    /// Fails when a directory cannot be moved to the recycle bin; the mods before it are
-    /// removed, the rest stay.
-    pub fn remove_mods(&mut self, ids: &[ModId]) -> Result<usize> {
+    /// Fails when a directory cannot be removed; the mods before it are removed, the rest stay.
+    pub fn remove_mods(&mut self, ids: &[ModId], how: Disposal) -> Result<usize> {
         let mut removed = Vec::with_capacity(ids.len());
         let mut result = Ok(());
         for &id in ids {
@@ -108,9 +107,9 @@ impl Session {
             }
             let dir = self.mod_dir(&entry.dir_name());
             if dir.exists()
-                && let Err(e) = trash::delete(&dir)
+                && let Err(e) = how.remove(&dir)
             {
-                result = Err(Error::Invalid(format!("{}: cannot move to the recycle bin: {e}", dir.display())));
+                result = Err(e);
                 break;
             }
             removed.push(id);
@@ -121,6 +120,19 @@ impl Session {
         }
         self.save()?;
         result.map(|()| count)
+    }
+
+    /// What "remove with its mods" takes: every separator in `ids`, each followed by the regular
+    /// mods of its group. Foreign entries stay, as nothing can remove them.
+    pub fn with_groups(&self, ids: &[ModId]) -> Vec<ModId> {
+        let entries = self.mods().entries();
+        let mut all = Vec::with_capacity(ids.len());
+        for &id in ids {
+            let Some(group) = self.mods().separator_group(id) else { continue };
+            all.push(id);
+            all.extend(entries[group].iter().filter(|e| e.kind == ModKind::Regular).map(|e| e.id));
+        }
+        all
     }
 
     /// Add a mod that was just installed into the mods directory (see `install`), disabled
@@ -181,7 +193,7 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use crate::{AppHome, GameRegistry, Instance, InstanceConfig, ModKind, Session, Side};
+    use crate::{AppHome, Disposal, GameRegistry, Instance, InstanceConfig, ModKind, Session, Side};
 
     #[test]
     fn create_rename_and_place() {
@@ -208,5 +220,40 @@ mod tests {
         let names: Vec<_> = s.mods().entries().iter().map(|e| e.name.clone()).collect();
         let reopened = Session::open(s.instance.clone(), "Default").unwrap();
         assert_eq!(reopened.mods().entries().iter().map(|e| e.name.clone()).collect::<Vec<_>>(), names);
+    }
+
+    #[test]
+    fn a_separator_is_removed_with_its_group_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = AppHome::open(tmp.path().join("h")).unwrap();
+        let mut config = InstanceConfig::new("skyrimse", tmp.path().join("game"));
+        config.base_dir = Some(tmp.path().join("data"));
+        let instance = Instance::create(&home, &GameRegistry::default(), "I", config).unwrap();
+        let mut s = Session::open(instance, "Default").unwrap();
+
+        // Each below the one before it: Above, Group (In 1, a foreign entry, In 2), Next (Other).
+        let mut last = s.create_mod("Above", None).unwrap();
+        let group = s.create_separator("Group", Some((last, Side::After))).unwrap();
+        last = s.create_mod("In 1", Some((group, Side::After))).unwrap();
+        last = s.create_mod("In 2", Some((last, Side::After))).unwrap();
+        let next = s.create_separator("Next", Some((last, Side::After))).unwrap();
+        s.create_mod("Other", Some((next, Side::After))).unwrap();
+        let foreign = s.edit(|list| {
+            let id = list.push("DLC: X", true, ModKind::Foreign);
+            list.move_relative(&[id], last, Side::Before);
+            id
+        });
+
+        let ids = s.with_groups(&[group]);
+        assert_eq!(ids.len(), 3);
+        assert!(!ids.contains(&foreign));
+        assert_eq!(s.remove_mods(&ids, Disposal::Permanent).unwrap(), 3);
+
+        let names: Vec<_> = s.mods().entries().iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["Above", "DLC: X", "Next", "Other"]);
+        for gone in ["Group_separator", "In 1", "In 2"] {
+            assert!(!s.mod_dir(gone).exists());
+        }
+        assert!(s.mod_dir("Above").is_dir() && s.mod_dir("Next_separator").is_dir() && s.mod_dir("Other").is_dir());
     }
 }

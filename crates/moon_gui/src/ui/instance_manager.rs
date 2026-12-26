@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 
 use egui::{Grid, RichText, ScrollArea, Ui};
 use egui_glass::{Button, MenuItem, Palette, widgets};
-use moon_core::{Instance, InstanceMode, instance::GameCandidate};
+use moon_core::{
+    Disposal, Instance, InstanceMode,
+    instance::{DataFolder, GameCandidate, OwnFolder},
+};
 use moon_i18n::{k, t, tf};
 
 use crate::{
@@ -16,6 +19,7 @@ use crate::{
         exe_icons,
         icons::{self, Icon},
         new_game::NewGame,
+        remove_dialog::{self, Answer},
     },
 };
 
@@ -33,6 +37,15 @@ struct Details {
     game_dir: PathBuf,
 }
 
+/// The question before an instance is deleted, from Delete… until its answer.
+#[derive(Debug)]
+struct Delete {
+    /// The folders that may go with it, and whether the user picked them: none at first.
+    folders: Vec<(OwnFolder, bool)>,
+    /// The base folder is an MO2 instance's too: what goes here is gone there.
+    mo2: bool,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct InstanceManager {
     selected: Option<String>,
@@ -45,12 +58,7 @@ pub(crate) struct InstanceManager {
     game_path: String,
     /// Supported games without an instance, after "Auto-detect supported games".
     pub(crate) candidates: Option<Vec<GameCandidate>>,
-    confirm_delete: bool,
-    /// The mods folder the delete may also throw away (read when Delete… is pressed); `None`
-    /// when it is shared or missing.
-    own_mods: Option<std::path::PathBuf>,
-    /// Throw the mods folder away with the instance.
-    trash_mods: bool,
+    delete: Option<Delete>,
 }
 
 impl InstanceManager {
@@ -64,8 +72,7 @@ impl InstanceManager {
         self.modes.clear();
         self.selected = name;
         self.details = None;
-        self.confirm_delete = false;
-        self.trash_mods = false;
+        self.delete = None;
     }
 }
 
@@ -98,6 +105,10 @@ impl App {
                 self.actions.push(Action::DetectSupportedGames);
             }
         });
+        // Deleting an instance's folders can take minutes, and this window covers the status bar.
+        if let Some((task, others)) = self.jobs.tasks.current() {
+            ui.horizontal(|ui| super::task_line::show(ui, &task, others, ui.available_width()));
+        }
         if let Some(candidates) = &m.candidates {
             self.candidates_card(ui, candidates, &p);
         }
@@ -208,7 +219,6 @@ impl App {
     }
 
     fn details_ui(&mut self, ui: &mut Ui, m: &mut InstanceManager, d: &Details, open: &mut bool) {
-        let p = Palette::get(ui.ctx());
         let editable = self.instance_paths_editable();
         Grid::new("instance_details").num_columns(3).spacing([8.0, 6.0]).show(ui, |ui| {
             ui.label(t(k::common::NAME));
@@ -242,31 +252,22 @@ impl App {
             }
         });
         ui.add_space(8.0);
-        if m.confirm_delete {
-            ui.label(RichText::new(tf(k::instances::DELETE_Q, &[("name", &d.name)])).color(p.warn));
-            match &m.own_mods {
-                Some(dir) => {
-                    egui_glass::widgets::checkbox(ui, &mut m.trash_mods, t(k::instances::TRASH_MODS));
-                    ui.label(RichText::new(dir.display().to_string()).small().color(p.text3));
-                }
-                None => {
-                    ui.label(RichText::new(t(k::instances::MODS_STAY)).small().color(p.text3));
+        match m.delete.as_mut().map(|delete| delete.ui(ui, d, editable)) {
+            Some(DeleteAnswer::Stay) => {}
+            Some(DeleteAnswer::Cancel) => m.delete = None,
+            Some(DeleteAnswer::Delete(op)) => {
+                self.actions.push(Action::Instances(op));
+                m.select(None);
+            }
+            None => {
+                if ui.add(Button::new(t(k::instances::DELETE_ELLIPSIS)).ghost()).clicked() {
+                    let folders = self.home.own_folders(&d.name).unwrap_or_default();
+                    m.delete = Some(Delete {
+                        folders: folders.into_iter().map(|folder| (folder, false)).collect(),
+                        mo2: d.base.join("ModOrganizer.ini").is_file(),
+                    });
                 }
             }
-            ui.horizontal(|ui| {
-                if ui.add(Button::new(t(k::instances::DELETE)).danger()).clicked() {
-                    let mods = m.own_mods.clone().filter(|_| m.trash_mods);
-                    self.actions.push(Action::Instances(InstanceOp::Remove(d.name.clone(), mods)));
-                    m.select(None);
-                }
-                if ui.add(Button::new(t(k::common::CANCEL)).ghost()).clicked() {
-                    m.confirm_delete = false;
-                }
-            });
-        } else if ui.add(Button::new(t(k::instances::DELETE_ELLIPSIS)).ghost()).clicked() {
-            m.confirm_delete = true;
-            m.trash_mods = false;
-            m.own_mods = self.home.own_mods_dir(&d.name).ok().flatten();
         }
         ui.add_space(12.0);
         let current = self.session.as_ref().is_some_and(|s| s.instance.name() == d.name);
@@ -275,6 +276,67 @@ impl App {
             *open = false;
         }
     }
+}
+
+enum DeleteAnswer {
+    Stay,
+    Cancel,
+    Delete(InstanceOp),
+}
+
+impl Delete {
+    /// `enabled`: nothing runs that uses the folders.
+    fn ui(&mut self, ui: &mut Ui, d: &Details, enabled: bool) -> DeleteAnswer {
+        let p = Palette::get(ui.ctx());
+        ui.label(RichText::new(tf(k::instances::DELETE_Q, &[("name", &d.name)])).color(p.warn));
+
+        if self.folders.len() > 1 {
+            let mut all = self.folders.iter().all(|(_, picked)| *picked);
+            if widgets::checkbox(ui, &mut all, t(k::instances::ALL_FOLDERS)).changed() {
+                self.folders.iter_mut().for_each(|(_, picked)| *picked = all);
+            }
+        }
+        for (own, picked) in &mut self.folders {
+            widgets::checkbox(ui, picked, folder_label(own.folder));
+            ui.label(RichText::new(own.path.display().to_string()).small().color(p.text3));
+        }
+        if self.folders.len() < DataFolder::ALL.len() {
+            ui.label(RichText::new(t(k::instances::FOLDERS_STAY)).small().color(p.text3));
+        }
+
+        let picked: Vec<DataFolder> =
+            self.folders.iter().filter(|(_, picked)| *picked).map(|(own, _)| own.folder).collect();
+        if self.mo2 && !picked.is_empty() {
+            ui.label(RichText::new(t(k::instances::MO2_USES_THEM)).color(p.warn));
+        }
+        ui.add_space(4.0);
+        let answer = ui
+            .horizontal(|ui| {
+                // Where files go is a question only when some go.
+                if !picked.is_empty() {
+                    return remove_dialog::buttons(ui, enabled);
+                }
+                if remove_dialog::danger_button(ui, enabled, t(k::instances::DELETE)).clicked() {
+                    return Answer::Remove(Disposal::RecycleBin);
+                }
+                if ui.add(Button::new(t(k::common::CANCEL)).ghost()).clicked() { Answer::Cancel } else { Answer::Stay }
+            })
+            .inner;
+        match answer {
+            Answer::Stay => DeleteAnswer::Stay,
+            Answer::Cancel => DeleteAnswer::Cancel,
+            Answer::Remove(how) => DeleteAnswer::Delete(InstanceOp::Remove(d.name.clone(), picked, how)),
+        }
+    }
+}
+
+fn folder_label(folder: DataFolder) -> &'static str {
+    t(match folder {
+        DataFolder::Mods => k::mods::MODS_FOLDER,
+        DataFolder::Profiles => k::instances::PROFILES_FOLDER,
+        DataFolder::Overwrite => k::mods::OVERWRITE_FOLDER,
+        DataFolder::Downloads => k::mods::DOWNLOADS_FOLDER,
+    })
 }
 
 fn edit_path_row(

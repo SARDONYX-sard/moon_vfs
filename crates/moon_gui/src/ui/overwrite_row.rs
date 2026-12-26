@@ -8,7 +8,10 @@ use moon_i18n::{k, t, tf};
 
 use crate::{
     app::{Action, Manage},
-    ui::dialogs::{Dialog, Then},
+    ui::{
+        dialogs::{Dialog, Then},
+        remove_dialog::{Removal, Remove},
+    },
 };
 
 use super::mod_menu::{self, Command, Menu};
@@ -111,11 +114,12 @@ fn menu(ui: &mut Ui, session: &Session, files: usize, out: &mut Vec<Action>) {
                     then: Then::ModFromOverwrite,
                 }),
                 Command::MoveOverwrite => Action::Open(Dialog::MoveOverwrite { filter: String::new(), selected: None }),
-                Command::ClearOverwrite => Action::Open(Dialog::Confirm {
-                    title: t(k::mods::CLEAR_OVERWRITE),
-                    message: tf(k::mods::CLEAR_OVERWRITE_Q, &[("n", &files.to_string())]),
-                    then: Manage::ClearOverwrite,
-                }),
+                Command::ClearOverwrite => Action::Open(Dialog::Remove(Remove::new(
+                    t(k::mods::CLEAR_OVERWRITE),
+                    tf(k::mods::N_OVERWRITE_FILES, &[("n", &files.to_string())]),
+                    Vec::new(),
+                    Removal::Overwrite,
+                ))),
                 _ => return,
             };
             act(ui, out, label, files > 0 || command == Command::OpenFolder, action);

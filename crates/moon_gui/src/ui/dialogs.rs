@@ -7,6 +7,7 @@ use egui_glass::{Button, Palette, widgets};
 use moon_core::{ModId, Side, install::OnExisting};
 use moon_i18n::{k, t, tf};
 
+use super::remove_dialog::Remove;
 use crate::app::{Action, App, Manage, SendTo};
 
 #[derive(Debug, Clone)]
@@ -23,6 +24,8 @@ pub(crate) enum Dialog {
         message: String,
         then: Manage,
     },
+    /// Ask before files leave the disk, and where they go.
+    Remove(Remove),
     Profiles {
         selected: Option<String>,
         /// The selected profile's options, as loaded or edited: (profile, options).
@@ -107,6 +110,7 @@ impl App {
         let mut open = true;
         let title = match &dialog {
             Dialog::Prompt { title, .. } | Dialog::Confirm { title, .. } => *title,
+            Dialog::Remove(remove) => remove.title,
             Dialog::Transfer(_) => t(k::saves::TRANSFER),
             Dialog::Profiles { .. } => t(k::dialog::PROFILES_TITLE),
             Dialog::Install { .. } => t(k::dialog::INSTALL_MOD),
@@ -128,6 +132,7 @@ impl App {
             outcome = match &mut dialog {
                 Dialog::Prompt { text, then, .. } => prompt(ui, text, matches!(then, Then::PluginPriority(_))),
                 Dialog::Confirm { message, .. } => confirm(ui, message),
+                Dialog::Remove(remove) => remove.ui(ui),
                 Dialog::Transfer(state) => {
                     let Some(session) = &self.session else { return };
                     if let Some(plan) = state.show(ui, session, self.jobs.is_busy()) {
@@ -190,6 +195,7 @@ impl App {
                 let request = match dialog {
                     Dialog::Prompt { text, then, .. } => then.request(text.trim().to_owned()),
                     Dialog::Confirm { then, .. } => then,
+                    Dialog::Remove(remove) => remove.request(),
                     Dialog::Color { id, color } => Manage::SetColor(id, Some([color.r(), color.g(), color.b()])),
                     Dialog::Profiles { .. }
                     | Dialog::Transfer(_)
