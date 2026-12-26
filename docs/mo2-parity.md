@@ -48,6 +48,7 @@ for proposed work and changes to MO2's interactions.
       overwrite, home folders
 - [x] Mod list backup: save, restore (choose backup), delete
 - [x] Active mod counter
+- [x] Enabled and total mods of each separator's group, at the right end of its row (not in MO2)
 - [x] Overwrite row at the bottom (open, create mod, move content to a mod, clear)
 - [ ] Category filters panel (tree, And/Or, separators filter, clear, edit categories)
 - [ ] Group combo (none, by category, by Nexus id)

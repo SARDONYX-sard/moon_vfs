@@ -28,6 +28,8 @@ pub(super) struct Row<'a> {
     pub index: usize,
     pub stripe: bool,
     pub links: &'a super::links::Links,
+    /// The mods below this row, if it is a separator.
+    pub group: super::EnabledCount,
     /// Space before the first column (the conflict-link gutter).
     pub left: f32,
 }
@@ -190,6 +192,7 @@ impl Row<'_> {
                 ui,
                 band,
                 entry,
+                self.group,
                 !row_ctx.collapsed,
                 crate::ui::mod_menu::color_preview(ui.ctx(), id)
                     .or_else(|| self.session.meta(id).and_then(|m| m.color)),

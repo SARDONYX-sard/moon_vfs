@@ -35,6 +35,8 @@ pub(crate) struct RowsCache {
     /// The same rows as ids (for Shift-click ranges).
     ids: Vec<ModId>,
     enabled: EnabledCount,
+    /// The mods of each separator's group, whatever the filter shows of it.
+    groups: rustc_hash::FxHashMap<ModId, EnabledCount>,
     /// Bumped whenever `rows` is rebuilt: what derived caches compare against.
     version: u64,
     /// Conflict links of the picked mod.
@@ -139,6 +141,7 @@ impl RowsCache {
         }
         self.ids = ids;
         self.enabled = EnabledCount::from_rows(list, &self.rows);
+        self.groups = EnabledCount::by_group(list);
         self.view = Some(view.clone());
         self.version = self.version.wrapping_add(1);
     }
@@ -242,6 +245,7 @@ impl Grid<'_> {
                     index,
                     stripe: !range.start.saturating_add(slot).is_multiple_of(2),
                     links,
+                    group: cache.groups.get(&entry.id).copied().unwrap_or_default(),
                     left: links::GUTTER,
                 };
                 let out = row.show(ui, selection, drag, &cache.ids, draggable);
@@ -306,10 +310,29 @@ impl EnabledCount {
     fn from_rows(list: &moon_core::ModList, rows: &[usize]) -> Self {
         let mut count = Self::default();
         for entry in regular_rows(list, rows) {
-            count.enabled = count.enabled.saturating_add(usize::from(entry.enabled));
-            count.total = count.total.saturating_add(1);
+            count.add(entry);
         }
         count
+    }
+
+    /// The count of each separator's group (see `ModList::separator_group`), in one pass over
+    /// the list. An empty group has none.
+    fn by_group(list: &moon_core::ModList) -> rustc_hash::FxHashMap<ModId, Self> {
+        let mut groups = rustc_hash::FxHashMap::<ModId, Self>::default();
+        let mut separator = None;
+        for entry in list.entries() {
+            match (entry.kind, separator) {
+                (moon_core::ModKind::Separator, _) => separator = Some(entry.id),
+                (moon_core::ModKind::Regular, Some(id)) => groups.entry(id).or_default().add(entry),
+                _ => {}
+            }
+        }
+        groups
+    }
+
+    fn add(&mut self, entry: &moon_core::ModEntry) {
+        self.enabled = self.enabled.saturating_add(usize::from(entry.enabled));
+        self.total = self.total.saturating_add(1);
     }
 }
 
@@ -394,5 +417,23 @@ mod tests {
         assert_eq!(toggle_targets(&list, &filtered, false), [on]);
         view.filter = "DLC".into();
         assert_eq!(EnabledCount::from_rows(&list, &rows(&view)), EnabledCount::default());
+    }
+
+    #[test]
+    fn groups_count_their_own_mods() {
+        let mut list = ModList::new();
+        list.push("Above every separator", true, ModKind::Regular);
+        let group = list.push("Group", false, ModKind::Separator);
+        list.push("DLC", true, ModKind::Foreign);
+        list.push("on", true, ModKind::Regular);
+        list.push("off", false, ModKind::Regular);
+        let empty = list.push("Empty", false, ModKind::Separator);
+        let last = list.push("Last", false, ModKind::Separator);
+        list.push("also off", false, ModKind::Regular);
+
+        let groups = EnabledCount::by_group(&list);
+        assert_eq!(groups[&group], EnabledCount { enabled: 1, total: 2 });
+        assert_eq!(groups.get(&empty), None);
+        assert_eq!(groups[&last], EnabledCount { enabled: 0, total: 1 });
     }
 }
