@@ -15,6 +15,7 @@ mod list;
 pub(crate) use list::copy_path_item;
 pub(crate) mod mod_files;
 mod plugins;
+pub(crate) use plugins::order_hash;
 pub(crate) mod saves;
 mod saves_fix;
 

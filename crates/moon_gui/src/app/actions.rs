@@ -66,6 +66,12 @@ pub(crate) enum Action {
     /// Open the information window of a mod.
     ModInfo(ModId),
     HiddenFiles(ModId),
+    /// Go to a plugin in the Plugins tab, by name.
+    ShowPlugin(String),
+    /// Go to a mod in the list.
+    ShowMod(ModId),
+    /// Drop plugins whose files are gone from the load order, by name.
+    ForgetPlugins(Vec<String>),
     ReloadedSettings(ModId),
     /// Open the executables window with a program selected.
     EditExecutables(usize),
@@ -212,6 +218,9 @@ impl App {
             }
             Action::LuaTool(id) => self.run_lua_tool(id),
             Action::RunLuaModCommand(id, title, target) => self.run_lua_mod_action(id, title, target),
+            Action::ShowPlugin(name) => self.show_plugin(&name),
+            Action::ShowMod(id) => self.show_mod(id),
+            Action::ForgetPlugins(names) => self.forget_plugins(&names),
             Action::ToggleCollapsed(id) => {
                 self.settings.view.toggle_collapsed(id);
                 self.save_collapsed();

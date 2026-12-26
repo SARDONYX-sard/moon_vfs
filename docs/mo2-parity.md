@@ -99,6 +99,8 @@ for proposed work and changes to MO2's interactions.
 ### Plugins tab
 
 - [x] List: enabled, name, origin mod, ESM/ESL flags, index, missing masters
+- [x] Missing masters and plugins without a file: counted in the status bar, listed in a panel
+      above it; a click goes to the plugin (MO2: the notifications button)
 - [x] Sort button (LOOT)
 - [x] Load order backup: save, restore
 - [x] Active plugin counter

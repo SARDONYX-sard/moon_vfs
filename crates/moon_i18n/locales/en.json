@@ -238,6 +238,21 @@
     "tip_origin": "Origin:",
     "trust_hint": "Lua plugins are code written by others: turn on only those you trust. The code of a plugin that is off never runs."
   },
+  "problems": {
+    "title": "Problems",
+    "none": "No problems found.",
+    "hint": "Plugins and masters that were not found. Click for the list.",
+    "master_hint": "A game with a missing master usually crashes at its start. Click to go to the plugin.",
+    "master_not_installed": "needs {master}, which is not installed",
+    "master_mod_off": "needs {master} of the mod {mod}, which is switched off",
+    "master_off": "needs {master}, which is not enabled",
+    "master_later": "needs {master}, which is loaded after it",
+    "plugin_gone": "is enabled, but no mod has its file",
+    "go_to": "Go to {name}",
+    "forget": "Remove from the load order",
+    "forget_all": "Remove all {n} missing plugins from the load order",
+    "forget_hint": "The profile forgets the plugin's place and its check. No file is deleted."
+  },
   "tree": {
     "add_executable": "Add as executable…",
     "also_in": "Also in: {mods}",

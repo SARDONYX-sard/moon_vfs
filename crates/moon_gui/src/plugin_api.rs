@@ -174,6 +174,10 @@ pub(crate) trait Panel {
         true
     }
 
+    /// Select an item of the panel's list by name and scroll to it when the panel is drawn next
+    /// (a click on a problem leads here).
+    fn show_item(&mut self, _name: &str) {}
+
     fn ui(&mut self, ui: &mut egui::Ui, ctx: &mut PanelCtx<'_>);
 }
 

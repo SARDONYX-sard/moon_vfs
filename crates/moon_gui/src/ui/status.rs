@@ -1,6 +1,7 @@
 //! The status bar: the last message with an icon (a spinner while its work runs), and a
 //! pulsing dot while other jobs run. Messages stay here rather than in toasts: scans and
-//! installs report often, and cards over the list would get in the way.
+//! installs report often, and cards over the list would get in the way. Left of them the number
+//! of problems of the profile (see `problems`).
 
 use std::time::Duration;
 
@@ -43,6 +44,7 @@ impl App {
                             self.actions.push(Action::SaveSettings);
                         }
                         self.log_controls(ui);
+                        super::problems::counter(ui, &p, &mut self.problems);
                         if let Some(progress) = self.jobs.import_progress() {
                             show_import_progress(ui, &progress);
                             return;

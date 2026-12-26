@@ -43,6 +43,7 @@ icons! {
     AddGame => "add_game",
     CollapseAll => "collapse_all",
     Down => "down",
+    Error => "error",
     Executables => "executables",
     ExpandAll => "expand_all",
     Export => "export",
@@ -66,6 +67,7 @@ icons! {
     Sort => "sort",
     Tools => "tools",
     Up => "up",
+    Warning => "warning",
 }
 
 /// Install the image loaders (SVG, files) and look for user icons in `dir`.

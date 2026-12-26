@@ -21,6 +21,7 @@ mod order_sync;
 mod overwrite;
 mod parless;
 mod plugins;
+mod problems;
 mod provided;
 mod reloaded;
 pub mod root;
@@ -32,6 +33,7 @@ pub use self::{
     export::copy_dir,
     flagrum::FlagrumRun,
     manage::validate_name,
+    problems::{MasterState, Problem},
 };
 
 use std::{

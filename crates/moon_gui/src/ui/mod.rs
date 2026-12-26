@@ -34,6 +34,7 @@ pub(crate) mod paths_form;
 mod pick_mod;
 pub(crate) mod place_ask;
 pub(crate) mod preview;
+mod problems;
 mod profiles_dialog;
 pub(crate) mod reloaded_settings;
 pub(crate) mod search;
@@ -56,8 +57,10 @@ use crate::app::App;
 
 impl App {
     pub(crate) fn draw(&mut self, ui: &mut Ui, background: Option<(&egui::TextureHandle, f32)>) {
+        self.refresh_problems();
         self.title_bar(ui);
         self.status_bar(ui);
+        self.problems_panel(ui);
 
         let opening = self.session.is_none().then(|| self.opening.clone()).flatten();
         if self.session.is_some() {

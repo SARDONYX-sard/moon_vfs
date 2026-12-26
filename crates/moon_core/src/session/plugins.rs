@@ -29,7 +29,7 @@ pub(super) fn namespace(instance: &str) -> String {
 /// load order does not walk the data directory again.
 #[derive(Debug, Default)]
 pub(super) struct RootFiles {
-    plugins: Vec<String>,
+    pub(super) plugins: Vec<String>,
     companions: Vec<String>,
 }
 
@@ -222,6 +222,19 @@ impl Session {
         edit(&mut self.plugin_state.list);
         let state = &mut self.plugin_state;
         remember_order(&mut state.order, &state.list);
+        self.save_plugins()
+    }
+
+    /// Drop plugins from the remembered order, for those whose file is gone for good. Plugins that
+    /// are in the list stay.
+    ///
+    /// # Errors
+    /// Fails when the order cannot be stored.
+    pub fn forget_plugins(&mut self, names: &[String]) -> Result<()> {
+        let state = &mut self.plugin_state;
+        let is = |name: &str, other: &str| name.eq_ignore_ascii_case(other);
+        let present = |name: &str| state.list.plugins().iter().any(|p| is(&p.name, name));
+        state.order.0.retain(|(name, _)| !names.iter().any(|n| is(n, name)) || present(name));
         self.save_plugins()
     }
 

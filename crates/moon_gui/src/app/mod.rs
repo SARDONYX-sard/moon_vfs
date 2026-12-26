@@ -20,6 +20,7 @@ pub(crate) mod nexus;
 pub(crate) mod nexus_info;
 pub(crate) mod nxm_ipc;
 mod plugin_games;
+pub(crate) mod problems;
 pub(crate) mod reveal;
 mod run_window;
 pub(crate) mod shortcut;
@@ -88,6 +89,8 @@ pub(crate) struct App {
     pub overwrite_selected: bool,
     pub overwrite_info: Option<Box<crate::builtin::mod_files::ModFilesPanel>>,
     pub drag: Option<Drag>,
+    /// What is wrong with the open profile (status bar and problems panel).
+    pub problems: problems::Problems,
     pub jobs: Jobs,
     pub status: Option<Status>,
     /// A LOOT sort is running: its button waits.
@@ -193,6 +196,7 @@ impl App {
             overwrite_info: None,
             lua: None,
             drag: None,
+            problems: problems::Problems::default(),
             status: None,
             sorting: false,
             nexus: nexus::Nexus::default(),

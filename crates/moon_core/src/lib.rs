@@ -33,7 +33,7 @@ pub use self::{
     instance::{Instance, InstanceConfig, InstanceMode, ModMenuItem, Profile},
     mod_list::{ModEntry, ModId, ModKind, ModList, Side},
     mod_meta::ModMeta,
-    session::{Archive, BackupKind, Session, backup_label, copy_dir, utc_label},
+    session::{Archive, BackupKind, MasterState, Problem, Session, backup_label, copy_dir, utc_label},
 };
 /// Flagrum support, for the layers that launch Final Fantasy XV.
 pub use moon_flagrum;
