@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 use crate::ui::Switch;
 use egui::{ComboBox, RichText, ScrollArea, Ui};
 use egui_glass::{Button, Palette, widgets};
-use moon_core::game::ForceLoad;
 use moon_core::instance::{
     Executable, ForcedLibraries,
     config::{GAME_DIR, ToolbarSide},
 };
+use moon_core::{ModList, game::ForceLoad};
 use moon_i18n::{k, t, tf};
 
+use super::output_mod::Picker;
 use crate::ui::{
     exe_icons::{self, ExeIcons},
     icons::{self, Icon},
@@ -43,8 +44,9 @@ pub(super) struct Env<'a> {
     /// The real file of a program's path template (a mod's, when only a run shows it).
     pub(super) program_file: &'a dyn Fn(&str) -> PathBuf,
     pub(super) game_dir: &'a Path,
-    /// Mod names, for "create files in mod".
-    pub(super) mods: &'a [String],
+    /// The active profile's mods, for "create files in mod".
+    pub(super) mods: &'a ModList,
+    pub(super) picker: &'a mut Picker,
     /// The libraries the game definition loads, into every program.
     pub(super) defaults: &'a [ForceLoad],
 }
@@ -191,38 +193,7 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Program>, selected: &mut usize, env
                 }
 
                 widgets::section_label(ui, t(k::common::OPTIONS));
-                // Switched on before a mod is picked: remembered here, or the switch would read
-                // the still empty mod name and turn itself off again the next frame.
-                let pending = ui.scope_id().with(("output_mod_on", *selected));
-                let mut to_mod = !exe.output_mod.is_empty() || ui.data(|d| d.get_temp(pending).unwrap_or(false));
-                ui.horizontal(|ui| {
-                    if ui
-                        .add(Switch::new(&mut to_mod, t(k::executables::CREATE_FILES_IN_MOD_INSTEAD_OF_OVERWRITE)))
-                        .changed()
-                    {
-                        ui.data_mut(|d| d.insert_temp(pending, to_mod));
-                        if !to_mod {
-                            exe.output_mod.clear();
-                        }
-                    }
-                    if to_mod {
-                        let shown = if exe.output_mod.is_empty() {
-                            t(k::executables::CHOOSE_A_MOD)
-                        } else {
-                            exe.output_mod.as_str()
-                        };
-                        ComboBox::from_id_salt("output_mod").selected_text(shown).width(180.0).show_ui(
-                            ui,
-                            egui_glass::frost::menu_contents(|ui| {
-                                for name in env.mods {
-                                    if ui.selectable_label(exe.output_mod == *name, name.as_str()).clicked() {
-                                        exe.output_mod.clone_from(name);
-                                    }
-                                }
-                            }),
-                        );
-                    }
-                });
+                super::output_mod::ui(ui, *selected, &mut exe.output_mod, env.mods, env.picker);
                 cpu_options(ui, exe);
                 ui.horizontal(|ui| {
                     ui.add(Switch::new(&mut exe.toolbar, t(k::executables::SHOW_IN_THE_TOOL_BAR)));
@@ -334,7 +305,8 @@ mod tests {
             icons: &mut ExeIcons::default(),
             program_file: &|_| PathBuf::new(),
             game_dir: Path::new(""),
-            mods: &[],
+            mods: &ModList::new(),
+            picker: &mut Picker::default(),
             defaults: &[],
         };
         let mut frame = |events| {
@@ -397,7 +369,8 @@ mod tests {
                 icons: &mut ExeIcons::default(),
                 program_file: &|_| PathBuf::new(),
                 game_dir: Path::new(""),
-                mods: &[],
+                mods: &ModList::new(),
+                picker: &mut Picker::default(),
                 defaults: &defaults,
             };
             let mut used = egui::Rect::NOTHING;

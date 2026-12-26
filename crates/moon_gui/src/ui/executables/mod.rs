@@ -5,6 +5,7 @@
 
 mod editor;
 mod libraries;
+mod output_mod;
 mod register;
 pub(crate) use register::can_register;
 
@@ -20,8 +21,7 @@ pub(crate) struct ExecutablesWindow {
     /// The profile the forced libraries belong to: the active one when the window opened.
     profile: String,
     selected: usize,
-    /// Mod names for "create files in mod", read when the window opens.
-    mods: Vec<String>,
+    output_mod: output_mod::Picker,
 }
 
 impl ExecutablesWindow {
@@ -41,13 +41,7 @@ impl ExecutablesWindow {
             programs: programs.collect(),
             profile: session.profile.name.clone(),
             selected,
-            mods: session
-                .mods()
-                .entries()
-                .iter()
-                .filter(|e| e.kind == moon_core::ModKind::Regular)
-                .map(|e| e.name.to_string())
-                .collect(),
+            output_mod: output_mod::Picker::default(),
         })
     }
 }
@@ -70,7 +64,8 @@ impl App {
                 icons: &mut self.exe_icons,
                 program_file: &program_file,
                 game_dir: &instance.config.game_dir,
-                mods: &state.mods,
+                mods: session.mods(),
+                picker: &mut state.output_mod,
                 defaults: &instance.game.force_load,
             };
             (save, cancel) = above_buttons(ui, |ui| {
@@ -145,7 +140,8 @@ mod tests {
             icons: &mut crate::ui::exe_icons::ExeIcons::default(),
             program_file: &program_file,
             game_dir: std::path::Path::new(""),
-            mods: &[],
+            mods: &moon_core::ModList::new(),
+            picker: &mut output_mod::Picker::default(),
             defaults: &[],
         };
         for _ in 0..3 {
