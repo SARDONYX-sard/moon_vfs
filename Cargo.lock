@@ -2869,7 +2869,7 @@ dependencies = [
 
 [[package]]
 name = "moon_gui"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "bethesda_archive",
  "bethesda_save",
@@ -2937,7 +2937,7 @@ dependencies = [
 
 [[package]]
 name = "moon_lua"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "crossbeam-channel",
  "mlua",
