@@ -55,6 +55,10 @@ pub struct Executable {
     /// (MO2's "Create files in mod instead of overwrite").
     #[serde(default)]
     pub output_mod: String,
+    /// Files of other mods that the program changes are changed as copies in `output_mod`
+    /// (see [`moon_overlay::MountPlan::keep_mods`]). Without an output mod it does nothing.
+    #[serde(default)]
+    pub keep_mods: bool,
     /// Also shown as a button on the tool bar.
     #[serde(default)]
     pub toolbar: bool,

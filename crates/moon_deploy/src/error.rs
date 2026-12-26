@@ -23,6 +23,10 @@ pub enum Error {
     #[error("{call} failed (Win32 error {code})")]
     Usvfs { call: &'static str, code: u32 },
 
+    /// Links put the mods' own files into the game folder, so a write would reach the mod.
+    #[error("links cannot keep the mods' files unchanged: select usvfs, or turn that option of the program off")]
+    KeepMods,
+
     #[error("{0} of {1} files could not be deployed; first error: {2}")]
     Partial(usize, usize, Box<Error>),
 }

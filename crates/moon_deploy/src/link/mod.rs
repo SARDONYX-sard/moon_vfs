@@ -186,6 +186,9 @@ impl Backend for LinkBackend {
     /// `plan.extra` (profile-local INIs and saves) is not applied: placing files in the
     /// user's documents would need its own undo record; the front end warns instead.
     fn mount(&mut self, plan: &MountPlan, overlay: &Overlay) -> Result<()> {
+        if plan.keep_mods {
+            return Err(Error::KeepMods);
+        }
         self.mount_files(&plan.target, &plan.files(overlay))
     }
 
@@ -288,6 +291,15 @@ mod tests {
         for name in ["a", "b"] {
             assert_eq!(read(&game, name).as_deref(), Some("original"));
         }
+    }
+
+    #[test]
+    fn a_plan_that_keeps_the_mods_is_refused() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut backend = LinkBackend::new(tmp.path(), LinkMode::Hardlink);
+        let plan = MountPlan { target: tmp.path().join("game"), keep_mods: true, ..MountPlan::default() };
+        assert!(matches!(backend.mount(&plan, &Overlay::default()), Err(Error::KeepMods)));
+        assert!(!backend.is_deployed() && !plan.target.exists());
     }
 
     #[test]

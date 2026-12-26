@@ -669,7 +669,7 @@ impl App {
         let env = app_id
             .map(|id| vec![("SteamAppId".into(), id.clone().into()), ("SteamGameId".into(), id.into())])
             .unwrap_or_default();
-        let plan = session.plan_to(Some(&exe.output_mod));
+        let plan = session.plan_for(exe);
         let root_save = moon_core::Session::root_save_dir(&plan)
             .unwrap_or_else(|| session.instance.overwrite_dir().join(moon_core::session::root::DIR_NAME));
         let root = (session.root_files(&plan), root_save);

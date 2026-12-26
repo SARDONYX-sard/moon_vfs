@@ -7,7 +7,8 @@
 //!
 //! Mods are linked as whole directories, lowest priority first; the DLL resolves files itself
 //! when the game opens them (a later link wins). The overwrite directory is linked last with
-//! `CREATETARGET`, so files the game creates land there instead of in the game directory.
+//! `CREATETARGET`, so files the game creates land there instead of in the game directory. With
+//! [`MountPlan::keep_mods`] the files of mods that it changes land there too, as copies.
 //!
 //! Recommended DLL: <https://github.com/SARDONYX-sard/vfs> (`usvfs_x64.dll`, a fast drop-in
 //! usvfs replacement); MO2's own `usvfs_x64.dll` works too.
@@ -24,7 +25,7 @@ use std::{
 
 use moon_overlay::{ExtraKind, MountPlan, Overlay};
 
-use self::ffi::{Api, LINKFLAG_CREATETARGET, LINKFLAG_RECURSIVE};
+use self::ffi::{Api, LINKFLAG_COPYONWRITE, LINKFLAG_CREATETARGET, LINKFLAG_RECURSIVE};
 use crate::{
     Backend, LaunchSpec, Running,
     error::{Error, Result},
@@ -127,6 +128,24 @@ impl UsvfsBackend {
         })
     }
 
+    /// The link flags of the directory that takes the program's files.
+    fn overwrite_flags(&self, plan: &MountPlan) -> Result<u32> {
+        let flags = LINKFLAG_RECURSIVE | LINKFLAG_CREATETARGET;
+        if !plan.keep_mods {
+            return Ok(flags);
+        }
+        if !self.api.supports_link_flag(LINKFLAG_COPYONWRITE) {
+            // Running anyway would change the mods the user wants kept.
+            return Err(Error::Library {
+                path: self.api.path.clone(),
+                message: "this DLL cannot keep the mods' files unchanged: update it, or turn that option of the \
+                          program off"
+                    .into(),
+            });
+        }
+        Ok(flags | LINKFLAG_COPYONWRITE)
+    }
+
     fn link_file(&self, source: &Path, target: &Path) -> Result<()> {
         let Some(link_file) = self.api.virtual_link_file else {
             return Err(Error::Library {
@@ -147,6 +166,7 @@ impl Backend for UsvfsBackend {
     }
 
     fn mount(&mut self, plan: &MountPlan, _overlay: &Overlay) -> Result<()> {
+        let overwrite_flags = self.overwrite_flags(plan)?;
         if !self.connected {
             if !self.api.create(&self.instance, self.log_level) {
                 return Err(last_error("usvfsCreateVFS"));
@@ -194,12 +214,12 @@ impl Backend for UsvfsBackend {
                     let source = overwrite.join(name);
                     std::fs::create_dir_all(&source)
                         .map_err(|e| crate::error::Error::Io { path: source.clone(), source: e })?;
-                    self.link(&source, &plan.target.join(name), LINKFLAG_RECURSIVE | LINKFLAG_CREATETARGET)?;
+                    self.link(&source, &plan.target.join(name), overwrite_flags)?;
                 }
                 // What a previous run left at the top of the overwrite folder still shows.
                 self.link(overwrite, &plan.target, LINKFLAG_RECURSIVE)?;
             } else {
-                self.link(overwrite, &plan.target, LINKFLAG_RECURSIVE | LINKFLAG_CREATETARGET)?;
+                self.link(overwrite, &plan.target, overwrite_flags)?;
             }
         }
         for extra in &plan.extra {
@@ -308,5 +328,45 @@ mod tests {
         std::fs::create_dir(root.join("usvfs")).unwrap();
         std::fs::write(&packaged, []).unwrap();
         assert_eq!(default_dll_in(root), packaged);
+    }
+
+    /// A program appends to a file of a mod, below the target.
+    #[test]
+    #[ignore = "set MOON_TEST_USVFS_DLL to a usvfs DLL"]
+    fn writes_go_to_copies_or_the_mount_is_refused() {
+        let dll = PathBuf::from(std::env::var_os("MOON_TEST_USVFS_DLL").unwrap());
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = |name: &str| {
+            let dir = tmp.path().join(name);
+            std::fs::create_dir(&dir).unwrap();
+            dir
+        };
+        let (target, layer, output) = (dir("data"), dir("mod"), dir("output"));
+        std::fs::write(layer.join("a.txt"), "mod\n").unwrap();
+
+        let mut backend = UsvfsBackend::load(&dll, &format!("moon_keep_test_{}", std::process::id())).unwrap();
+        let plan = MountPlan {
+            target: target.clone(),
+            layers: vec![layer.clone()],
+            overwrite: Some(output.clone()),
+            keep_mods: true,
+            ..MountPlan::default()
+        };
+        let mounted = backend.mount(&plan, &Overlay::default());
+        if !backend.api.supports_link_flag(LINKFLAG_COPYONWRITE) {
+            assert!(matches!(mounted, Err(Error::Library { .. })), "{mounted:?}");
+            return;
+        }
+        mounted.unwrap();
+
+        let spec = LaunchSpec {
+            program: std::env::var_os("ComSpec").unwrap().into(),
+            args: ["/c", "echo", "more>>a.txt"].map(Into::into).into(),
+            cwd: Some(target),
+            env: Vec::new(),
+        };
+        backend.launch(&spec).unwrap().wait().unwrap();
+        let read = |dir: &Path| std::fs::read_to_string(dir.join("a.txt")).unwrap().replace('\r', "");
+        assert_eq!((read(&layer).as_str(), read(&output).as_str()), ("mod\n", "mod\nmore\n"));
     }
 }

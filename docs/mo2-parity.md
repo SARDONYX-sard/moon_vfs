@@ -179,6 +179,8 @@ for proposed work and changes to MO2's interactions.
 
 - [x] Add, remove, up, down, drag to reorder with edge scrolling
 - [x] Title, binary, start in, arguments, Steam App ID, create files in mod, hide
+- [x] Keep the files of other mods: what the program changes goes to copies in the output mod
+      (not in MO2; needs a DLL with `LINKFLAG_COPYONWRITE`)
 - [ ] Reset to the game's defaults
 - [x] Force load libraries: per program and profile in the editor, on top of the game definition's
 - [x] Minimize after a successful launch and restore on exit (per executable, off by default)

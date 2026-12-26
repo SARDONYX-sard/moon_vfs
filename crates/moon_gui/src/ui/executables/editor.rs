@@ -193,7 +193,7 @@ pub(super) fn ui(ui: &mut Ui, exes: &mut Vec<Program>, selected: &mut usize, env
                 }
 
                 widgets::section_label(ui, t(k::common::OPTIONS));
-                super::output_mod::ui(ui, *selected, &mut exe.output_mod, env.mods, env.picker);
+                super::output_mod::ui(ui, *selected, exe, env.mods, env.picker);
                 cpu_options(ui, exe);
                 ui.horizontal(|ui| {
                     ui.add(Switch::new(&mut exe.toolbar, t(k::executables::SHOW_IN_THE_TOOL_BAR)));

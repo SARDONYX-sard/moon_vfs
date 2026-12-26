@@ -584,6 +584,8 @@
     "binary": "バイナリ",
     "choose_a_mod": "Mod を選ぶ",
     "create_files_in_mod_instead_of_overwrite": "overwrite の代わりに Mod にファイルを作成",
+    "keep_mods": "他の Mod を書き換えない: 変更したファイルもこの Mod に作成",
+    "keep_mods_hint": "プログラムが他の Mod のファイルに書き込み・改名・削除をするとき、この Mod に作ったコピーに対して行い、元の Mod のファイルはそのまま残る。削除したファイルは次の実行で元に戻る。\nこの Mod は、ファイルを置き換える相手の Mod より下 (高い優先度) に置く。上にあるとゲームは元の Mod のファイルを読む。\nusvfs が必要 (リンクでは不可)。",
     "executables": "実行ファイル",
     "add_library": "ライブラリを追加…",
     "force_libraries": "ライブラリを強制読み込み",

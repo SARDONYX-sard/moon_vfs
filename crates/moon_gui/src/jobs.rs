@@ -454,7 +454,9 @@ impl Jobs {
                 moon_core::plugins::set_file_times(&file_times).map_err(|e| e.to_string())?;
                 // Real files in the game folder for the run (ENB, the SKSE loader), before the
                 // program is looked at; taken away when this closure returns, also on errors.
-                let mut root = moon_deploy::root::RootDeploy::new(state_dir.join("root"), link_mode);
+                // Copies when the mods must stay as they are: a write through a link reaches them.
+                let placed_mode = if plan.keep_mods { moon_deploy::link::LinkMode::Copy } else { link_mode };
+                let mut root = moon_deploy::root::RootDeploy::new(state_dir.join("root"), placed_mode);
                 root.mount(&game_dir, root_files, root_save, &plan.target).map_err(|e| e.to_string())?;
                 // The link backend leaves the documents folder alone: say so, the game would
                 // otherwise read other INIs than MO2 gives it, silently.
@@ -463,7 +465,7 @@ impl Jobs {
                 // Hooks come too late for the proxy DLLs the loader reads at start: usvfs loads
                 // them once hooked; a DLL that cannot makes them real files for the run (left
                 // over ones of a crashed run go first).
-                let mut early = LinkBackend::new(state_dir.join("early"), link_mode);
+                let mut early = LinkBackend::new(state_dir.join("early"), placed_mode);
                 early.unmount().map_err(|e| e.to_string())?;
                 if let Err(e) = backend.mount(&plan, &overlay) {
                     if matches!(e, moon_deploy::Error::Partial(..)) {

@@ -1,8 +1,9 @@
-//! "Create files in mod instead of overwrite": the switch, and the mod that takes the files.
+//! "Create files in mod instead of overwrite": the switch, the mod that takes the files, and
+//! whether that mod also takes what the program changes in the files of other mods.
 
 use egui::{Popup, PopupCloseBehavior, RichText, Ui};
 use egui_glass::Button;
-use moon_core::{ModId, ModList};
+use moon_core::{ModId, ModList, instance::Executable};
 use moon_i18n::{k, t};
 
 use crate::ui::{Switch, pick_mod};
@@ -18,8 +19,9 @@ pub(super) struct Picker {
     selected: Option<ModId>,
 }
 
-/// `program`: tells the switches of the programs apart. `output_mod`: empty for the overwrite.
-pub(super) fn ui(ui: &mut Ui, program: usize, output_mod: &mut String, mods: &ModList, picker: &mut Picker) {
+/// `program`: tells the switches of the programs apart.
+pub(super) fn ui(ui: &mut Ui, program: usize, exe: &mut Executable, mods: &ModList, picker: &mut Picker) {
+    let output_mod = &mut exe.output_mod;
     // Switched on before a mod is picked: remembered here, or the switch would read
     // the still empty mod name and turn itself off again the next frame.
     let pending = ui.scope_id().with(("output_mod_on", program));
@@ -38,6 +40,12 @@ pub(super) fn ui(ui: &mut Ui, program: usize, output_mod: &mut String, mods: &Mo
             choose(ui, output_mod, mods, picker);
         }
     });
+
+    // The copies need a mod to go to.
+    if !exe.output_mod.is_empty() {
+        let switch = Switch::new(&mut exe.keep_mods, t(k::executables::KEEP_MODS));
+        ui.add(switch).on_hover_text(t(k::executables::KEEP_MODS_HINT));
+    }
 }
 
 fn choose(ui: &mut Ui, output_mod: &mut String, mods: &ModList, picker: &mut Picker) {
@@ -63,6 +71,24 @@ mod tests {
     use super::*;
     use egui::{Event, Key, Modifiers, PointerButton, RawInput, pos2, vec2};
     use moon_core::ModKind;
+
+    #[test]
+    fn keeping_mods_is_offered_with_an_output_mod() {
+        let ctx = egui::Context::default();
+        let offered = |output: &str| {
+            let mut exe = Executable { output_mod: output.into(), ..Executable::default() };
+            let out = ctx.run_ui(RawInput::default(), |root| {
+                ui(root, 0, &mut exe, &ModList::new(), &mut Picker::default());
+            });
+            let found = out.shapes.iter().any(
+                |s| matches!(&s.shape, egui::Shape::Text(text) if text.galley.text() == t(k::executables::KEEP_MODS)),
+            );
+            out.drop_without_applying_deltas();
+            found
+        };
+        assert!(!offered(""));
+        assert!(offered("Output"));
+    }
 
     #[test]
     fn typing_a_name_and_enter_picks_the_mod() {

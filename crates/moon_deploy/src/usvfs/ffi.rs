@@ -26,6 +26,10 @@ use crate::error::{Error, Result};
 /// `LINKFLAG_*` of `usvfs.h`.
 pub(super) const LINKFLAG_CREATETARGET: u32 = 0x4;
 pub(super) const LINKFLAG_RECURSIVE: u32 = 0x8;
+/// Only SARDONYX-sard/vfs (after 0.1.1) has it: with `CREATETARGET`, files of the other links
+/// are copied there before they are changed. A DLL without it ignores the flag silently, so ask
+/// [`Api::supports_link_flag`] first.
+pub(super) const LINKFLAG_COPYONWRITE: u32 = 0x1000_0000;
 
 /// `LogLevel::Warning`: enough to diagnose failures without slowing every hooked call.
 pub(super) const LOG_LEVEL_WARNING: u8 = 2;
@@ -61,6 +65,8 @@ pub(super) struct Api {
     pub blacklist_executable: Option<unsafe extern "system" fn(*const u16)>,
     /// `usvfsGetVFSProcessList(count in/out, ids)`; optional.
     pub get_vfs_process_list: Option<unsafe extern "system" fn(*mut usize, *mut u32) -> BOOL>,
+    /// `vfsSupportedLinkFlags`; optional, not in usvfs.
+    supported_link_flags: Option<unsafe extern "system" fn() -> u32>,
     #[allow(clippy::type_complexity)]
     pub create_process_hooked: unsafe extern "system" fn(
         *const u16,
@@ -124,9 +130,17 @@ impl Api {
             clear_executable_blacklist: unsafe { lib.get(b"usvfsClearExecutableBlacklist") }.ok().map(|s| *s),
             // SAFETY: as above.
             blacklist_executable: unsafe { lib.get(b"usvfsBlacklistExecutable") }.ok().map(|s| *s),
+            // SAFETY: the type matches the declaration in SARDONYX-sard/vfs.
+            supported_link_flags: unsafe { lib.get(b"vfsSupportedLinkFlags") }.ok().map(|s| *s),
             path: path.to_path_buf(),
             _lib: std::mem::ManuallyDrop::new(lib),
         })
+    }
+
+    /// Whether the DLL says that it understands `flag`. usvfs says nothing of its flags.
+    pub(super) fn supports_link_flag(&self, flag: u32) -> bool {
+        // SAFETY: no arguments, and the DLL stays loaded.
+        self.supported_link_flags.is_some_and(|flags| unsafe { flags() } & flag != 0)
     }
 
     /// `usvfsCreateVFS` with a fresh parameter block for `instance`.

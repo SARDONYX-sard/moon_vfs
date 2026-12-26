@@ -30,6 +30,10 @@ pub struct MountPlan {
     /// Directory that receives files the game creates at run time. It is also the highest
     /// priority layer: what a previous run wrote must win over the mods.
     pub overwrite: Option<PathBuf>,
+    /// The files of [`Self::layers`] stay as they are: a program that writes to one, renames
+    /// or deletes it does so to a copy in `overwrite`. Otherwise it changes the mod itself, as
+    /// in MO2. A backend that cannot do this must refuse the plan.
+    pub keep_mods: bool,
     /// Mappings outside the target: MO2's profile-local game INIs and saves.
     pub extra: Vec<ExtraLink>,
     /// Each layer is shown in a folder of its own below `target`, named as the layer's folder
@@ -117,6 +121,7 @@ mod tests {
             target: "target".into(),
             layers: vec![mod_dir.path().to_path_buf()],
             overwrite: Some(overwrite.path().to_path_buf()),
+            keep_mods: false,
             extra: Vec::new(),
             nested: false,
         };

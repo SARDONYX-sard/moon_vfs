@@ -45,7 +45,7 @@ use moon_overlay::{ExtraKind, ExtraLink, LayerConflicts, ModFiles, MountPlan, Ov
 use rayon::prelude::*;
 use rustc_hash::FxHashMap;
 
-use crate::{Instance, ModId, ModKind, ModList, ModMeta, Profile, error::Result};
+use crate::{Instance, ModId, ModKind, ModList, ModMeta, Profile, error::Result, instance::Executable};
 
 #[derive(Debug)]
 pub struct Session {
@@ -277,6 +277,12 @@ impl Session {
         self.plan_to(None)
     }
 
+    /// The mount plan of a program, with its settings on where files go.
+    pub fn plan_for(&self, exe: &Executable) -> MountPlan {
+        let keep_mods = exe.keep_mods && !exe.output_mod.is_empty();
+        MountPlan { keep_mods, ..self.plan_to(Some(&exe.output_mod)) }
+    }
+
     /// The mount plan with new files going to the mod `output` instead of the overwrite
     /// directory (an executable's "create files in mod" setting).
     pub fn plan_to(&self, output: Option<&str>) -> MountPlan {
@@ -295,6 +301,7 @@ impl Session {
             target: self.instance.target_dir(),
             layers,
             overwrite: Some(overwrite),
+            keep_mods: false,
             extra: self.profile_links(),
             nested: self.instance.game.reloaded,
         }
@@ -410,6 +417,21 @@ mod tests {
         session.edit(|m| m.move_to(&[ids[0]], 1));
         assert_eq!(session.overlay().winner("shared.txt").and_then(|l| session.mod_of_layer(l)), Some(ids[0]));
         assert_eq!(session.plan().layers.len(), 2);
+    }
+
+    #[test]
+    fn mods_are_kept_only_with_an_output_mod() {
+        let (tmp, home, games) = setup();
+        let config = InstanceConfig::new("skyrimse", tmp.path().join("game"));
+        let session = Session::open(Instance::create(&home, &games, "I", config).unwrap(), "Default").unwrap();
+
+        let mut exe = crate::instance::Executable { keep_mods: true, ..Default::default() };
+        let plan = session.plan_for(&exe);
+        assert_eq!((plan.keep_mods, plan.overwrite), (false, Some(session.instance.overwrite_dir())));
+
+        exe.output_mod = "Output".into();
+        let plan = session.plan_for(&exe);
+        assert_eq!((plan.keep_mods, plan.overwrite), (true, Some(session.instance.mods_dir().join("Output"))));
     }
 
     #[test]

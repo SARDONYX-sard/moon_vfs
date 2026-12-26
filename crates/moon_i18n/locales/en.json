@@ -586,6 +586,8 @@
     "binary": "Binary",
     "choose_a_mod": "choose a mod",
     "create_files_in_mod_instead_of_overwrite": "Create files in mod instead of overwrite",
+    "keep_mods": "Do not change other mods: put changed files in this mod too",
+    "keep_mods_hint": "When the program writes to, renames or deletes a file of another mod, it does so to a copy in this mod, and the other mod keeps its file. A deleted file is back at the next run.\nPlace this mod below the mods whose files it replaces (higher priority), or the game keeps reading theirs.\nNeeds usvfs: links cannot do this.",
     "executables": "Executables",
     "add_library": "Add library…",
     "force_libraries": "Load libraries at start",
