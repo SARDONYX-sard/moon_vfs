@@ -79,7 +79,7 @@ pub(super) struct PluginState {
     /// Primary plugins: the game's, then its Creation Club list.
     pub(super) primary: Vec<String>,
     /// Every plugin met so far, with its header, by path.
-    files: FxHashMap<PathBuf, Arc<PluginFile>>,
+    pub(super) files: FxHashMap<PathBuf, Arc<PluginFile>>,
 }
 
 /// The plugin `name` at `path`, from `files` when it was met before.

@@ -736,6 +736,8 @@
     "unhid_files": "{n} ファイルの隠しを解除"
   },
   "task": {
+    "mods": "{done} / {total} Mod",
+    "seconds_left": "残り約 {n} 秒",
     "asking_installers": "インストーラープラグインが {name} を確認中",
     "copying": "{name} をコピー中",
     "extracting": "{name} を展開中",

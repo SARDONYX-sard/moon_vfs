@@ -32,7 +32,7 @@ mod steam;
 mod task;
 
 pub(crate) use install::{FomodReady, InstallLayout, PlaceAsk};
-pub(crate) use task::{Running, Task, Tasks};
+pub(crate) use task::{Running, Task, Tasks, Unit};
 
 use crate::settings::GuiSettings;
 
@@ -364,6 +364,8 @@ impl Jobs {
 
     /// Open a profile: scanning every mod is the slow part (parallel inside).
     pub(crate) fn open(&mut self, instance: Instance, profile: String, import: bool) {
+        let mut stages = self.stages();
+        stages.next_counting(tf(k::status::SCANNING, &[("name", instance.name())]), Unit::Mods);
         self.spawn("open", move || {
             let mut instance = instance;
             if let Err(e) = resume_cleanup(instance.dir()) {
@@ -382,12 +384,15 @@ impl Jobs {
                 }
             }
             moon_core::install::clean_stale(&instance.mods_dir());
-            Done::Opened(Session::open(instance, &profile).map(Box::new).map_err(|e| e.to_string()), import)
+            let session = Session::open_with(instance, &profile, &stages.progress());
+            Done::Opened(session.map(Box::new).map_err(|e| e.to_string()), import)
         });
     }
 
     /// Scan every mod of the open instance again.
     pub(crate) fn rescan(&mut self, mut session: Session) {
+        let mut stages = self.stages();
+        stages.next_counting(tf(k::status::SCANNING, &[("name", session.instance.name())]), Unit::Mods);
         self.spawn("rescan", move || {
             // Folders put in (or taken out of) the mods directory by hand join the list.
             let error = match session.sync_installed() {
@@ -395,7 +400,7 @@ impl Jobs {
                 Ok(false) => None,
                 Err(e) => Some(e.to_string()),
             };
-            session.rescan_all();
+            session.rescan_all_with(&stages.progress());
             Done::Rescanned(Box::new(session), error)
         });
     }

@@ -25,6 +25,7 @@ mod problems;
 mod provided;
 mod reloaded;
 pub mod root;
+mod scan;
 
 pub use self::{
     archives::Archive,
@@ -41,11 +42,10 @@ use std::{
     sync::Arc,
 };
 
-use moon_overlay::{ExtraKind, ExtraLink, LayerConflicts, ModFiles, MountPlan, Overlay, scan_dir, scan_dirs};
-use rayon::prelude::*;
+use moon_overlay::{ExtraKind, ExtraLink, LayerConflicts, ModFiles, MountPlan, Overlay};
 use rustc_hash::FxHashMap;
 
-use crate::{Instance, ModId, ModKind, ModList, ModMeta, Profile, error::Result, instance::Executable};
+use crate::{Instance, ModId, ModList, ModMeta, Profile, error::Result, instance::Executable};
 
 #[derive(Debug)]
 pub struct Session {
@@ -80,6 +80,14 @@ impl Session {
     /// # Errors
     /// Fails when the profile cannot be loaded.
     pub fn open(instance: Instance, profile: &str) -> Result<Self> {
+        Self::open_with(instance, profile, &|_| {})
+    }
+
+    /// [`Self::open`], telling `progress` how many mods are read.
+    ///
+    /// # Errors
+    /// As [`Self::open`].
+    pub fn open_with(instance: Instance, profile: &str, progress: moon_archive::Progress<'_>) -> Result<Self> {
         let profile = instance.load_profile(profile)?;
         let mut session = Self {
             instance,
@@ -96,7 +104,7 @@ impl Session {
             synced_order: std::sync::atomic::AtomicU64::default(),
         };
         session.load_plugin_state()?;
-        session.rescan_all();
+        session.rescan_all_with(progress);
         session.mark_order_synced();
         Ok(session)
     }
@@ -129,57 +137,6 @@ impl Session {
         self.instance.mods_dir().join(name)
     }
 
-    /// Scan every mod directory again (in parallel) and resolve.
-    ///
-    /// A directory that cannot be read counts as empty: the grid still shows the mod, and the
-    /// error is visible as a mod without files rather than a session that fails to open.
-    pub fn rescan_all(&mut self) {
-        let mods_dir = self.instance.mods_dir();
-        let (ids, dirs): (Vec<ModId>, Vec<PathBuf>) = self
-            .profile
-            .mods
-            .entries()
-            .iter()
-            .filter(|e| e.kind == ModKind::Regular)
-            .map(|e| (e.id, mods_dir.join(&*e.name)))
-            .unzip();
-        let scans = scan_dirs(&dirs);
-        let split = self.splits_root();
-        self.roots.clear();
-        self.contents.clear();
-        self.scans = ids
-            .into_iter()
-            .zip(scans)
-            .map(|(id, s)| {
-                let mut files = s.unwrap_or_default();
-                self.contents.insert(id, content::classify(&files));
-                if split {
-                    self.roots.insert(id, files.split_off_dir(root::DIR));
-                }
-                (id, Arc::new(files))
-            })
-            .collect();
-        self.plugin_state.by_mod =
-            self.scans.iter().map(|(&id, files)| (id, plugins::RootFiles::scanned(files))).collect();
-        self.plugin_state.base = plugins::RootFiles::directory(&self.instance.target_dir());
-        // One small file per mod: read in parallel, thousands of mods are common.
-        let entries: Vec<(ModId, PathBuf)> = self
-            .profile
-            .mods
-            .entries()
-            .iter()
-            .filter(|e| e.kind != ModKind::Foreign)
-            .map(|e| (e.id, mods_dir.join(&*e.dir_name())))
-            .collect();
-        self.metas = entries.into_par_iter().map(|(id, dir)| (id, read_or_create_meta(&dir))).collect();
-        let mut overwrite = scan_dir(&self.instance.overwrite_dir()).unwrap_or_default();
-        if split {
-            overwrite.split_off_dir(root::DIR);
-        }
-        self.overwrite = Arc::new(overwrite);
-        self.resolve();
-    }
-
     /// Bring the mod list in line with the mods directory (folders added or removed by hand
     /// since the profile was loaded): new folders come last, disabled. Returns whether the
     /// list changed; then it should be saved.
@@ -192,22 +149,6 @@ impl Session {
         self.profile.mods.reconcile(installed.iter().map(String::as_str));
         let after = self.profile.mods.entries().iter().map(|e| (e.id, e.enabled));
         Ok(!before.iter().copied().eq(after))
-    }
-
-    /// Scan one mod again (after installing or editing its files) and resolve.
-    pub fn rescan(&mut self, id: ModId) {
-        if let Some(entry) = self.profile.mods.get(id) {
-            let dir = self.mod_dir(&entry.dir_name());
-            let mut files = scan_dir(&dir).unwrap_or_default();
-            self.contents.insert(id, content::classify(&files));
-            if self.splits_root() {
-                self.roots.insert(id, files.split_off_dir(root::DIR));
-            }
-            self.metas.insert(id, ModMeta::read(&dir));
-            self.plugin_state.by_mod.insert(id, plugins::RootFiles::scanned(&files));
-            self.scans.insert(id, Arc::new(files));
-            self.resolve();
-        }
     }
 
     /// Rebuild the overlay from the current order. No I/O.

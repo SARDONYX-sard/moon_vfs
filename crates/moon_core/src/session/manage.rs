@@ -188,9 +188,10 @@ impl Session {
         Ok(self.metas.iter().filter(|(_, m)| m.update_available()).map(|(&id, _)| id).collect())
     }
 
-    fn forget(&mut self, id: ModId) {
+    pub(super) fn forget(&mut self, id: ModId) {
         self.scans.remove(&id);
         self.contents.remove(&id);
+        self.roots.remove(&id);
         self.metas.remove(&id);
         self.plugin_state.by_mod.remove(&id);
     }

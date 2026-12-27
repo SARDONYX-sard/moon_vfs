@@ -191,19 +191,11 @@ impl App {
                 self.settings.last_instance = None;
                 self.selection.clear();
             }
-            Action::SwitchProfile(profile) => {
-                if let Some(session) = self.session.take() {
-                    let mut instance = session.instance;
-                    instance.config.selected_profile.clone_from(&profile);
-                    let _ = instance.save();
-                    self.scanning(instance.name());
-                    self.jobs.open(instance, profile, false);
-                }
-            }
+            Action::SwitchProfile(profile) => self.switch_profile(&profile),
             Action::Rescan => {
                 // On a job, as opening is: thousands of mods on a slow drive take seconds.
                 if let Some(session) = self.session.take() {
-                    self.scanning(session.instance.name());
+                    self.opening = Some(session.instance.name().to_owned());
                     self.jobs.rescan(session);
                 }
             }
@@ -562,6 +554,26 @@ impl App {
         }
     }
 
+    /// Show another profile of the open instance. Not on a job, as an edit of the list is not:
+    /// no mod is read, so the window does not have to go blank meanwhile.
+    fn switch_profile(&mut self, name: &str) {
+        let Some(session) = self.session.as_mut().filter(|s| s.profile.name != name) else { return };
+        if let Err(e) = session.switch_profile(name) {
+            return self.error(e.to_string());
+        }
+        name.clone_into(&mut session.instance.config.selected_profile);
+        let saved = session.instance.save();
+        self.selection.retain_existing(session.mods());
+        self.profiles = session.instance.profile_names().unwrap_or_default();
+        self.rows.invalidate();
+        self.refresh_follows();
+        self.restore_collapsed();
+        self.lua_opened();
+        if let Err(e) = saved {
+            self.error(e.to_string());
+        }
+    }
+
     /// Instance `name` is being scanned: a spinner in the status bar, placeholders in the
     /// panes, until the job is done.
     fn scanning(&mut self, name: &str) {
@@ -598,7 +610,7 @@ impl App {
                     Err(e) => self.error(e.to_string()),
                 }
                 let profile = instance.config.selected_profile.clone();
-                self.scanning(name);
+                self.opening = Some(name.to_owned());
                 self.jobs.open(instance, profile, import);
             }
             Err(e) if self.wait_for_plugin_games(name, &e) => {}

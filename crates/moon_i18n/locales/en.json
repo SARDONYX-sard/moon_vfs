@@ -738,6 +738,8 @@
     "unhid_files": "Unhid {n} file(s)"
   },
   "task": {
+    "mods": "{done} / {total} mods",
+    "seconds_left": "about {n} s left",
     "asking_installers": "Installer plugins are checking {name}",
     "copying": "Copying {name}",
     "extracting": "Extracting {name}",

@@ -11,7 +11,7 @@ mod ops;
 
 use std::borrow::Cow;
 
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 pub use self::ops::Side;
 
@@ -148,6 +148,22 @@ impl ModList {
             if known.insert(dir.to_lowercase()) {
                 self.push(dir, false, ModKind::Regular);
             }
+        }
+    }
+
+    /// Give the mods that `other` (the list of another profile) has too the ids they have
+    /// there, so what is known by id stays valid. The rest get ids `other` does not use.
+    pub(crate) fn adopt_ids(&mut self, other: &Self) {
+        let key = |e: &ModEntry| (e.kind == ModKind::Foreign, e.dir_name().to_lowercase());
+        let mut known: FxHashMap<_, ModId> = other.entries.iter().map(|e| (key(e), e.id)).collect();
+        self.next_id = other.next_id;
+        for entry in &mut self.entries {
+            // Removed: a name listed twice must not get one id twice.
+            entry.id = known.remove(&key(entry)).unwrap_or_else(|| {
+                let id = ModId(self.next_id);
+                self.next_id = self.next_id.saturating_add(1);
+                id
+            });
         }
     }
 }

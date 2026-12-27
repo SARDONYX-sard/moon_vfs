@@ -11,11 +11,20 @@ use moon_archive::Step;
 
 use super::Done;
 
+/// What the files of a [`Step`] are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Unit {
+    #[default]
+    Files,
+    Mods,
+}
+
 /// One thing being done (or done, in the log).
 #[derive(Debug)]
 pub(crate) struct Task {
     pub text: String,
     pub started: Instant,
+    pub unit: Unit,
     step: Mutex<Step>,
     took: OnceLock<Duration>,
 }
@@ -39,7 +48,12 @@ pub(crate) struct Tasks(Arc<Mutex<Vec<Arc<Task>>>>);
 impl Tasks {
     /// Start a task; it runs until the returned guard is dropped (also by a panicking job).
     pub(crate) fn start(&self, text: String) -> Running {
-        let task = Arc::new(Task { text, started: Instant::now(), step: Mutex::default(), took: OnceLock::new() });
+        self.start_counting(text, Unit::Files)
+    }
+
+    fn start_counting(&self, text: String, unit: Unit) -> Running {
+        let task =
+            Arc::new(Task { text, started: Instant::now(), unit, step: Mutex::default(), took: OnceLock::new() });
         self.0.lock().unwrap_or_else(PoisonError::into_inner).push(Arc::clone(&task));
         Running { task, tasks: self.clone() }
     }
@@ -79,8 +93,13 @@ impl<F: Fn(Done)> Stages<F> {
 
     /// The previous stage is over; `text` is what happens now.
     pub(super) fn next(&mut self, text: String) {
+        self.next_counting(text, Unit::Files);
+    }
+
+    /// [`Self::next`] for a stage that counts something else than files.
+    pub(super) fn next_counting(&mut self, text: String, unit: Unit) {
         self.now = None;
-        let running = self.tasks.start(text);
+        let running = self.tasks.start_counting(text, unit);
         (self.send)(Done::Stage(Arc::clone(&running.task)));
         self.now = Some(running);
     }

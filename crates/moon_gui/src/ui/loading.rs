@@ -40,8 +40,13 @@ impl App {
     pub(super) fn mod_pane_skeleton(&self, ui: &mut Ui, name: &str) {
         let p = Palette::get(&self.ctx);
         ui.horizontal(|ui| {
-            ui.add(egui::Spinner::new());
-            ui.label(egui::RichText::new(tf(k::status::SCANNING, &[("name", name)])).color(p.text2));
+            // How far the scan is; nothing is known yet of what comes before it.
+            if let Some((task, others)) = self.jobs.tasks.current() {
+                super::task_line::show(ui, &task, others, ui.available_width());
+            } else {
+                ui.add(egui::Spinner::new());
+                ui.label(egui::RichText::new(tf(k::status::SCANNING, &[("name", name)])).color(p.text2));
+            }
         });
         ui.add_space(6.0);
         let shade = shade(ui, &p);
