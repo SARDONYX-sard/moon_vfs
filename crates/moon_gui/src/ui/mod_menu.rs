@@ -9,8 +9,8 @@ use moon_i18n::{k, t, tf};
 
 pub(crate) mod layout;
 
-use layout::lua_action;
-pub(super) use layout::{Command, Menu};
+pub(super) use layout::{Command, Menu, submenu_title};
+use layout::{UPDATE_MENU, lua_action};
 
 use crate::app::mod_updates::UpdateRule;
 use crate::{
@@ -92,8 +92,7 @@ fn render_commands(
             }
         }
         ModMenuItem::Submenu { title, items } => {
-            let title = if title == "@more" { t(k::mod_menu::MORE) } else { title };
-            ui.menu_button(title, |ui| {
+            ui.menu_button(submenu_title(title), |ui| {
                 egui_glass::frost::menu(ui, |ui| render_commands(ui, menu, items, visible, draw));
             });
         }
@@ -208,7 +207,14 @@ pub(crate) fn row(
     };
     let row = RowMenu { session, entry, ids, mod_actions };
     let mut out = Vec::new();
-    let order = menu.items(&session.instance.config, &[]);
+    let mut order = menu.items(&session.instance.config, &[]);
+    for item in &mut order {
+        if let ModMenuItem::Submenu { title, .. } = item
+            && title == UPDATE_MENU
+        {
+            *title = row.update_title();
+        }
+    }
     render_commands(ui, menu, &order, &|command| row.visible(command, configurable), &mut |ui, command, quick| {
         row.draw(ui, command, quick, &mut out);
     });
@@ -244,6 +250,9 @@ impl RowMenu<'_> {
                 .items(&session.instance.config, self.mod_actions)
                 .iter()
                 .any(|item| has_lua_action(item, self.mod_actions)),
+            // Both only for a selection with both states.
+            Enable => self.any_enabled(false),
+            Disable => self.any_enabled(true),
             ReloadedSettings => configurable,
             SortSelected => self.ids.len() > 1,
             RestoreHidden => {
@@ -268,6 +277,22 @@ impl RowMenu<'_> {
             QueryInfo => has_nexus && crate::app::nexus_info::mod_archive(session, id).is_some(),
             _ => true,
         }
+    }
+
+    /// The update submenu names what it is for, and the version of a known update.
+    fn update_title(&self) -> String {
+        let [id] = self.ids[..] else {
+            return tf(k::mod_menu::UPDATE_MANY, &[("n", &self.ids.len().to_string())]);
+        };
+        let title = submenu_title(UPDATE_MENU);
+        match self.session.meta(id).filter(|m| m.update_available()) {
+            Some(meta) => format!("{title} ({})", meta.newest_version),
+            None => title.to_owned(),
+        }
+    }
+
+    fn any_enabled(&self, enabled: bool) -> bool {
+        self.ids.iter().filter_map(|&id| self.session.mods().get(id)).any(|e| e.enabled == enabled)
     }
 
     fn simple_action(&self, command: Command) -> Option<Action> {

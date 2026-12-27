@@ -3,6 +3,19 @@
 use moon_core::{InstanceConfig, ModMenuItem};
 use moon_i18n::{Key, k, t};
 
+/// Titles of the built-in submenus: stored in a customized layout, shown in the UI's language.
+const MORE_MENU: &str = "@more";
+pub(in crate::ui) const UPDATE_MENU: &str = "@update";
+
+/// The title of a submenu as shown; one the user typed is itself.
+pub(in crate::ui) fn submenu_title(title: &str) -> &str {
+    match title {
+        MORE_MENU => t(k::mod_menu::MORE),
+        UPDATE_MENU => t(k::mod_menu::UPDATE),
+        typed => typed,
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Menu {
     #[default]
@@ -64,39 +77,40 @@ impl Menu {
     }
 
     pub(crate) fn default_items(self, compact: bool) -> Vec<ModMenuItem> {
-        if self == Self::Mod && compact {
+        // One menu for both presets: a flat list of every command is too long to read.
+        if self == Self::Mod {
             use Command::*;
-            let command = |c: Command| ModMenuItem::command(c.key());
-            return vec![
-                command(AllModsCompact),
-                command(Actions),
-                command(Divider),
-                command(ReloadedSettings),
-                command(Enable),
-                command(Disable),
-                command(SortSelected),
-                command(SendTo),
-                command(RestoreHidden),
-                command(Divider),
-                command(CheckSelected),
-                command(UpdateSelected),
-                command(IgnoreUpdate),
-                command(UnignoreUpdate),
-                command(PinVersion),
-                command(UnpinVersion),
-                command(Nexus),
-                ModMenuItem::Submenu {
-                    title: "@more".into(),
-                    items: [Website, QueryInfo].into_iter().map(command).collect(),
-                },
-                command(Divider),
-                ModMenuItem::QuickActions {
-                    quick_actions: [OpenFolder, Rename, Reinstall, Backup, Information, Remove]
-                        .into_iter()
-                        .map(command)
-                        .collect(),
-                },
-            ];
+            let commands = |list: &[Command]| list.iter().map(|c| ModMenuItem::command(c.key())).collect::<Vec<_>>();
+            let mut items = commands(&[
+                AllModsCompact,
+                Actions,
+                Divider,
+                ReloadedSettings,
+                Enable,
+                Disable,
+                SortSelected,
+                SendTo,
+                RestoreHidden,
+                Divider,
+            ]);
+            items.push(ModMenuItem::Submenu {
+                title: UPDATE_MENU.into(),
+                items: commands(&[
+                    CheckSelected,
+                    UpdateSelected,
+                    IgnoreUpdate,
+                    UnignoreUpdate,
+                    PinVersion,
+                    UnpinVersion,
+                    Divider,
+                    QueryInfo,
+                ]),
+            });
+            items.extend(commands(&[Nexus, Website, Divider]));
+            items.push(ModMenuItem::QuickActions {
+                quick_actions: commands(&[OpenFolder, Rename, Reinstall, Backup, Information, Remove]),
+            });
+            return items;
         }
         if self == Self::Separator && compact {
             use Command::*;
@@ -111,7 +125,7 @@ impl Menu {
                 command(Divider),
                 command(Color),
                 ModMenuItem::Submenu {
-                    title: "@more".into(),
+                    title: MORE_MENU.into(),
                     items: [CollapseAll, CollapseOthers, ExpandAll, ResetColor].into_iter().map(command).collect(),
                 },
                 command(Divider),
@@ -129,12 +143,22 @@ impl Menu {
                     && self == Self::RowAllMods
                     && matches!(command, Command::CheckUpdates | Command::UpdateAll | Command::Export))
             })
-            .map(|command| ModMenuItem::command(command.key()))
+            // "Create separator above" is in the "All mods" submenu, as in MO2.
+            .filter(|&&command| command != Command::NewSeparatorAbove)
+            .map(|&command| {
+                let nested = command == Command::AllMods && self.has_nested_separator();
+                ModMenuItem::command(if nested { Command::AllModsCompact } else { command }.key())
+            })
             .collect()
     }
 
+    /// The row menus whose "All mods" can hold "Create separator above".
+    const fn has_nested_separator(self) -> bool {
+        matches!(self, Self::Mod | Self::Separator | Self::Foreign)
+    }
+
     pub(crate) fn command(self, key: &str) -> Option<Command> {
-        if matches!(self, Self::Mod | Self::Separator) && key == Command::AllModsCompact.key() {
+        if self.has_nested_separator() && key == Command::AllModsCompact.key() {
             return Some(Command::AllModsCompact);
         }
         if key == Command::Divider.key() {
@@ -154,7 +178,7 @@ impl Menu {
     pub(crate) fn catalog(self, actions: &[(String, String)]) -> Vec<String> {
         let mut keys = vec![Command::Divider.key().to_owned()];
         keys.extend(self.defaults().iter().filter(|&&c| c != Command::Divider).map(|c| c.key().to_owned()));
-        if matches!(self, Self::Mod | Self::Separator) {
+        if self.has_nested_separator() {
             keys.push(Command::AllModsCompact.key().to_owned());
         }
         if self == Self::Actions {
@@ -460,6 +484,36 @@ mod tests {
             let encoded = serde_json::to_string(&compact).unwrap();
             assert_eq!(serde_json::from_str::<Vec<ModMenuItem>>(&encoded).unwrap(), compact);
         }
+    }
+
+    #[test]
+    fn the_mod_menu_is_short_and_leaves_out_no_command() {
+        fn commands<'a>(items: &'a [ModMenuItem], out: &mut Vec<&'a str>) {
+            for item in items {
+                match item {
+                    ModMenuItem::Command(key) => out.push(key),
+                    ModMenuItem::Submenu { items, .. } | ModMenuItem::QuickActions { quick_actions: items } => {
+                        commands(items, out);
+                    }
+                }
+            }
+        }
+        for menu in [Menu::Mod, Menu::Separator, Menu::Foreign] {
+            let items = menu.default_items(false);
+            let mut keys = Vec::new();
+            commands(&items, &mut keys);
+            assert!(keys.iter().all(|key| menu.command(key).is_some()));
+            // These two are what "All mods" with the separator command is made of.
+            let nested = [Command::AllMods, Command::NewSeparatorAbove];
+            for command in menu.defaults().iter().filter(|c| !nested.contains(c)) {
+                assert!(keys.contains(&command.key()), "{menu:?}: {command:?}");
+            }
+            assert!(keys.contains(&"all_mods_compact") && !keys.contains(&"new_separator_above"));
+        }
+        let items = Menu::Mod.default_items(false);
+        assert_eq!(items, Menu::Mod.default_items(true));
+        // Opening the page is used too often for a submenu.
+        assert!(items.contains(&ModMenuItem::command("nexus")));
     }
 
     #[test]

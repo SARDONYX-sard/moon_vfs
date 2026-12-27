@@ -5,7 +5,7 @@ use egui_glass::{Button, Palette, widgets};
 use moon_core::ModMenuItem;
 use moon_i18n::{k, t, tf};
 
-use super::mod_menu::{Command, Menu};
+use super::mod_menu::{Command, Menu, submenu_title};
 use crate::app::App;
 
 #[derive(Clone, Default)]
@@ -230,14 +230,10 @@ impl Editor {
         {
             ui.horizontal(|ui| {
                 ui.label(t(k::mod_menu::SUBMENU_NAME));
-                if title == "@more" {
-                    let mut localized = t(k::mod_menu::MORE).to_owned();
-                    if ui.add(TextEdit::singleline(&mut localized).desired_width(150.0)).changed() {
-                        *title = localized;
-                        changed = true;
-                    }
-                } else {
-                    changed |= ui.add(TextEdit::singleline(title).desired_width(150.0)).changed();
+                let mut shown = submenu_title(title).to_owned();
+                if ui.add(TextEdit::singleline(&mut shown).desired_width(150.0)).changed() {
+                    *title = shown;
+                    changed = true;
                 }
             });
         }
@@ -361,13 +357,7 @@ impl Editor {
             let path = parent.clone();
             let title = match item {
                 ModMenuItem::Command(key) => self.menu.item_title(key, actions),
-                ModMenuItem::Submenu { title, .. } => {
-                    if title == "@more" {
-                        t(k::mod_menu::MORE)
-                    } else {
-                        title
-                    }
-                }
+                ModMenuItem::Submenu { title, .. } => submenu_title(title),
                 ModMenuItem::QuickActions { .. } => t(k::mod_menu::QUICK_ACTIONS),
             };
             let label = if matches!(item, ModMenuItem::Submenu { .. } | ModMenuItem::QuickActions { .. }) {
