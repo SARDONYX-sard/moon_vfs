@@ -76,7 +76,7 @@ impl Client {
             .user_agent(self.user_agent())
             .build()
             .into();
-        let response = agent.get(url).call()?;
+        let response = agent.get(encode_url(url)).call()?;
         let total = response.body().content_length().unwrap_or(0);
         progress.total.store(total, Ordering::Relaxed);
         progress.received.store(0, Ordering::Relaxed);
@@ -108,6 +108,30 @@ fn file_name_of(url: &str) -> String {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let last = path.rsplit('/').next().unwrap_or("download");
     sanitize(&percent_decode(last))
+}
+
+/// `url` with the characters a URL cannot hold percent-encoded: Nexus puts file names into its
+/// links as they are, with spaces. What is encoded already stays. A `#` is part of a name too,
+/// as a download has no fragment.
+fn encode_url(url: &str) -> String {
+    use std::fmt::Write as _;
+
+    let bytes = url.as_bytes();
+    let mut out = String::with_capacity(url.len());
+    for (i, &b) in bytes.iter().enumerate() {
+        let escape = |at: usize| bytes.get(i.saturating_add(at)).is_some_and(u8::is_ascii_hexdigit);
+        let plain = match b {
+            b'%' => escape(1) && escape(2),
+            b'"' | b'#' | b'<' | b'>' | b'\\' | b'^' | b'`' | b'{' | b'|' | b'}' => false,
+            _ => b.is_ascii_graphic(),
+        };
+        if plain {
+            out.push(char::from(b));
+        } else {
+            let _ = write!(out, "%{b:02X}");
+        }
+    }
+    out
 }
 
 fn percent_decode(text: &str) -> String {
@@ -180,6 +204,36 @@ mod tests {
         assert_eq!(file_name_of("https://cdn/1/2/SkyUI%205.2-12604.7z?md5=x&expires=1"), "SkyUI 5.2-12604.7z");
         assert_eq!(sanitize("..\\evil/../a?.zip"), "_evil_.._a_.zip");
         assert_eq!(sanitize(" .. "), "download");
+    }
+
+    #[test]
+    fn urls_are_encoded_once() {
+        assert_eq!(
+            encode_url("https://c/1/A's B [x] 100%.7z?md5=a-_&e=1"),
+            "https://c/1/A's%20B%20[x]%20100%25.7z?md5=a-_&e=1"
+        );
+        assert_eq!(encode_url("https://c/A%20B.7z"), "https://c/A%20B.7z");
+        assert_eq!(encode_url("https://c/日#1.7z"), "https://c/%E6%97%A5%231.7z");
+    }
+
+    #[test]
+    fn a_link_with_spaces_downloads() {
+        use std::io::{BufRead as _, BufReader};
+
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/Skyrim's Paraglider - ONE 3.0.7z?md5=x", server.local_addr().unwrap());
+        let serve = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let lines = BufReader::new(stream.try_clone().unwrap()).lines().map_while(Result::ok);
+            let request: Vec<String> = lines.take_while(|l| !l.is_empty()).collect();
+            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\ndata").unwrap();
+            request[0].clone()
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.part");
+        Client::new("key", "test", "0").fetch(&url, &file, &Progress::default()).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), b"data");
+        assert_eq!(serve.join().unwrap(), "GET /Skyrim's%20Paraglider%20-%20ONE%203.0.7z?md5=x HTTP/1.1");
     }
 
     #[test]
