@@ -439,6 +439,24 @@
     "use_mo2_s_key": "MO2 のキーを使う",
     "user_id": "ユーザー ID"
   },
+  "mod_updates": {
+    "title": "Mod の更新",
+    "by_hand": "手動で更新",
+    "open_page": "ファイルのページ",
+    "start": "{n} 個を更新",
+    "check_first": "更新が見つかっている Mod なし。先に更新を確認する。",
+    "latest": "インストール済みのファイルが最新。",
+    "recycle_note": "旧版はごみ箱へ移動。メモ、Mod の設定、非表示にしたファイルは引き継ぐ。",
+    "free_note": "Nexus Premium でない場合、ファイルのページがブラウザで 1 つずつ開く。ダウンロードボタンを押すと、残りは自動で進む。",
+    "no_handler": "サイトのダウンロードリンクが {app} で開く設定になっていない。",
+    "register": "このアプリで開く",
+    "press_button": "{name}: 開いたページのダウンロードボタンを押す。",
+    "mod_gone": "{name}: Mod が削除、改名、変更されたため更新を中止。",
+    "several_files": "複数のファイルが統合された Mod。",
+    "unknown_file": "インストール済みのファイルをページ上で特定できない。",
+    "no_successor": "作者が後継ファイルを指定していない。",
+    "no_page": "ページが削除または非公開。"
+  },
   "mod_menu": {
     "toggle_enabled": "有効・無効を切り替え",
     "quick_actions": "クイック操作",
@@ -495,6 +513,8 @@
     "archive_missing": "{mod}: インストール元のアーカイブがない ({archive})",
     "check_update_selected": "アップデートを確認",
     "check_updates": "すべての Mod の更新を確認",
+    "update_all": "すべての Mod を更新…",
+    "update_selected": "更新…",
     "clear_overwrite": "Overwrite を空にする",
     "clear_overwrite_menu": "Overwrite を空にする…",
     "n_overwrite_files": "Overwrite の {n} ファイル",

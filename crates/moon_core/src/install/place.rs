@@ -3,11 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{Extracted, Guess, Installed, data_root, data_root_in, layout};
+use super::{Extracted, Guess, Installed, data_root, data_root_in, download_meta, installed_files, layout};
 use crate::{
-    ModMeta,
+    Disposal, ModMeta,
     error::{Error, IoAt as _, Result},
-    session::validate_name,
+    mod_meta::META_FILE,
+    session::{hidden::without_suffix, validate_name},
 };
 
 /// What to do when a mod of the chosen name exists. A rename is a different name: the
@@ -22,6 +23,10 @@ pub enum OnExisting {
     /// Add the new files to the old mod, replacing files of the same path; the rest of the
     /// old mod (its meta.ini, files the update dropped) stays.
     Merge,
+    /// A newer version of the mod. The old mod goes to the recycle bin whole, also for a
+    /// `merge` (made in a copy), so either can be undone; its meta.ini and its hidden files
+    /// carry over.
+    Update { merge: bool },
 }
 
 impl Extracted {
@@ -32,7 +37,7 @@ impl Extracted {
     pub fn place(self, guess: &Guess, on: OnExisting) -> Result<Installed> {
         let root = data_root(&self.tmp);
         let target = self.put(&root, guess, on)?;
-        self.finish(target, guess)
+        self.finish(target, guess, on)
     }
 
     /// [`Self::place`] for a game with placement rules (see [`layout`]): folders the data
@@ -50,7 +55,7 @@ impl Extracted {
         let root = data_root_in(&self.tmp, Some(data_dir));
         layout::apply(&root, rules)?;
         let target = self.put(&root, guess, on)?;
-        self.finish(target, guess)
+        self.finish(target, guess, on)
     }
 
     /// Extensions of loose files no rule places (see [`layout::unplaced`]): ask where they go.
@@ -69,7 +74,7 @@ impl Extracted {
         std::fs::create_dir_all(&out).at(&out)?;
         moon_fomod::apply(plan, &fomod.root, &out).map_err(|e| Error::Invalid(e.to_string()))?;
         let target = self.put(&out, guess, on)?;
-        self.finish(target, guess)
+        self.finish(target, guess, on)
     }
 
     /// Every file of the archive, as a path with `/`: what an installer plugin sees.
@@ -109,7 +114,7 @@ impl Extracted {
         }
         std::fs::create_dir_all(&out).at(&out)?;
         let target = self.put(&out, guess, on)?;
-        self.finish(target, guess)
+        self.finish(target, guess, on)
     }
 
     /// Move `from` to the mod directory of `guess.name`.
@@ -126,14 +131,33 @@ impl Extracted {
                     merge(from, &target)?;
                     return Ok(target);
                 }
+                OnExisting::Update { merge } => {
+                    self.update(from, &target, merge)?;
+                    return Ok(target);
+                }
             }
         }
         std::fs::rename(from, &target).at(from)?;
         Ok(target)
     }
 
+    /// Put a newer version in the place of `target`. The new folder is complete before the old
+    /// one is touched.
+    fn update(&self, from: &Path, target: &Path, keep_files: bool) -> Result<()> {
+        let mut staging = self.tmp.clone().into_os_string();
+        staging.push("-new");
+        let staging = PathBuf::from(staging);
+        let done = prepare_update(from, target, &staging, keep_files)
+            .and_then(|()| Disposal::RecycleBin.remove(target))
+            .and_then(|()| std::fs::rename(&staging, target).at(&staging));
+        if done.is_err() {
+            let _ = std::fs::remove_dir_all(&staging);
+        }
+        done
+    }
+
     /// Record where the mod came from.
-    fn finish(&self, dir: PathBuf, guess: &Guess) -> Result<Installed> {
+    fn finish(&self, dir: PathBuf, guess: &Guess, on: OnExisting) -> Result<Installed> {
         let meta = ModMeta {
             version: guess.version.clone(),
             nexus_id: guess.nexus_id,
@@ -141,6 +165,8 @@ impl Extracted {
             ..ModMeta::read(&dir)
         };
         meta.write(&dir)?;
+        let merged = matches!(on, OnExisting::Merge | OnExisting::Update { merge: true });
+        installed_files::record(&dir, download_meta::nexus_file(&self.archive), merged)?;
         let name = dir.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         // A folder install has no archive for a Nexus lookup by MD5.
         let archive = self.archive.is_file().then(|| self.archive.clone());
@@ -154,6 +180,44 @@ fn inside(path: &str) -> Result<&Path> {
     let p = Path::new(path);
     let ok = !path.is_empty() && p.components().all(|c| matches!(c, std::path::Component::Normal(_)));
     if ok { Ok(p) } else { Err(Error::Invalid(format!("`{path}` is not a path inside the mod"))) }
+}
+
+/// Make the new version of the mod `old` in `staging`: the files of `from`, over a copy of the
+/// old ones if `keep_files`, with the old meta.ini and the same files hidden.
+fn prepare_update(from: &Path, old: &Path, staging: &Path, keep_files: bool) -> Result<()> {
+    if keep_files {
+        crate::copy_dir(old, staging)?;
+        merge(from, staging)?;
+    } else {
+        std::fs::rename(from, staging).at(from)?;
+    }
+    let meta = old.join(META_FILE);
+    if meta.is_file() {
+        std::fs::copy(&meta, staging.join(META_FILE)).at(&meta)?;
+    }
+    hide_again(old, staging)
+}
+
+/// Hide the files of `new` that are hidden in `old`, or an update would bring them back.
+fn hide_again(old: &Path, new: &Path) -> Result<()> {
+    for entry in std::fs::read_dir(old).at(old)? {
+        let entry = entry.at(old)?;
+        let (path, name) = (entry.path(), entry.file_name());
+        if entry.file_type().at(&path)?.is_dir() {
+            hide_again(&path, &new.join(&name))?;
+            continue;
+        }
+        let name = name.to_string_lossy();
+        let Some(shown) = without_suffix(Path::new(&*name)) else { continue };
+        let (shown, hidden) = (new.join(shown), new.join(&*name));
+        if shown.is_file() {
+            if hidden.is_file() {
+                std::fs::remove_file(&hidden).at(&hidden)?;
+            }
+            std::fs::rename(&shown, &hidden).at(&shown)?;
+        }
+    }
+    Ok(())
 }
 
 /// Move the files of `from` into `to`, replacing files of the same path. Renames only: both
@@ -197,6 +261,31 @@ mod tests {
         assert_eq!(fs::read_to_string(old.join("textures/a.dds")).unwrap(), "new");
         assert_eq!(fs::read_to_string(old.join("textures/c.dds")).unwrap(), "old");
         assert_eq!(fs::read_to_string(old.join("b.esp")).unwrap(), "new");
+    }
+
+    #[test]
+    fn an_update_keeps_the_meta_and_the_hidden_files() {
+        for keep in [false, true] {
+            let tmp = tempfile::tempdir().unwrap();
+            let [new, old, staging] = ["new", "old", "staging"].map(|d| tmp.path().join(d));
+            let files =
+                [(&new, "a.esp"), (&new, "t/b.dds"), (&old, "a.esp"), (&old, "t/b.dds.mohidden"), (&old, "gone")];
+            for (dir, file) in files {
+                let path = dir.join(file);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, dir.file_name().unwrap().to_string_lossy().as_bytes()).unwrap();
+            }
+            fs::write(old.join("meta.ini"), "[General]\nnotes=mine\n").unwrap();
+
+            prepare_update(&new, &old, &staging, keep).unwrap();
+            assert_eq!(fs::read_to_string(staging.join("a.esp")).unwrap(), "new");
+            assert_eq!(fs::read_to_string(staging.join("t/b.dds.mohidden")).unwrap(), "new");
+            assert!(!staging.join("t/b.dds").exists());
+            assert!(fs::read_to_string(staging.join("meta.ini")).unwrap().contains("mine"));
+            assert_eq!(staging.join("gone").exists(), keep);
+            // The old version is whole until it goes to the recycle bin.
+            assert_eq!(fs::read_to_string(old.join("a.esp")).unwrap(), "old");
+        }
     }
 
     #[test]

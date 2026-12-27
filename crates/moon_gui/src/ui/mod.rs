@@ -27,6 +27,7 @@ mod menu_settings;
 pub(crate) mod mod_info;
 mod mod_menu;
 mod mod_pane;
+pub(crate) mod mod_updates;
 pub(crate) mod new_game;
 mod nexus_tab;
 mod overwrite_row;
@@ -94,6 +95,7 @@ impl App {
             self.preview = None;
         }
         self.reloaded_settings_window();
+        self.mod_updates_window();
         self.dialog_window();
         self.fomod_window();
         self.place_ask_window();

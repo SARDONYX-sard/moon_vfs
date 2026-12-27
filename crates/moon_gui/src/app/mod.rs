@@ -16,6 +16,7 @@ mod loot;
 pub(crate) mod lua;
 mod manage;
 mod mod_tools;
+pub(crate) mod mod_updates;
 pub(crate) mod nexus;
 pub(crate) mod nexus_info;
 pub(crate) mod nxm_ipc;
@@ -99,6 +100,8 @@ pub(crate) struct App {
     pub nexus: nexus::Nexus,
     /// `nxm://` downloads.
     pub downloads: downloads::Downloads,
+    /// Mod updates from Nexus.
+    pub updates: mod_updates::ModUpdates,
     /// Every status message of this run (View → Log).
     pub log: crate::ui::log_window::Log,
     /// The program started by Run, while it runs: its title and handle (for Stop).
@@ -201,6 +204,7 @@ impl App {
             sorting: false,
             nexus: nexus::Nexus::default(),
             downloads: downloads::Downloads::default(),
+            updates: mod_updates::ModUpdates::default(),
             log,
             fomod: None,
             place_ask: None,
@@ -360,6 +364,7 @@ impl eframe::App for App {
         }
 
         self.take_dropped_files();
+        self.poll_updates();
         for request in std::mem::take(&mut self.pending_requests) {
             self.request(request);
         }

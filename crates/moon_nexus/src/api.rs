@@ -58,10 +58,21 @@ pub struct FileInfo {
     pub description: String,
 }
 
-#[derive(Debug, Default, Deserialize)]
+/// The author's link from a file to the one that replaces it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
-pub(crate) struct Files {
+pub struct FileUpdate {
+    pub old_file_id: u64,
+    pub new_file_id: u64,
+    pub uploaded_timestamp: i64,
+}
+
+/// All files of a mod, old versions included.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ModFiles {
     pub files: Vec<FileInfo>,
+    pub file_updates: Vec<FileUpdate>,
 }
 
 /// One mirror of a file (`.../download_link.json`).
@@ -94,7 +105,7 @@ mod tests {
             serde_json::from_str(r#"{"user_id":7,"key":"x","name":"me","is_premium":true,"email":"e"}"#).unwrap();
         assert_eq!((user.user_id, user.name.as_str(), user.is_premium), (7, "me", true));
 
-        let files: Files = serde_json::from_str(
+        let files: ModFiles = serde_json::from_str(
             r#"{"files":[{"file_id":1,"name":"Main","category_name":null,"size_kb":10}],"file_updates":[]}"#,
         )
         .unwrap();

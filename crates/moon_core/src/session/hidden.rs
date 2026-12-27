@@ -79,7 +79,8 @@ fn with_suffix(path: &Path) -> std::path::PathBuf {
     name.into()
 }
 
-fn without_suffix(path: &Path) -> Option<std::path::PathBuf> {
+/// The path a hidden file has when it is shown; `None`: not hidden.
+pub(crate) fn without_suffix(path: &Path) -> Option<std::path::PathBuf> {
     let text = path.to_str()?;
     let cut = text.len().checked_sub(HIDDEN_SUFFIX.len())?;
     (text.is_char_boundary(cut) && text[cut..].eq_ignore_ascii_case(HIDDEN_SUFFIX)).then(|| text[..cut].into())

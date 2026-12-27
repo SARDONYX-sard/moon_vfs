@@ -17,6 +17,8 @@ pub(crate) enum Action {
     ImportMo2Profiles,
     /// Ask Nexus for the latest version of the mods with a Nexus id: these, or every one.
     CheckUpdates(Option<Vec<ModId>>),
+    /// Update mods from Nexus: these, or every one the last check found an update for.
+    UpdateMods(Option<Vec<ModId>>),
     CloseInstance,
     SwitchProfile(String),
     Rescan,
@@ -257,6 +259,7 @@ impl App {
             Action::Manage(request) => self.manage(request),
             Action::ModTool(tool) => self.mod_tool(tool),
             Action::CheckUpdates(only) => self.check_updates(only.as_deref()),
+            Action::UpdateMods(only) => self.update_mods(only.as_deref()),
             Action::Open(dialog) => self.dialog = Some(dialog),
             Action::Install(archive, guess, on) => {
                 if let Some(session) = &self.session {
@@ -471,6 +474,7 @@ impl App {
                 }
             }
             Done::Updates(result) => self.updates_done(result),
+            Done::UpdatePlans(result) => self.plans_done(result),
             Done::Lua(message) => self.lua_message(message),
             Done::LuaModEdited(token, result) => self.lua_mod_edited(token, result),
             Done::Stage(task) => self.log.push_task(Kind::Busy, task, self.settings.log_level),

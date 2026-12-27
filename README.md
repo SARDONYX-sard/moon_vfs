@@ -24,6 +24,7 @@ A fast, portable mod manager with a virtual file system, in the spirit of
 - Drag mods to set priority, filter the list and inspect file conflicts.
 - Auto-detect supported games registered with Steam, MO2 or Reloaded-II, or choose any game folder.
 - View the mode of each instance (MO2, Reloaded-II, Flagrum or Parless) in the instance manager.
+- Update mods from Nexus Mods: replace or merge, with the old version in the recycle bin.
 - Import and export Mod Organizer 2 instances.
 - Customize menus and themes, and extend the app with Lua plugins.
 

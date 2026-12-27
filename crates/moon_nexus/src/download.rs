@@ -45,7 +45,7 @@ impl Client {
     /// The API calls (see [`Client::download_links`]), the transfer, the file system, or a
     /// cancel.
     pub fn download(&self, link: &NxmLink, dir: &Path, progress: &Progress) -> Result<Downloaded> {
-        let file = self.files(&link.game, link.mod_id)?.into_iter().find(|f| f.file_id == link.file_id);
+        let file = self.files(&link.game, link.mod_id)?.files.into_iter().find(|f| f.file_id == link.file_id);
         let file = file.ok_or(Error::NotFound)?;
         let mod_name = self.mod_info(&link.game, link.mod_id).map(|m| m.name).unwrap_or_default();
         let mirror = self.download_links(link)?.into_iter().next().ok_or(Error::NotFound)?;

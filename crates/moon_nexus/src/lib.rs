@@ -15,13 +15,15 @@ pub mod handler;
 pub mod key;
 mod md5;
 mod nxm;
+mod update;
 
 pub use self::{
-    api::{DownloadLink, FileInfo, GameInfo, Md5Match, ModInfo, User},
+    api::{DownloadLink, FileInfo, FileUpdate, GameInfo, Md5Match, ModFiles, ModInfo, User},
     client::{Client, RateLimit},
     download::{Downloaded, Progress},
     md5::md5_file,
     nxm::NxmLink,
+    update::{Installed, Plan, Reason},
 };
 
 /// What can go wrong talking to Nexus.

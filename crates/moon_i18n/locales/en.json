@@ -441,6 +441,24 @@
     "use_mo2_s_key": "Use MO2's key",
     "user_id": "User ID"
   },
+  "mod_updates": {
+    "title": "Update mods",
+    "by_hand": "UPDATE BY HAND",
+    "open_page": "Files page",
+    "start": "Update {n}",
+    "check_first": "No mod with a known update. Check for updates first.",
+    "latest": "The installed files are the latest.",
+    "recycle_note": "The old version goes to the recycle bin. Notes, settings of the mod and hidden files are kept.",
+    "free_note": "Without Nexus Premium, each file's page opens in the browser: press its download button, and the rest goes by itself.",
+    "no_handler": "{app} does not open the site's download links yet.",
+    "register": "Open them here",
+    "press_button": "{name}: press the download button on the page that opened.",
+    "mod_gone": "{name}: not updated, the mod was removed, renamed or changed.",
+    "several_files": "Several files were merged into this mod.",
+    "unknown_file": "The installed file is not known on the page.",
+    "no_successor": "The author named no newer file for the installed one.",
+    "no_page": "The page is removed or hidden."
+  },
   "mod_menu": {
     "toggle_enabled": "Toggle enabled",
     "quick_actions": "Quick actions",
@@ -497,6 +515,8 @@
     "archive_missing": "{mod}: the archive it was installed from is missing ({archive})",
     "check_update_selected": "Check for update",
     "check_updates": "Check all mods for updates",
+    "update_all": "Update all mods…",
+    "update_selected": "Update…",
     "clear_overwrite": "Clear overwrite",
     "clear_overwrite_menu": "Clear overwrite…",
     "n_overwrite_files": "the {n} files of the overwrite",

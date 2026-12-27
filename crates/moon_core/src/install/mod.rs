@@ -9,6 +9,7 @@
 pub mod download_meta;
 mod file_name;
 mod fomod;
+pub mod installed_files;
 pub mod layout;
 mod place;
 

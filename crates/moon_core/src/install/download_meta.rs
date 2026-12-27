@@ -37,6 +37,13 @@ fn parse_info(text: &str) -> DownloadInfo {
     }
 }
 
+/// The Nexus `(mod id, file id)` of a download, from its `.meta`.
+pub fn nexus_file(archive: &Path) -> Option<(u64, u64)> {
+    let ini = Ini::parse(&std::fs::read_to_string(meta_path(archive)).ok()?);
+    let id = |key| ini.get("General", key)?.parse().ok().filter(|&id: &u64| id > 0);
+    Some((id("modID")?, id("fileID")?))
+}
+
 /// The `.meta` text with the download hidden or shown again; MO2 reads the same key. A
 /// download without one gets a `.meta` holding only that.
 pub fn with_hidden(archive: &Path, hidden: bool) -> (PathBuf, String) {

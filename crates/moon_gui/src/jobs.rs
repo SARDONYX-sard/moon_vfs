@@ -83,6 +83,8 @@ pub(crate) enum Done {
     },
     /// An update check ended: the latest version of each Nexus mod id, or the error.
     Updates(Result<Vec<(u64, String)>, String>),
+    /// Which file updates which mod, or the error.
+    UpdatePlans(Result<crate::app::mod_updates::Plans, String>),
     /// The Lua plugin thread: plugins loaded, or a call's effects.
     Lua(moon_lua::Message),
     LuaModEdited(u64, Result<String, String>),
@@ -110,6 +112,7 @@ impl Done {
                 | Self::Downloaded { .. }
                 | Self::NexusPage { .. }
                 | Self::Updates(_)
+                | Self::UpdatePlans(_)
                 | Self::NexusFound { .. }
                 | Self::Lua(_)
                 | Self::LuaModEdited(..)

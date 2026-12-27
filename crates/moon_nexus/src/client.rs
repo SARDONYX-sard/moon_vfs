@@ -9,7 +9,7 @@ use serde::de::DeserializeOwned;
 
 use crate::{
     Error, NxmLink, Result,
-    api::{DownloadLink, FileInfo, Files, GameInfo, Md5Match, ModInfo, User},
+    api::{DownloadLink, GameInfo, Md5Match, ModFiles, ModInfo, User},
 };
 
 const BASE: &str = "https://api.nexusmods.com/v1";
@@ -84,13 +84,13 @@ impl Client {
         self.get(&format!("/games/{game}/mods/{mod_id}.json"), &[])
     }
 
-    /// A mod's files, old versions included.
+    /// A mod's files, old versions included, and which replaces which.
     ///
     /// # Errors
     ///
     /// The network, a refused key, the rate limit, or an unknown mod.
-    pub fn files(&self, game: &str, mod_id: u64) -> Result<Vec<FileInfo>> {
-        Ok(self.get::<Files>(&format!("/games/{game}/mods/{mod_id}/files.json"), &[])?.files)
+    pub fn files(&self, game: &str, mod_id: u64) -> Result<ModFiles> {
+        self.get(&format!("/games/{game}/mods/{mod_id}/files.json"), &[])
     }
 
     /// Where to download a file. Free accounts need the key and expiry of an `nxm://` link;

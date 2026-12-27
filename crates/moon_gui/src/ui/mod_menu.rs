@@ -147,7 +147,7 @@ pub(crate) fn all_mods(ui: &mut Ui, session: &Session, near: Option<ModId>, out:
         ui,
         menu,
         session,
-        |command| command != CheckUpdates || has_nexus,
+        |command| !matches!(command, CheckUpdates | UpdateAll) || has_nexus,
         |ui, command| {
             let label = command.title();
             let action = match command {
@@ -174,6 +174,7 @@ pub(crate) fn all_mods(ui: &mut Ui, session: &Session, near: Option<ModId>, out:
                 ExpandAll => Action::Manage(Manage::SetAllCollapsed(false)),
                 Refresh => Action::Rescan,
                 CheckUpdates => Action::CheckUpdates(None),
+                UpdateAll => Action::UpdateMods(None),
                 Export => {
                     if ui.add(MenuItem::new(label).trailing(command.shortcut().unwrap_or_default())).clicked() {
                         ui.close();
@@ -237,7 +238,7 @@ impl RowMenu<'_> {
             RestoreHidden => {
                 self.ids.iter().any(|&id| session.files(id).is_some_and(|files| !files.hidden().is_empty()))
             }
-            CheckSelected => {
+            CheckSelected | UpdateSelected => {
                 has_nexus && self.ids.iter().any(|&id| session.meta(id).is_some_and(|meta| meta.nexus_id.is_some()))
             }
             Website => session.meta(id).is_some_and(|meta| meta.web_page().is_some()),
@@ -353,6 +354,7 @@ impl RowMenu<'_> {
             }
             RestoreHidden => Action::Manage(Manage::RestoreHidden(self.ids.clone())),
             CheckSelected => Action::CheckUpdates(Some(self.ids.clone())),
+            UpdateSelected => Action::UpdateMods(Some(self.ids.clone())),
             Website | Nexus => {
                 if let Some(url) = self.url(command) {
                     link(ui, label, &url);

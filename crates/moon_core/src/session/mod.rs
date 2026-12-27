@@ -12,7 +12,7 @@ mod content;
 pub use content::ContentKind;
 mod export;
 mod flagrum;
-mod hidden;
+pub(crate) mod hidden;
 mod loader_import;
 pub use loader_import::ImportProgress;
 mod manage;

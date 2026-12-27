@@ -47,9 +47,9 @@ impl App {
             Ok(parsed) => parsed,
             Err(e) => return self.error(e.to_string()),
         };
-        let Some(client) = self.nexus.client.clone() else {
+        if self.nexus.client.is_none() {
             return self.error(t(k::nexus::DOWNLOAD_NEEDS_LOGIN));
-        };
+        }
         let current = self.session.as_ref().map(|s| &s.instance);
         let fits = current
             .is_some_and(|i| i.game.nexus_domain.is_empty() || i.game.nexus_domain.eq_ignore_ascii_case(&parsed.game));
@@ -71,21 +71,29 @@ impl App {
                 None => self.error(t(k::nexus::DOWNLOAD_NEEDS_INSTANCE)),
             };
         }
-        let Some(session) = &self.session else { return };
+        self.start_download(parsed);
+    }
+
+    /// Download the file of `link` into the open instance; whether it started.
+    pub(super) fn start_download(&mut self, link: NxmLink) -> bool {
+        let (Some(session), Some(client)) = (&self.session, self.nexus.client.clone()) else { return false };
         let dir = session.instance.downloads_dir();
         let id = self.downloads.next_id;
         self.downloads.next_id = self.downloads.next_id.saturating_add(1);
         let progress = Arc::new(Progress::default());
-        let name = format!("{} {}/{}", parsed.game, parsed.mod_id, parsed.file_id);
+        let name = format!("{} {}/{}", link.game, link.mod_id, link.file_id);
         self.downloads.active.push(Active { id, name, progress: progress.clone(), error: None });
-        self.info(tf(k::nexus::DOWNLOAD_STARTED, &[("mod", &parsed.mod_id.to_string())]));
+        self.info(tf(k::nexus::DOWNLOAD_STARTED, &[("mod", &link.mod_id.to_string())]));
+        self.update_download_started(&link, id);
         let started = self.jobs.spawn_quiet("download", move || {
-            let result = client.download(&parsed, &dir, &progress).map_err(|e| e.to_string());
+            let result = client.download(&link, &dir, &progress).map_err(|e| e.to_string());
             Done::Downloaded { id, result: result.map(|d| d.archive) }
         });
         if !started {
             self.downloads.active.retain(|a| a.id != id);
+            self.update_download_ended(id, None);
         }
+        started
     }
 
     /// The instance whose game Nexus calls `domain`; the last used one first.
@@ -115,6 +123,7 @@ impl App {
     }
 
     pub(super) fn downloaded(&mut self, id: u64, result: Result<std::path::PathBuf, String>) {
+        self.update_download_ended(id, result.as_ref().ok().cloned());
         match result {
             Ok(archive) => {
                 self.downloads.active.retain(|a| a.id != id);

@@ -79,6 +79,7 @@ impl Menu {
                 command(RestoreHidden),
                 command(Divider),
                 command(CheckSelected),
+                command(UpdateSelected),
                 command(Nexus),
                 ModMenuItem::Submenu {
                     title: "@more".into(),
@@ -120,7 +121,9 @@ impl Menu {
         self.defaults()
             .iter()
             .filter(|&&command| {
-                !(compact && self == Self::RowAllMods && matches!(command, Command::CheckUpdates | Command::Export))
+                !(compact
+                    && self == Self::RowAllMods
+                    && matches!(command, Command::CheckUpdates | Command::UpdateAll | Command::Export))
             })
             .map(|command| ModMenuItem::command(command.key()))
             .collect()
@@ -182,6 +185,7 @@ impl Menu {
                 ReloadedSettings,
                 Information,
                 CheckSelected,
+                UpdateSelected,
                 Website,
                 Nexus,
                 QueryInfo,
@@ -209,7 +213,9 @@ impl Menu {
             ],
             Self::Foreign => &[AllMods, NewSeparatorAbove, Divider, SortSelected, SendTo, Divider, OpenFolder],
             Self::Overwrite => &[OpenFolder, Divider, NewModFromOverwrite, MoveOverwrite, Divider, ClearOverwrite],
-            Self::AllMods => &[Install, NewMod, NewSeparator, Divider, CollapseAll, ExpandAll, Divider, Export],
+            Self::AllMods => {
+                &[Install, NewMod, NewSeparator, Divider, CollapseAll, ExpandAll, Divider, UpdateAll, Export]
+            }
             Self::RowAllMods => &[
                 InstallAbove,
                 InstallBelow,
@@ -220,6 +226,7 @@ impl Menu {
                 Divider,
                 Refresh,
                 CheckUpdates,
+                UpdateAll,
                 Export,
             ],
             Self::Actions => &[],
@@ -346,6 +353,7 @@ commands! {
     ReloadedSettings => "reloaded_settings", k::mods::RELOADED_SETTINGS;
     Information => "information", k::mods::INFORMATION;
     CheckSelected => "check_selected", k::mods::CHECK_UPDATE_SELECTED;
+    UpdateSelected => "update_selected", k::mods::UPDATE_SELECTED;
     Website => "website", k::mods::VISIT_WEB_PAGE;
     Nexus => "nexus", k::mods::VISIT_ON_NEXUS;
     QueryInfo => "query_info", k::nexus::QUERY_INFO;
@@ -367,6 +375,7 @@ commands! {
     NewSeparator => "new_separator", k::menu::tools::NEW_SEPARATOR;
     Refresh => "refresh", k::common::REFRESH;
     CheckUpdates => "check_updates", k::mods::CHECK_UPDATES;
+    UpdateAll => "update_all", k::mods::UPDATE_ALL;
     Export => "export", k::mods::EXPORT_TO_CSV;
     NewModFromOverwrite => "new_mod_from_overwrite", k::mods::CREATE_MOD_FROM_OVERWRITE_MENU;
     MoveOverwrite => "move_overwrite", k::mods::MOVE_OVERWRITE_TO_MOD;
