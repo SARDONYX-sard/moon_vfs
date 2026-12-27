@@ -24,8 +24,10 @@ use crate::{
 };
 
 const LIST_WIDTH: f32 = 230.0;
-/// Width of the path column of the details.
-const PATH_WIDTH: f32 = 300.0;
+/// Least width of the name and path fields of the details.
+const FIELD_MIN_WIDTH: f32 = 300.0;
+/// Kept free beside those fields for the labels and the buttons.
+const FIELD_SIDES: f32 = 240.0;
 
 /// What the window shows of the selected instance; read when the selection changes.
 #[derive(Debug, Clone)]
@@ -220,18 +222,26 @@ impl App {
 
     fn details_ui(&mut self, ui: &mut Ui, m: &mut InstanceManager, d: &Details, open: &mut bool) {
         let editable = self.instance_paths_editable();
+        // Paths are long: the fields take the width the window has.
+        let width = (ui.available_width() - FIELD_SIDES).max(FIELD_MIN_WIDTH);
         Grid::new("instance_details").num_columns(3).spacing([8.0, 6.0]).show(ui, |ui| {
             ui.label(t(k::common::NAME));
-            ui.add(egui::TextEdit::singleline(&mut m.rename).desired_width(PATH_WIDTH));
+            ui.add(field(&mut m.rename, width));
             let changed = m.rename.trim() != d.name && !m.rename.trim().is_empty();
             if ui.add_enabled(changed, Button::new(t(k::instances::RENAME)).small()).clicked() {
                 let op = InstanceOp::Rename(d.name.clone(), m.rename.trim().to_owned());
                 self.actions.push(Action::Instances(op));
             }
             ui.end_row();
-            if let Some(path) =
-                edit_path_row(ui, &mut self.actions, t(k::instances::BASE_FOLDER), &mut m.base_path, &d.base, editable)
-            {
+            if let Some(path) = edit_path_row(
+                ui,
+                &mut self.actions,
+                t(k::instances::BASE_FOLDER),
+                &mut m.base_path,
+                &d.base,
+                width,
+                editable,
+            ) {
                 self.actions.push(Action::Instances(InstanceOp::SetPath(d.name.clone(), false, path)));
             }
             ui.label(t(k::instances::GAME));
@@ -246,6 +256,7 @@ impl App {
                 t(k::instances::GAME_LOCATION),
                 &mut m.game_path,
                 &d.game_dir,
+                width,
                 editable,
             ) {
                 self.actions.push(Action::Instances(InstanceOp::SetPath(d.name.clone(), true, path)));
@@ -339,16 +350,23 @@ fn folder_label(folder: DataFolder) -> &'static str {
     })
 }
 
+/// A one-line field `width` wide. As its least size: a grid cuts `desired_width` to what the
+/// other cells of the column need.
+fn field(text: &mut String, width: f32) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(text).min_size(egui::vec2(width, 0.0))
+}
+
 fn edit_path_row(
     ui: &mut Ui,
     actions: &mut Vec<Action>,
     label: &str,
     text: &mut String,
     current: &Path,
+    width: f32,
     enabled: bool,
 ) -> Option<PathBuf> {
     ui.label(label);
-    let response = ui.add_enabled(enabled, egui::TextEdit::singleline(text).desired_width(PATH_WIDTH));
+    let response = ui.add_enabled(enabled, field(text, width));
     let commit = response.lost_focus() || (response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
 
     let picked = ui
@@ -384,5 +402,29 @@ fn open_folder_button(ui: &mut Ui, actions: &mut Vec<Action>, path: &Path) {
         .clicked()
     {
         actions.push(Action::Manage(crate::app::Manage::OpenPath(path.to_path_buf())));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_grid_does_not_cut_the_fields() {
+        let ctx = egui::Context::default();
+        let mut width = 0.0;
+        // The second frame has the column widths of the first.
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                Grid::new("fields").num_columns(3).show(ui, |ui| {
+                    ui.label("Base folder");
+                    width = ui.add(field(&mut String::new(), 600.0)).rect.width();
+                    ui.label("…");
+                    ui.end_row();
+                });
+            });
+            output.textures_delta.clear();
+        }
+        assert!(width >= 600.0, "{width}");
     }
 }
