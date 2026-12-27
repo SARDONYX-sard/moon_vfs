@@ -2,34 +2,42 @@
 
 //! Mod loader (Reloaded-II, Flagrum) work in the background.
 
+use std::sync::{Mutex, PoisonError};
+
 use moon_core::{
     Session,
     session::{FlagrumRun, ImportProgress},
 };
+use moon_i18n::{k, t};
 use moon_overlay::Overlay;
 
-use super::{Done, Jobs};
+use super::{Done, Jobs, Unit};
 
 impl Jobs {
-    pub(crate) fn import_progress(&self) -> Option<ImportProgress> {
-        self.importing.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
-    }
-
     /// Take the open game's mods from its mod loader (see `Session::import_reloaded`,
     /// `Session::import_flagrum`): thousands of files are linked, so not on the UI thread.
     pub(crate) fn import_from_loader(&mut self, mut session: Session) {
-        let importing = self.importing.clone();
-        let ctx = self.ctx.clone();
+        let mut stages = self.stages();
+        stages.next(t(k::status::IMPORT_PLANNING).to_owned());
         self.spawn("loader-import", move || {
+            // The scan reports from several threads.
+            let stages = Mutex::new((stages, ""));
             let report = |progress| {
-                *importing.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(progress);
-                ctx.request_repaint();
+                let (text, step) = match progress {
+                    ImportProgress::Linking(step) => (t(k::status::IMPORT_LINKING), step),
+                    ImportProgress::Rescanning(step) => (t(k::status::IMPORT_RESCAN), step),
+                };
+                let (stages, now) = &mut *stages.lock().unwrap_or_else(PoisonError::into_inner);
+                if *now != text {
+                    *now = text;
+                    stages.next_counting(text.to_owned(), Unit::Mods);
+                }
+                stages.progress()(step);
             };
-            report(ImportProgress::Planning);
             let result = if session.instance.game.flagrum {
-                session.import_flagrum_with_progress(report)
+                session.import_flagrum_with_progress(&report)
             } else {
-                session.import_reloaded_with_progress(report)
+                session.import_reloaded_with_progress(&report)
             };
             Done::LoaderImported(Box::new(session), result.map_err(|e| e.to_string()))
         });

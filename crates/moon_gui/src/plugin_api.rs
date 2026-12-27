@@ -126,13 +126,10 @@ pub(crate) enum Request {
 }
 
 /// A download running or failed, as the downloads tab shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub(crate) struct Transfer {
     pub(crate) id: u64,
-    pub(crate) name: String,
-    pub(crate) received: u64,
-    /// 0: unknown.
-    pub(crate) total: u64,
+    pub(crate) task: std::sync::Arc<crate::jobs::Task>,
     /// Why it failed; `None`: still running.
     pub(crate) error: Option<String>,
 }

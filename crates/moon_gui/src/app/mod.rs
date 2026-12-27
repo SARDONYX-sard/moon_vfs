@@ -373,7 +373,7 @@ impl eframe::App for App {
         }
         // Keep the spinner and the status fade moving while something runs.
         if self.jobs.is_busy()
-            || self.downloading()
+            || self.jobs.tasks.current().is_some()
             || self.status.as_ref().is_some_and(|s| s.at.elapsed() < Duration::from_secs(6))
         {
             self.ctx.request_repaint_after(Duration::from_millis(50));

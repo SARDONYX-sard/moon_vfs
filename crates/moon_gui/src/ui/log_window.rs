@@ -136,7 +136,7 @@ impl Log {
 
     /// A line for work that just started.
     pub(crate) fn push_task(&mut self, level: Kind, task: Arc<Task>, threshold: LogLevel) {
-        let text = task.text.clone();
+        let text = task.text().to_owned();
         self.push_line(level, &text, Some(task), threshold);
     }
 

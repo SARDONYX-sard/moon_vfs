@@ -2,13 +2,17 @@
 //! downloaded on job threads into the open instance's downloads directory (MO2's downloads
 //! tab with Nexus).
 
-use std::sync::{Arc, atomic::Ordering};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
+use moon_archive::Step;
 use moon_i18n::{k, t, tf};
-use moon_nexus::{NxmLink, Progress};
+use moon_nexus::NxmLink;
 
 use super::{App, nxm_ipc::Inbox};
-use crate::jobs::Done;
+use crate::jobs::{Done, Running, Task, Unit};
 
 /// The downloads of this window.
 #[derive(Debug, Default)]
@@ -28,8 +32,11 @@ pub(crate) struct Downloads {
 #[derive(Debug)]
 struct Active {
     id: u64,
-    name: String,
-    progress: Arc<Progress>,
+    task: Arc<Task>,
+    /// Ends the task when dropped.
+    running: Option<Running>,
+    /// Set to stop it at the next chunk.
+    cancel: Arc<AtomicBool>,
     /// Failed: shown until dismissed.
     error: Option<String>,
 }
@@ -80,13 +87,27 @@ impl App {
         let dir = session.instance.downloads_dir();
         let id = self.downloads.next_id;
         self.downloads.next_id = self.downloads.next_id.saturating_add(1);
-        let progress = Arc::new(Progress::default());
-        let name = format!("{} {}/{}", link.game, link.mod_id, link.file_id);
-        self.downloads.active.push(Active { id, name, progress: progress.clone(), error: None });
+        // The name comes with the first report.
+        let ids = format!("{} {}/{}", link.game, link.mod_id, link.file_id);
+        let running = self.jobs.tasks.start_counting(ids, Unit::Download);
+        let task = Arc::clone(&running.task);
+        let cancel = Arc::<AtomicBool>::default();
+        self.downloads.active.push(Active {
+            id,
+            task: Arc::clone(&task),
+            running: Some(running),
+            cancel: Arc::clone(&cancel),
+            error: None,
+        });
         self.info(tf(k::nexus::DOWNLOAD_STARTED, &[("mod", &link.mod_id.to_string())]));
         self.update_download_started(&link, id);
         let started = self.jobs.spawn_quiet("download", move || {
-            let result = client.download(&link, &dir, &progress).map_err(|e| e.to_string());
+            let report = |progress: moon_nexus::Progress<'_>| {
+                task.rename(progress.name);
+                task.report(Step { bytes: progress.received, total_bytes: progress.total, ..Step::default() });
+                !cancel.load(Ordering::Relaxed)
+            };
+            let result = client.download(&link, &dir, &report).map_err(|e| e.to_string());
             Done::Downloaded { id, result: result.map(|d| d.archive) }
         });
         if !started {
@@ -132,13 +153,13 @@ impl App {
                 self.info(tf(k::nexus::DOWNLOADED, &[("name", &name)]));
             }
             Err(e) => {
-                let cancelled =
-                    self.downloads.active.iter().any(|a| a.id == id && a.progress.cancel.load(Ordering::Relaxed));
+                let cancelled = self.downloads.active.iter().any(|a| a.id == id && a.cancel.load(Ordering::Relaxed));
                 if cancelled {
                     self.downloads.active.retain(|a| a.id != id);
                 } else if let Some(active) = self.downloads.active.iter_mut().find(|a| a.id == id) {
                     active.error = Some(e.clone());
-                    let text = format!("{}: {e}", active.name);
+                    active.running = None;
+                    let text = format!("{}: {e}", active.task.text());
                     self.error(text);
                 }
             }
@@ -151,7 +172,7 @@ impl App {
             if active.error.is_some() {
                 self.downloads.active.retain(|a| a.id != id);
             } else {
-                active.progress.cancel.store(true, Ordering::Relaxed);
+                active.cancel.store(true, Ordering::Relaxed);
             }
         }
     }
@@ -161,10 +182,7 @@ impl App {
         self.downloads
             .active
             .iter()
-            .map(|a| {
-                let (received, total) = a.progress.get();
-                crate::plugin_api::Transfer { id: a.id, name: a.name.clone(), received, total, error: a.error.clone() }
-            })
+            .map(|a| crate::plugin_api::Transfer { id: a.id, task: Arc::clone(&a.task), error: a.error.clone() })
             .collect()
     }
 

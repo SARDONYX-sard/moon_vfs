@@ -156,16 +156,14 @@ fn flagrums_mods_are_taken_with_their_states() {
     assert_eq!(setup.session.mods().len(), 3);
     assert!(!setup.session.instance.mods_dir().join("Mod 3").exists());
     use crate::session::ImportProgress::{Linking, Rescanning};
-    let mut events = Vec::new();
-    assert_eq!(setup.session.import_flagrum_with_progress(|event| events.push(event)).unwrap(), 2);
-    assert_eq!(
-        events,
-        [
-            Linking { done: 0, total: 2, name: "Mod 3".into() },
-            Linking { done: 1, total: 2, name: "Mod 1".into() },
-            Rescanning { done: 2, total: 2 },
-        ]
-    );
+    let events = std::sync::Mutex::new(Vec::new());
+    let report = |event| events.lock().unwrap().push(event);
+    assert_eq!(setup.session.import_flagrum_with_progress(&report).unwrap(), 2);
+    let events = events.into_inner().unwrap();
+    let step = |files, total_files| moon_archive::Step { files, total_files, ..Default::default() };
+    assert_eq!(events[..4], [Linking(step(0, 2)), Linking(step(1, 2)), Linking(step(2, 2)), Rescanning(step(0, 5))]);
+    // The threads of the scan report in any order.
+    assert!(events.contains(&Rescanning(step(5, 5))));
     let names: Vec<(&str, bool)> = setup.session.profile.mods.entries().iter().map(|e| (&*e.name, e.enabled)).collect();
     assert_eq!(&names[3..], [("Mod 3", true), ("Mod 1", false)]);
     assert!(setup.session.instance.mods_dir().join("Mod 3").join(moon_flagrum::PROJECT_FILE).is_file());

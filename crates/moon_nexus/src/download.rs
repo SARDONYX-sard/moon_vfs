@@ -7,27 +7,23 @@
 use std::{
     io::{Read as _, Write as _},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
     time::Duration,
 };
 
 use crate::{Client, Error, FileInfo, NxmLink, Result};
 
-/// How far a download is, shared with the UI; `cancel` stops it at the next chunk.
-#[derive(Debug, Default)]
-pub struct Progress {
-    pub received: AtomicU64,
+/// How far a download is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Progress<'a> {
+    /// The archive's name on Nexus.
+    pub name: &'a str,
+    pub received: u64,
     /// 0: unknown (no `Content-Length`).
-    pub total: AtomicU64,
-    pub cancel: AtomicBool,
+    pub total: u64,
 }
 
-impl Progress {
-    /// Received and total bytes (`total` 0: unknown).
-    pub fn get(&self) -> (u64, u64) {
-        (self.received.load(Ordering::Relaxed), self.total.load(Ordering::Relaxed))
-    }
-}
+/// Told how far the download is, after every chunk; `false` stops it.
+pub type Report<'a> = &'a dyn Fn(Progress<'_>) -> bool;
 
 /// What a finished download left.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,18 +40,21 @@ impl Client {
     ///
     /// The API calls (see [`Client::download_links`]), the transfer, the file system, or a
     /// cancel.
-    pub fn download(&self, link: &NxmLink, dir: &Path, progress: &Progress) -> Result<Downloaded> {
+    pub fn download(&self, link: &NxmLink, dir: &Path, report: Report<'_>) -> Result<Downloaded> {
         let file = self.files(&link.game, link.mod_id)?.files.into_iter().find(|f| f.file_id == link.file_id);
         let file = file.ok_or(Error::NotFound)?;
         let mod_name = self.mod_info(&link.game, link.mod_id).map(|m| m.name).unwrap_or_default();
         let mirror = self.download_links(link)?.into_iter().next().ok_or(Error::NotFound)?;
 
         let name = if file.file_name.is_empty() { file_name_of(&mirror.uri) } else { sanitize(&file.file_name) };
+        let report = |received, total| {
+            if report(Progress { name: &name, received, total }) { Ok(()) } else { Err(Error::Cancelled) }
+        };
         std::fs::create_dir_all(dir).map_err(|e| io(dir, &e))?;
         let archive = free_name(dir, &name);
         let part =
             archive.with_file_name(format!("{}.part", archive.file_name().unwrap_or_default().to_string_lossy()));
-        if let Err(e) = self.fetch(&mirror.uri, &part, progress) {
+        if let Err(e) = self.fetch(&mirror.uri, &part, &report) {
             let _ = std::fs::remove_file(&part);
             return Err(e);
         }
@@ -68,7 +67,7 @@ impl Client {
     }
 
     /// Stream `url` into `path`. The CDN gets no API key: the link itself is the permission.
-    fn fetch(&self, url: &str, path: &Path, progress: &Progress) -> Result<()> {
+    fn fetch(&self, url: &str, path: &Path, report: &dyn Fn(u64, u64) -> Result<()>) -> Result<()> {
         // No overall time limit: a large file on a slow line takes as long as it takes.
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_connect(Some(Duration::from_secs(30)))
@@ -78,21 +77,18 @@ impl Client {
             .into();
         let response = agent.get(encode_url(url)).call()?;
         let total = response.body().content_length().unwrap_or(0);
-        progress.total.store(total, Ordering::Relaxed);
-        progress.received.store(0, Ordering::Relaxed);
+        let mut received = 0_u64;
         let mut reader = response.into_body().into_reader();
         let mut out = std::io::BufWriter::new(std::fs::File::create(path).map_err(|e| io(path, &e))?);
         let mut buffer = vec![0; 256 * 1024];
         loop {
-            if progress.cancel.load(Ordering::Relaxed) {
-                return Err(Error::Cancelled);
-            }
+            report(received, total)?;
             let n = reader.read(&mut buffer).map_err(|e| io(path, &e))?;
             if n == 0 {
                 break;
             }
             out.write_all(&buffer[..n]).map_err(|e| io(path, &e))?;
-            progress.received.fetch_add(n as u64, Ordering::Relaxed);
+            received = received.saturating_add(n as u64);
         }
         out.flush().map_err(|e| io(path, &e))?;
         Ok(())
@@ -231,7 +227,14 @@ mod tests {
         });
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("a.part");
-        Client::new("key", "test", "0").fetch(&url, &file, &Progress::default()).unwrap();
+        let told = std::cell::RefCell::new(Vec::new());
+        let report = |received, total| {
+            told.borrow_mut().push((received, total));
+            Ok(())
+        };
+        Client::new("key", "test", "0").fetch(&url, &file, &report).unwrap();
+        let told = told.into_inner();
+        assert_eq!((told.first(), told.last()), (Some(&(0, 4)), Some(&(4, 4))));
         assert_eq!(std::fs::read(&file).unwrap(), b"data");
         assert_eq!(serve.join().unwrap(), "GET /Skyrim's%20Paraglider%20-%20ONE%203.0.7z?md5=x HTTP/1.1");
     }

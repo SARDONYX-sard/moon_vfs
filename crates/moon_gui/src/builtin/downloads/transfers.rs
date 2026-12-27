@@ -17,22 +17,12 @@ pub(super) fn transfers(ui: &mut Ui, p: &Palette, ctx: &mut PanelCtx<'_>) {
             let width = ui.available_width();
             ui.vertical(|ui| {
                 ui.set_width((width - 80.0).max(120.0));
-                ui.label(RichText::new(&transfer.name).color(p.text));
+                ui.label(RichText::new(transfer.task.text()).color(p.text));
                 match &transfer.error {
                     Some(error) => {
                         ui.label(RichText::new(tf(k::downloads::FAILED, &[("error", error)])).small().color(p.danger));
                     }
-                    None => {
-                        let mb = |b: u64| b as f64 / 1_048_576.0;
-                        let (fraction, text) = if transfer.total > 0 {
-                            let f = transfer.received as f32 / transfer.total as f32;
-                            (f, format!("{:.1} / {:.1} MB", mb(transfer.received), mb(transfer.total)))
-                        } else {
-                            (0.0, format!("{:.1} MB", mb(transfer.received)))
-                        };
-                        ui.add(egui::ProgressBar::new(fraction).desired_height(6.0));
-                        ui.label(RichText::new(text).small().color(p.text3));
-                    }
+                    None => crate::ui::task_line::show_wide(ui, &transfer.task),
                 }
             });
             if ui.add(Button::new(button).small().ghost()).clicked() {

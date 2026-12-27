@@ -213,7 +213,7 @@ impl Session {
     /// Not a Reloaded-II game, Reloaded-II not set up, or a file could not be placed (the
     /// mods placed until then are kept).
     pub fn import_reloaded(&mut self) -> crate::Result<usize> {
-        self.import_reloaded_with_progress(|_| {})
+        self.import_reloaded_with_progress(&|_| {})
     }
 
     /// Like [`Self::import_reloaded`], reporting each new mod and the final rescan.
@@ -222,7 +222,7 @@ impl Session {
     /// See [`Self::import_reloaded`].
     pub fn import_reloaded_with_progress(
         &mut self,
-        progress: impl FnMut(super::ImportProgress),
+        progress: &(dyn Fn(super::ImportProgress) + Sync),
     ) -> crate::Result<usize> {
         let fail = |what: String| crate::Error::Invalid(what);
         if !self.instance.game.reloaded {

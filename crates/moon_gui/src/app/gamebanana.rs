@@ -10,10 +10,12 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
+use moon_archive::Step;
 use moon_core::moon_reloaded::{app_config, curseforge as cf, gamebanana as gb};
 use rustc_hash::FxHashMap;
 
 use super::App;
+use crate::jobs::{Running, Task, Tasks, Unit};
 
 /// A picture: being fetched, shown, or not to be had.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,9 +28,9 @@ pub(crate) enum Picture {
 /// A download of the window.
 #[derive(Debug)]
 pub(crate) struct Download {
-    pub name: String,
-    pub done: u64,
-    pub total: u64,
+    pub task: Arc<Task>,
+    /// Ends the task when dropped.
+    running: Option<Running>,
     /// The archive, or why it failed; `None` while it runs.
     pub result: Option<Result<PathBuf, String>>,
     /// Handed to the install dialog already.
@@ -66,6 +68,8 @@ pub(crate) struct Banana {
     /// The preview picture shown large.
     pub picture: usize,
     pub downloads_dir: PathBuf,
+    /// Where its downloads run.
+    tasks: Tasks,
     pub shared: Arc<Mutex<Shared>>,
     /// Descriptions in the UI's language (see `translate`).
     pub translator: super::translate::Translator,
@@ -103,6 +107,7 @@ impl App {
             selected: None,
             picture: 0,
             downloads_dir,
+            tasks: self.jobs.tasks.clone(),
             shared: Arc::default(),
             translator: super::translate::Translator::default(),
             target: String::new(),
@@ -235,26 +240,32 @@ impl Banana {
 
     /// Download `file` into the downloads folder.
     pub(crate) fn download(&self, ctx: &egui::Context, file: &gb::File) {
+        let running = self.tasks.start_counting(file.name.clone(), Unit::Download);
+        let task = Arc::clone(&running.task);
         let index = {
             let mut shared = lock(&self.shared);
             shared.downloads.push(Download {
-                name: file.name.clone(),
-                done: 0,
-                total: file.size,
+                task: Arc::clone(&task),
+                running: Some(running),
                 result: None,
                 handled: false,
             });
             shared.downloads.len().saturating_sub(1)
         };
         let (shared, ctx) = (self.shared.clone(), ctx.clone());
+        let total = file.size;
         let (url, dest) = (file.url.clone(), self.downloads_dir.join(safe_name(&file.name)));
         let _ = std::thread::Builder::new().name("gamebanana-download".into()).spawn(move || {
             let progress = |done: u64| {
-                lock(&shared).downloads[index].done = done;
+                task.report(Step { bytes: done, total_bytes: total, ..Step::default() });
                 ctx.request_repaint();
             };
             let result = fetch_to(&url, &dest, progress);
-            lock(&shared).downloads[index].result = Some(result.map(|()| dest));
+            {
+                let download = &mut lock(&shared).downloads[index];
+                download.running = None;
+                download.result = Some(result.map(|()| dest));
+            }
             ctx.request_repaint();
         });
     }
@@ -317,6 +328,7 @@ fn fetch_to(url: &str, dest: &Path, progress: impl Fn(u64)) -> Result<(), String
     let mut file = std::fs::File::create(&part).map_err(|e| fail(&e))?;
     let mut buffer = vec![0u8; 256 * 1024];
     let mut done = 0u64;
+    progress(done);
     loop {
         let n = reader.read(&mut buffer).map_err(|e| fail(&e))?;
         if n == 0 {

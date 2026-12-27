@@ -109,7 +109,7 @@ impl Session {
     /// Not a Flagrum game, Flagrum not found, or a file could not be placed (the mods placed
     /// until then are kept).
     pub fn import_flagrum(&mut self) -> crate::Result<usize> {
-        self.import_flagrum_with_progress(|_| {})
+        self.import_flagrum_with_progress(&|_| {})
     }
 
     /// Like [`Self::import_flagrum`], reporting each new mod and the final rescan.
@@ -118,7 +118,7 @@ impl Session {
     /// See [`Self::import_flagrum`].
     pub fn import_flagrum_with_progress(
         &mut self,
-        progress: impl FnMut(super::ImportProgress),
+        progress: &(dyn Fn(super::ImportProgress) + Sync),
     ) -> crate::Result<usize> {
         let fail = |what: String| crate::Error::Invalid(what);
         if !self.instance.game.flagrum {

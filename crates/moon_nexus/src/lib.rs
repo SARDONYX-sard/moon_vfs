@@ -20,7 +20,7 @@ mod update;
 pub use self::{
     api::{DownloadLink, FileInfo, FileUpdate, GameInfo, Md5Match, ModFiles, ModInfo, User},
     client::{Client, RateLimit},
-    download::{Downloaded, Progress},
+    download::{Downloaded, Progress, Report},
     md5::md5_file,
     nxm::NxmLink,
     update::{Installed, Plan, Reason},

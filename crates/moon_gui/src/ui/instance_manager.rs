@@ -108,7 +108,7 @@ impl App {
             }
         });
         // Deleting an instance's folders can take minutes, and this window covers the status bar.
-        if let Some((task, others)) = self.jobs.tasks.current() {
+        if let Some((task, others)) = self.jobs.tasks.working() {
             ui.horizontal(|ui| super::task_line::show(ui, &task, others, ui.available_width()));
         }
         if let Some(candidates) = &m.candidates {

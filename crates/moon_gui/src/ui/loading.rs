@@ -41,7 +41,7 @@ impl App {
         let p = Palette::get(&self.ctx);
         ui.horizontal(|ui| {
             // How far the scan is; nothing is known yet of what comes before it.
-            if let Some((task, others)) = self.jobs.tasks.current() {
+            if let Some((task, others)) = self.jobs.tasks.working() {
                 super::task_line::show(ui, &task, others, ui.available_width());
             } else {
                 ui.add(egui::Spinner::new());

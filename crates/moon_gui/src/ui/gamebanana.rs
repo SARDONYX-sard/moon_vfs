@@ -229,12 +229,10 @@ fn downloads(ui: &mut Ui, banana: &Banana) {
     for d in running {
         ui.horizontal(|ui| match &d.result {
             None => {
-                let fraction = if d.total > 0 { d.done as f32 / d.total as f32 } else { 0.0 };
-                ui.add(egui::ProgressBar::new(fraction.min(1.0)).desired_width(220.0).show_percentage());
-                ui.label(tf(k::gamebanana::DOWNLOADING, &[("name", &d.name)]));
+                super::task_line::show(ui, &d.task, 0, ui.available_width());
             }
             Some(Err(e)) => {
-                ui.colored_label(Palette::get(ui.ctx()).warn, format!("{}: {e}", d.name));
+                ui.colored_label(Palette::get(ui.ctx()).warn, format!("{}: {e}", d.task.text()));
             }
             Some(Ok(_)) => {}
         });
