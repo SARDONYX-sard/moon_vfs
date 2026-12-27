@@ -80,6 +80,10 @@ impl Menu {
                 command(Divider),
                 command(CheckSelected),
                 command(UpdateSelected),
+                command(IgnoreUpdate),
+                command(UnignoreUpdate),
+                command(PinVersion),
+                command(UnpinVersion),
                 command(Nexus),
                 ModMenuItem::Submenu {
                     title: "@more".into(),
@@ -186,6 +190,10 @@ impl Menu {
                 Information,
                 CheckSelected,
                 UpdateSelected,
+                IgnoreUpdate,
+                UnignoreUpdate,
+                PinVersion,
+                UnpinVersion,
                 Website,
                 Nexus,
                 QueryInfo,
@@ -354,6 +362,10 @@ commands! {
     Information => "information", k::mods::INFORMATION;
     CheckSelected => "check_selected", k::mods::CHECK_UPDATE_SELECTED;
     UpdateSelected => "update_selected", k::mods::UPDATE_SELECTED;
+    IgnoreUpdate => "ignore_update", k::mods::IGNORE_UPDATE;
+    UnignoreUpdate => "unignore_update", k::mods::UNIGNORE_UPDATE;
+    PinVersion => "pin_version", k::mods::PIN_VERSION;
+    UnpinVersion => "unpin_version", k::mods::UNPIN_VERSION;
     Website => "website", k::mods::VISIT_WEB_PAGE;
     Nexus => "nexus", k::mods::VISIT_ON_NEXUS;
     QueryInfo => "query_info", k::nexus::QUERY_INFO;

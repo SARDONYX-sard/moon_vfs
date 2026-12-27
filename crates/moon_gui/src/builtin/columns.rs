@@ -290,16 +290,22 @@ impl Column for Version {
     }
 
     fn cell(&self, ui: &mut Ui, row: &RowCtx<'_>) -> Option<RowAction> {
-        let meta = row.session.meta(row.entry.id).filter(|m| !m.version.is_empty())?;
+        let meta = row.session.meta(row.entry.id).filter(|m| m.pinned || !m.version.is_empty())?;
         let p = Palette::get(ui.ctx());
         // MO2's red version: Nexus has a newer one.
         let update = meta.update_available();
         let color = if update { p.danger } else { p.ok };
+        if meta.pinned {
+            ui.add(crate::ui::icons::Icon::Lock.image().fit_to_exact_size(egui::Vec2::splat(12.0)))
+                .on_hover_text(t(k::mods::PINNED_HINT));
+        }
         let label =
             egui::Label::new(egui::RichText::new(&meta.version).small().color(color)).selectable(false).truncate();
         let response = ui.add(label);
         if update {
             response.on_hover_text(tf(k::mods::NEWER_ON_NEXUS, &[("version", &meta.newest_version)]));
+        } else if meta.update_ignored() {
+            response.on_hover_text(tf(k::mods::IGNORED_HINT, &[("version", &meta.newest_version)]));
         }
         None
     }

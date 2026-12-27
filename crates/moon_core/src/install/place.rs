@@ -121,10 +121,12 @@ impl Extracted {
     fn put(&self, from: &Path, guess: &Guess, on: OnExisting) -> Result<PathBuf> {
         let name = validate_name(&guess.name)?;
         let target = self.mods_dir.join(name);
+        let mut kept = None;
         if target.exists() {
             match on {
                 OnExisting::Refuse => return Err(Error::Invalid(format!("mod `{name}` already exists"))),
                 OnExisting::Replace => {
+                    kept = Some(ModMeta::read(&target));
                     trash::delete(&target).map_err(|e| Error::Invalid(format!("{}: {e}", target.display())))?;
                 }
                 OnExisting::Merge => {
@@ -138,6 +140,11 @@ impl Extracted {
             }
         }
         std::fs::rename(from, &target).at(from)?;
+        // A reinstall is no reason to update the mod after all.
+        if let Some(old) = kept.filter(|m| m.pinned || !m.ignored_version.is_empty()) {
+            ModMeta { pinned: old.pinned, ignored_version: old.ignored_version, ..ModMeta::read(&target) }
+                .write(&target)?;
+        }
         Ok(target)
     }
 

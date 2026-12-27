@@ -7,7 +7,7 @@
 use std::{collections::hash_map::Entry, path::PathBuf};
 
 use moon_core::{
-    ModId,
+    ModId, ModMeta,
     install::{Guess, OnExisting, download_meta, installed_files},
 };
 use moon_i18n::{k, t, tf};
@@ -15,6 +15,41 @@ use moon_nexus::{Error, FileInfo, Installed, NxmLink, Plan, Reason};
 
 use super::{Action, App};
 use crate::jobs::Done;
+
+/// What the user decides about a mod's updates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UpdateRule {
+    /// Skip the version on Nexus now; a later one is told again.
+    Ignore,
+    Unignore,
+    /// Keep the installed version, whatever comes.
+    Pin,
+    Unpin,
+}
+
+impl UpdateRule {
+    /// Whether the rule changes something for a mod: what the menu offers.
+    pub(crate) fn fits(self, meta: &ModMeta) -> bool {
+        match self {
+            Self::Ignore => meta.update_available(),
+            Self::Unignore => meta.update_ignored() && !meta.pinned,
+            Self::Pin => meta.nexus_id.is_some() && !meta.pinned,
+            Self::Unpin => meta.pinned,
+        }
+    }
+
+    pub(super) fn apply(self, meta: &mut ModMeta) {
+        if !self.fits(meta) {
+            return;
+        }
+        match self {
+            Self::Ignore => meta.ignored_version.clone_from(&meta.newest_version),
+            Self::Unignore => meta.ignored_version.clear(),
+            Self::Pin => meta.pinned = true,
+            Self::Unpin => meta.pinned = false,
+        }
+    }
+}
 
 /// A mod to look up.
 struct Candidate {
@@ -147,7 +182,7 @@ impl App {
             .entries()
             .iter()
             .filter_map(|e| {
-                let meta = session.meta(e.id)?;
+                let meta = session.meta(e.id).filter(|m| !m.pinned)?;
                 let wanted = only.map_or_else(|| meta.update_available(), |ids| ids.contains(&e.id));
                 let nexus_id = meta.nexus_id.filter(|_| wanted)?;
                 // MO2 stores a file name (in the downloads folder) or a full path; `join` takes both.
@@ -253,11 +288,11 @@ impl App {
 
     fn install_update(&mut self, update: Update, archive: PathBuf) {
         let Some(session) = &self.session else { return };
-        // Removed or renamed during the download: do not bring it back under the old name.
+        // Removed, renamed or pinned during the download: do not go against that.
         let same = session
             .mods()
             .find(&update.name)
-            .is_some_and(|e| session.meta(e.id).is_some_and(|m| m.nexus_id == Some(update.nexus_id)));
+            .is_some_and(|e| session.meta(e.id).is_some_and(|m| !m.pinned && m.nexus_id == Some(update.nexus_id)));
         if !same {
             return self.error(tf(k::mod_updates::MOD_GONE, &[("name", &update.name)]));
         }
@@ -338,6 +373,24 @@ mod tests {
         assert!(updates.take_ready("other").is_none());
         let (update, archive) = updates.take_ready("I").unwrap();
         assert_eq!((update.name.as_str(), archive), ("M10", PathBuf::from("a.7z")));
+    }
+
+    #[test]
+    fn rules_change_only_the_mods_they_fit() {
+        let mut meta =
+            ModMeta { nexus_id: Some(1), version: "1".into(), newest_version: "2".into(), ..ModMeta::default() };
+        UpdateRule::Unignore.apply(&mut meta);
+        UpdateRule::Ignore.apply(&mut meta);
+        assert!(meta.update_ignored() && !UpdateRule::Ignore.fits(&meta));
+        UpdateRule::Pin.apply(&mut meta);
+        assert!(meta.pinned && !UpdateRule::Unignore.fits(&meta) && !UpdateRule::Pin.fits(&meta));
+        UpdateRule::Unpin.apply(&mut meta);
+        UpdateRule::Unignore.apply(&mut meta);
+        assert!(meta.update_available());
+
+        let mut latest = ModMeta { newest_version: "1".into(), ..meta };
+        UpdateRule::Ignore.apply(&mut latest);
+        assert_eq!(latest.ignored_version, "");
     }
 
     #[test]

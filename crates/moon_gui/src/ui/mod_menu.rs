@@ -12,6 +12,7 @@ pub(crate) mod layout;
 use layout::lua_action;
 pub(super) use layout::{Command, Menu};
 
+use crate::app::mod_updates::UpdateRule;
 use crate::{
     app::{Action, Manage, ModTool, SendTo},
     ui::{
@@ -214,6 +215,16 @@ pub(crate) fn row(
     out.pop()
 }
 
+const fn update_rule(command: Command) -> Option<UpdateRule> {
+    Some(match command {
+        Command::IgnoreUpdate => UpdateRule::Ignore,
+        Command::UnignoreUpdate => UpdateRule::Unignore,
+        Command::PinVersion => UpdateRule::Pin,
+        Command::UnpinVersion => UpdateRule::Unpin,
+        _ => return None,
+    })
+}
+
 struct RowMenu<'a> {
     session: &'a Session,
     entry: &'a ModEntry,
@@ -238,7 +249,16 @@ impl RowMenu<'_> {
             RestoreHidden => {
                 self.ids.iter().any(|&id| session.files(id).is_some_and(|files| !files.hidden().is_empty()))
             }
-            CheckSelected | UpdateSelected => {
+            UpdateSelected => {
+                has_nexus
+                    && self.ids.iter().any(|&id| session.meta(id).is_some_and(|m| m.nexus_id.is_some() && !m.pinned))
+            }
+            IgnoreUpdate | UnignoreUpdate | PinVersion | UnpinVersion => {
+                has_nexus
+                    && update_rule(command)
+                        .is_some_and(|rule| self.ids.iter().any(|&id| session.meta(id).is_some_and(|m| rule.fits(m))))
+            }
+            CheckSelected => {
                 has_nexus && self.ids.iter().any(|&id| session.meta(id).is_some_and(|meta| meta.nexus_id.is_some()))
             }
             Website => session.meta(id).is_some_and(|meta| meta.web_page().is_some()),
@@ -276,6 +296,9 @@ impl RowMenu<'_> {
             Backup => Action::ModTool(ModTool::Backup(id)),
             OpenFolder => Action::Manage(Manage::OpenPath(self.session.mod_dir(&self.entry.dir_name()))),
             ReloadedSettings => Action::ReloadedSettings(id),
+            IgnoreUpdate | UnignoreUpdate | PinVersion | UnpinVersion => {
+                Action::Manage(Manage::SetUpdateRule(self.ids.clone(), update_rule(command)?))
+            }
             Information => Action::ModInfo(id),
             _ => return None,
         })

@@ -20,6 +20,8 @@ use crate::{
 
 pub const META_FILE: &str = "meta.ini";
 const GENERAL: &str = "General";
+/// Ours: MO2 has no such state, and keeps keys it does not know.
+const PINNED: &str = "moonPinned";
 
 /// What the grid and the info dialog show of a mod.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -32,6 +34,11 @@ pub struct ModMeta {
     pub nexus_id: Option<u64>,
     /// The latest version on Nexus at the last update check (MO2's `newestVersion`).
     pub newest_version: String,
+    /// The version on Nexus the user does not want (MO2's `ignoredVersion`): a later one is
+    /// told again.
+    pub ignored_version: String,
+    /// The installed version stays: no update is told or installed until this is taken back.
+    pub pinned: bool,
     /// The archive the mod was installed from (file name in the downloads directory).
     pub installation_file: String,
     /// Separator color (MO2's `color`).
@@ -53,6 +60,8 @@ impl ModMeta {
             notes: get("notes"),
             nexus_id: get("modid").parse().ok().filter(|&id| id > 0),
             newest_version: get("newestVersion"),
+            ignored_version: get("ignoredVersion"),
+            pinned: get(PINNED) == "true",
             installation_file: get("installationFile"),
             color: ini.get_raw(GENERAL, "color").and_then(decode_color),
             // MO2 keeps an unused URL with the flag off: only a flagged one counts.
@@ -68,8 +77,18 @@ impl ModMeta {
         (scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https")).then_some(url)
     }
 
-    /// Nexus has a newer version than the installed one (MO2 shows the version in red).
+    /// Nexus has a newer version than the installed one that the user wants to hear of (MO2
+    /// shows the version in red).
     pub fn update_available(&self) -> bool {
+        !self.pinned && !self.update_ignored() && self.newer_known()
+    }
+
+    /// The newer version is the one the user ignores.
+    pub fn update_ignored(&self) -> bool {
+        !self.ignored_version.is_empty() && self.ignored_version == self.newest_version && self.newer_known()
+    }
+
+    fn newer_known(&self) -> bool {
         crate::version::is_newer(&self.newest_version, &self.version)
     }
 
@@ -89,6 +108,13 @@ impl ModMeta {
         ini.set(GENERAL, "notes", &self.notes);
         ini.set(GENERAL, "modid", &self.nexus_id.unwrap_or(0).to_string());
         ini.set(GENERAL, "newestVersion", &self.newest_version);
+        // Only where it says something, or says it no longer: most mods have neither.
+        if !self.ignored_version.is_empty() || ini.get(GENERAL, "ignoredVersion").is_some() {
+            ini.set(GENERAL, "ignoredVersion", &self.ignored_version);
+        }
+        if self.pinned || ini.get(GENERAL, PINNED).is_some() {
+            ini.set(GENERAL, PINNED, if self.pinned { "true" } else { "false" });
+        }
         ini.set(GENERAL, "installationFile", &self.installation_file);
         ini.set(GENERAL, "hasCustomURL", if self.custom_url.trim().is_empty() { "false" } else { "true" });
         if !self.custom_url.trim().is_empty() {
@@ -201,6 +227,30 @@ mod tests {
         let text = std::fs::read_to_string(dir.path().join(META_FILE)).unwrap();
         assert!(text.contains("gameName=SkyrimSE"));
         assert_eq!(ModMeta::read(dir.path()), meta);
+    }
+
+    #[test]
+    fn an_ignored_version_is_told_again_when_a_later_one_comes_but_a_pin_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(META_FILE), "[General]\nversion=1.0\nnewestVersion=1.1\n").unwrap();
+        let mut meta = ModMeta::read(dir.path());
+        assert!(meta.update_available() && !meta.update_ignored());
+
+        meta.ignored_version.clone_from(&meta.newest_version);
+        meta.write(dir.path()).unwrap();
+        meta = ModMeta::read(dir.path());
+        assert!(meta.update_ignored() && !meta.update_available());
+        meta.newest_version = "1.2".into();
+        assert!(meta.update_available() && !meta.update_ignored());
+
+        meta.pinned = true;
+        meta.write(dir.path()).unwrap();
+        meta = ModMeta::read(dir.path());
+        assert!(meta.pinned && !meta.update_available());
+        (meta.pinned, meta.ignored_version) = (false, String::new());
+        meta.write(dir.path()).unwrap();
+        assert_eq!(ModMeta::read(dir.path()), meta);
+        assert!(meta.update_available());
     }
 
     #[test]

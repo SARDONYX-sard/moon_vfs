@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use moon_core::{BackupKind, Disposal, ModId, ModKind, Side};
 
 use super::App;
+use super::mod_updates::UpdateRule;
 use crate::plugin_api::Request;
 
 /// A management request.
@@ -22,6 +23,7 @@ pub(crate) enum Manage {
     Rename(ModId, String),
     Remove(Vec<ModId>, Disposal),
     SetColor(ModId, Option<[u8; 3]>),
+    SetUpdateRule(Vec<ModId>, UpdateRule),
     /// Replace a mod's meta data (version, notes, ...) from the information window.
     SetMeta(ModId, Box<moon_core::ModMeta>),
     /// Regular mods targeted by the header checkbox at the time of the click.
@@ -286,6 +288,16 @@ impl App {
                 let mut meta = s.meta(id).cloned().unwrap_or_default();
                 meta.color = color;
                 s.set_meta(id, meta).map(|()| String::new())
+            }),
+            Manage::SetUpdateRule(ids, rule) => self.with_session(|s| {
+                for id in ids {
+                    let Some(mut meta) = s.meta(id).cloned() else { continue };
+                    rule.apply(&mut meta);
+                    if s.meta(id) != Some(&meta) {
+                        s.set_meta(id, meta)?;
+                    }
+                }
+                Ok(String::new())
             }),
             Manage::SetAllVisible(ids, enabled) => self.with_session(|s| {
                 s.edit(|list| list.set_enabled(&ids, enabled));
