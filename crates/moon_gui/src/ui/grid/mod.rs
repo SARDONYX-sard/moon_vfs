@@ -20,6 +20,7 @@ use moon_grid::{Selection, SortValue, ViewState, can_drag, visible_rows};
 use moon_i18n::{k, tf};
 
 use crate::app::{Action, Drag};
+use crate::ui::row_scroll;
 
 pub(crate) const ROW_H: f32 = 22.0;
 
@@ -204,18 +205,8 @@ impl Grid<'_> {
         // `show_rows` adds the spacing to the row height: it must be zero before the call, or
         // the scroll range drifts from the rows drawn.
         ui.spacing_mut().item_spacing.y = 0.0;
-        let mut area = ScrollArea::vertical().id_salt("mod_grid").auto_shrink(false);
-        if let Some(row) = cache.jump.take() {
-            // Centred in the view, as far as the list allows. An offset past the end makes
-            // the scroll area snap back on the next frame (a visible bounce at the bottom
-            // rows): it is clamped to the scrollable range here.
-            #[expect(clippy::cast_precision_loss, reason = "row counts, far below 2^24")]
-            let (y, max) = (
-                (row as f32 + 0.5).mul_add(ROW_H, -ui.available_height() / 2.0),
-                (cache.rows.len() as f32).mul_add(ROW_H, -ui.available_height()),
-            );
-            area = area.vertical_scroll_offset(y.min(max).max(0.0));
-        }
+        let area = ScrollArea::vertical().id_salt("mod_grid").auto_shrink(false);
+        let jump = cache.jump.take();
         let (hovered, dropped) = ui.input(|i| {
             let archive = |p: &Option<std::path::PathBuf>| {
                 p.as_deref().is_some_and(|p| moon_archive::is_archive(p) || p.is_dir())
@@ -224,7 +215,7 @@ impl Grid<'_> {
         });
         let files_dragged = hovered && draggable;
         let links = &cache.links;
-        let body = area.show_rows(ui, ROW_H, cache.rows.len(), |ui, range| {
+        let body = row_scroll::show_rows(ui, area, ROW_H, cache.rows.len(), jump, |ui, range| {
             for (slot, &index) in cache.rows[range.clone()].iter().enumerate() {
                 let entry = &session.mods().entries()[index];
                 let configurable = session.instance.game.reloaded

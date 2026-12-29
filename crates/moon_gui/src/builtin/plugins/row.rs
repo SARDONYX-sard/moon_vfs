@@ -373,6 +373,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "a fixed offset in each frame, no jump")]
     fn drop_in_last_two_slots_after_scrolling() {
         use egui::{Event, PointerButton, RawInput};
         let ctx = egui::Context::default();

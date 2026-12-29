@@ -389,6 +389,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "a fixed offset in each frame, no jump")]
     fn viewport_tracks_the_window_and_scrolls_on_both_axes() {
         let ctx = Context::default();
         let frame = |width, content, offset| {

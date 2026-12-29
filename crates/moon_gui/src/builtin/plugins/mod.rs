@@ -237,13 +237,6 @@ impl PluginsPanel {
     }
 }
 
-/// The scroll offset with row `row` of `rows` in the middle of a list `height` high. Kept in the
-/// scrollable range: past it, the list would jump back in the next frame.
-fn offset_of(row: usize, rows: usize, height: f32) -> f32 {
-    let middle = (row as f32 + 0.5).mul_add(ROW, -height / 2.0);
-    middle.min((rows as f32).mul_add(ROW, -height)).max(0.0)
-}
-
 impl PluginsPanel {
     /// Order the shown plugin indexes by the header's column.
     fn sort_rows(&self, session: &Session, shown: &mut [usize], sort: SortBy) {
@@ -334,14 +327,12 @@ impl Panel for PluginsPanel {
         self.sort_rows(ctx.session, &mut shown, sort);
         let can_drag = sort == SortBy::new(row::PRIORITY, false);
         ui.spacing_mut().item_spacing.y = 0.0;
-        let mut area = ScrollArea::vertical().auto_shrink(false);
-        if let Some(key) = self.show.take() {
+        let center = self.show.take().and_then(|key| {
             let plugins = ctx.session.plugins().plugins();
-            if let Some(row) = shown.iter().position(|&i| plugins[i].key == key) {
-                area = area.vertical_scroll_offset(offset_of(row, shown.len(), ui.available_height()));
-            }
-        }
-        area.show_rows(ui, ROW, shown.len(), |ui, range| {
+            shown.iter().position(|&i| plugins[i].key == key)
+        });
+        let area = ScrollArea::vertical().auto_shrink(false);
+        crate::ui::row_scroll::show_rows(ui, area, ROW, shown.len(), center, |ui, range| {
             stripes::paint(ui, &p, stripes::List::Plugins, range.clone(), ROW);
             if list::select_all(ui) {
                 let plugins = ctx.session.plugins().plugins();
@@ -393,15 +384,6 @@ mod tests {
         panel.select_row("b", ["b"].into_iter().map(String::from), false, true);
         assert_eq!(panel.selected.len(), 1);
         assert!(panel.selected.contains("b"));
-    }
-
-    #[test]
-    fn a_shown_plugin_is_in_the_middle_as_far_as_the_list_allows() {
-        let height = 10.0 * ROW;
-        assert_eq!(offset_of(2, 100, height), 0.0);
-        assert_eq!(offset_of(50, 100, height), 45.5 * ROW);
-        assert_eq!(offset_of(99, 100, height), 90.0 * ROW);
-        assert_eq!(offset_of(3, 5, height), 0.0, "a list shorter than the view does not scroll");
     }
 
     #[test]
