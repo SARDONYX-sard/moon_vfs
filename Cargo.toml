@@ -47,9 +47,10 @@ dds               = { version = "0.2.0", default-features = false }
 # Counts heap allocations in the ignored `alloc_profile` test of moon_gui.
 dhat              = "0.3.3"
 dirs              = "7.0.0"
-# Pin both crates together so the INI editor and the app share one egui_glass.
-egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "4799405200e9490dab626e5aaf8df39d95dc2db4", features = ["vim"] }
-egui_glass       = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "4799405200e9490dab626e5aaf8df39d95dc2db4" }
+# Pin these crates together so the INI editor and the app share one egui_glass.
+egui_code_editor = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "85d4575dbf3226d63c94ce10f5bbbaf47621f386", features = ["vim"] }
+egui_glass       = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "85d4575dbf3226d63c94ce10f5bbbaf47621f386" }
+egui_widgets     = { git = "https://github.com/SARDONYX-sard/egui_widgets", rev = "85d4575dbf3226d63c94ce10f5bbbaf47621f386" }
 esplugin         = "6.1.4"
 flate2           = "1.1.11"
 encoding_rs      = "0.8.44"
