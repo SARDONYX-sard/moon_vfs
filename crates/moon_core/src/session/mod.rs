@@ -9,6 +9,7 @@ mod backup;
 pub(crate) use self::backup::backup_ns;
 mod conflicts;
 mod content;
+mod delete_files;
 pub use content::ContentKind;
 mod export;
 mod flagrum;

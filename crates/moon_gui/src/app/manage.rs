@@ -53,6 +53,8 @@ pub(crate) enum Manage {
     /// See [`Request::MoveFile`].
     MoveFile(Option<ModId>, String, String),
     UnhideFiles(ModId, Vec<String>),
+    /// Remove a file or folder of a mod (`None`: of the overwrite directory) from the disk.
+    DeleteFile(Option<ModId>, String, Disposal),
     /// MO2's "Restore hidden files" of these mods.
     RestoreHidden(Vec<ModId>),
     Backup(BackupKind),
@@ -79,6 +81,14 @@ pub(crate) enum SendTo {
     FirstConflict,
     /// After the highest priority mod the selection shares a file with.
     LastConflict,
+}
+
+/// The message for files removed this way.
+const fn files_gone(how: Disposal) -> moon_i18n::Key {
+    match how {
+        Disposal::RecycleBin => k::status::MOVED_FILES_TO_BIN,
+        Disposal::Permanent => k::status::DELETED_FILES,
+    }
 }
 
 impl App {
@@ -230,6 +240,8 @@ impl App {
                 let folder = if to.is_empty() { t(k::mod_files::TOP_FOLDER) } else { &to };
                 s.move_file(id, &from, &to).map(|()| tf(k::status::MOVED_FILE, &[("name", &from), ("folder", folder)]))
             }),
+            Manage::DeleteFile(id, rel, how) => self
+                .with_session(|s| s.delete_file(id, &rel, how).map(|n| tf(files_gone(how), &[("n", &n.to_string())]))),
             Manage::RestoreHidden(ids) => self.with_session(|s| {
                 s.restore_hidden(&ids).map(|n| tf(k::status::RESTORED_HIDDEN, &[("n", &n.to_string())]))
             }),
@@ -274,13 +286,9 @@ impl App {
                 let name = s.mods().get(id).map(|e| e.name.clone()).unwrap_or_default();
                 s.move_overwrite_to(id).map(|()| tf(k::status::OVERWRITE_MOVED, &[("name", &name)]))
             }),
-            Manage::ClearOverwrite(how) => self.with_session(|s| {
-                let done = match how {
-                    Disposal::RecycleBin => k::status::MOVED_FILES_TO_BIN,
-                    Disposal::Permanent => k::status::DELETED_FILES,
-                };
-                s.clear_overwrite(how).map(|n| tf(done, &[("n", &n.to_string())]))
-            }),
+            Manage::ClearOverwrite(how) => {
+                self.with_session(|s| s.clear_overwrite(how).map(|n| tf(files_gone(how), &[("n", &n.to_string())])))
+            }
             Manage::SetMeta(id, meta) => {
                 self.with_session(|s| s.set_meta(id, *meta).map(|()| t(k::status::SAVED).to_owned()))
             }
@@ -408,6 +416,7 @@ impl App {
             }
             Request::HideFiles(id, rels) => self.manage(Manage::HideFiles(id, rels)),
             Request::UnhideFiles(id, rels) => self.manage(Manage::UnhideFiles(id, rels)),
+            Request::DeleteFile(id, rel) => self.ask_delete_file(id, rel),
             Request::MoveFile(id, from, to) => self.manage(Manage::MoveFile(id, from, to)),
             Request::EnableMods(ids) => self.edit(|m| m.set_enabled(&ids, true)),
             Request::SetPluginsEnabled(names, enabled) => {
@@ -438,6 +447,19 @@ impl App {
                 Err(e) => self.error(format!("{}: {e}", path.display())),
             },
         }
+    }
+
+    /// Ask before a file or folder leaves the disk; a folder's files are listed.
+    fn ask_delete_file(&mut self, id: Option<ModId>, rel: String) {
+        use crate::ui::{
+            dialogs::Dialog,
+            remove_dialog::{Removal, Remove},
+        };
+        let Some(session) = &self.session else { return };
+        let files = session.files_at(id, &rel);
+        let names = if files == [rel.as_str()] { Vec::new() } else { files.into_iter().map(str::to_owned).collect() };
+        let title = t(k::mod_files::DELETE_TITLE);
+        self.dialog = Some(Dialog::Remove(Remove::new(title, rel.clone(), names, Removal::File(id, rel))));
     }
 
     /// Change the load order and store it; a failure goes to the status line.

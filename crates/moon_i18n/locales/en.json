@@ -882,6 +882,8 @@
     "unhide_all": "Un-hide all"
   },
   "mod_files": {
+    "delete": "Delete…",
+    "delete_title": "Delete files",
     "summary": "{files} files · overwrites {wins} · overwritten {loses}",
     "drop_at_top": "Drop here for the top folder",
     "move_to": "{name} → {folder}",

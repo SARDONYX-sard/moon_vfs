@@ -880,6 +880,8 @@
     "unhide_all": "すべて再表示"
   },
   "mod_files": {
+    "delete": "削除…",
+    "delete_title": "ファイルの削除",
     "summary": "{files} ファイル · 上書き {wins} · 上書きされた {loses}",
     "drop_at_top": "ここにドロップで一番上のフォルダーへ",
     "move_to": "{name} → {folder}",

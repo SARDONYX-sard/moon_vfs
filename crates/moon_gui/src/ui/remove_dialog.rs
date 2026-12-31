@@ -1,4 +1,4 @@
-//! The question before mods or the overwrite's files leave the disk: what goes, and whether to
+//! The question before mods or files leave the disk: what goes, and whether to
 //! the recycle bin or for good.
 
 use egui::{Key, Response, RichText, ScrollArea, Shape, Ui};
@@ -18,6 +18,8 @@ const NAMES_HEIGHT: f32 = 160.0;
 pub(crate) enum Removal {
     Mods(Vec<ModId>),
     Overwrite,
+    /// A file or folder of a mod (`None`: of the overwrite directory).
+    File(Option<ModId>, String),
 }
 
 #[derive(Debug, Clone)]
@@ -33,7 +35,7 @@ pub(crate) struct Remove {
 }
 
 impl Remove {
-    pub(super) const fn new(title: &'static str, what: String, names: Vec<String>, removal: Removal) -> Self {
+    pub(crate) const fn new(title: &'static str, what: String, names: Vec<String>, removal: Removal) -> Self {
         Self { title, what, names, removal, how: Disposal::RecycleBin }
     }
 
@@ -68,6 +70,7 @@ impl Remove {
         match self.removal {
             Removal::Mods(ids) => Manage::Remove(ids, self.how),
             Removal::Overwrite => Manage::ClearOverwrite(self.how),
+            Removal::File(id, rel) => Manage::DeleteFile(id, rel, self.how),
         }
     }
 }

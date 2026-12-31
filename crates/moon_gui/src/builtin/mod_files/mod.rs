@@ -1,6 +1,6 @@
 //! The Files tab: every file of the selected mod (or of the overwrite directory) with its
 //! conflict state, the mods on the other side, and the per-path menu of the mod information
-//! window (open, reveal, hide, unhide, open the winning copy, go to the winner). Replaces
+//! window (open, reveal, hide, unhide, delete, open the winning copy, go to the winner). Replaces
 //! separate "conflicts" and "files" tabs: both answered the same question, which file of
 //! this mod is used. A file or folder dragged onto a folder moves there.
 //!

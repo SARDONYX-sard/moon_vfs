@@ -22,6 +22,15 @@ fn item(ui: &mut Ui, ctx: &mut FileCtx<'_>, label: &str, request: Request) {
     }
 }
 
+/// The last entry of a row's menu: asks first, and whether to the recycle bin or for good.
+fn delete_item(ui: &mut Ui, ctx: &mut FileCtx<'_>, target: Target, rel: &str) {
+    ui.separator();
+    if ui.add(MenuItem::new(t(k::mod_files::DELETE)).danger()).clicked() {
+        ctx.requests.push(Request::DeleteFile(target, rel.to_owned()));
+        ui.close();
+    }
+}
+
 fn fold_item(ui: &mut Ui, label: &str, fold: &mut Option<Fold>, value: Fold) {
     if ui.add(MenuItem::new(label)).clicked() {
         *fold = Some(value);
@@ -95,6 +104,7 @@ impl ModFilesPanel {
             item(ui, ctx, t(k::tree::OPEN_FOLDER), Request::OpenPath(path.clone()));
             item(ui, ctx, t(k::tree::REVEAL), Request::Reveal(path.clone()));
             copy_path_item(ui, t(k::tree::COPY_PATH), &[path]);
+            delete_item(ui, ctx, target, &d.rel);
         }));
     }
 }
@@ -144,6 +154,7 @@ pub(super) fn file_row(
     }
     response.context_menu(egui_glass::frost::menu_contents(|ui| {
         path_menu(ui, ctx, target, line);
+        delete_item(ui, ctx, target, &line.path);
         if tree {
             ui.separator();
             tree_menu(ui, fold);

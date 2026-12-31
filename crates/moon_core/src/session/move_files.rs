@@ -79,12 +79,7 @@ fn move_into(root: &Path, from: &str, to: &str) -> Result<()> {
         }
         Some(_) => return Err(Error::Invalid(format!("{target} exists already"))),
     }
-    // The tab lists folders by their files: nobody would see an empty one to delete it.
-    for parent in source_rel.ancestors().skip(1).take_while(|p| !p.as_os_str().is_empty()) {
-        if fs::remove_dir(root.join(parent)).is_err() {
-            break;
-        }
-    }
+    super::delete_files::remove_empty_parents(root, &source_rel);
     Ok(())
 }
 

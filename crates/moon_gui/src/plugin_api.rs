@@ -103,6 +103,8 @@ pub(crate) enum Request {
     /// Move a file or folder of a mod (`None`: of the overwrite directory) into another folder
     /// of it; an empty folder path is its root.
     MoveFile(Option<ModId>, String, String),
+    /// Ask to delete a file or folder of a mod (`None`: of the overwrite directory).
+    DeleteFile(Option<ModId>, String),
     /// Enable mods (a save's "Fix enabled mods"); applied before the requests after it.
     EnableMods(Vec<ModId>),
     /// Enable or disable plugins (`.esp`/`.esm`/`.esl`) by name.
