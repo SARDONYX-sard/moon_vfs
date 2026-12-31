@@ -29,7 +29,8 @@ chardetng.workspace         = true
 crossbeam-channel.workspace = true
 dds.workspace               = true
 dirs.workspace              = true
-eframe                      = { workspace = true, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
+# `links`: without it egui drops every click on a link, with only a log line.
+eframe                      = { workspace = true, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "wayland", "x11"] }
 egui.workspace              = true
 egui_code_editor.workspace  = true
 egui_extras.workspace       = true
