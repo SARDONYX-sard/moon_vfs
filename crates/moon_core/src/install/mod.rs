@@ -62,6 +62,11 @@ const DATA_NAMES: &[&str] = &[
     "r6",
     "red4ext",
     "plugins",
+    // Configs of powerofthree's frameworks.
+    "keyworditemdistributor",
+    "baseobjectswapper",
+    "animobjectswapper",
+    "craftingrecipedistributor",
 ];
 /// File extensions of game data at the root (plugins, archives).
 const DATA_EXTENSIONS: &[&str] = &["esp", "esm", "esl", "bsa", "ba2", "dll", "pak", "ini"];
