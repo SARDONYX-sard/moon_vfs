@@ -62,10 +62,19 @@ impl PluginsPanel {
                 None
             }
         });
-        if selected || hover || tint.is_some() {
-            let base = tint.unwrap_or(egui::Color32::TRANSPARENT).gamma_multiply(0.22);
+        // Only colored: a mod can have many plugins, so there is no one row to scroll to.
+        let of_picked_mod = plugin.origin.is_some_and(|id| ctx.selection.contains(&id));
+        if selected || hover || of_picked_mod || tint.is_some() {
+            let base = match tint {
+                Some(color) => color.gamma_multiply(0.22),
+                None if of_picked_mod => p.accent.gamma_multiply(0.14),
+                None => egui::Color32::TRANSPARENT,
+            };
             let fill = list_style::row_fill(&p, base, f32::from(hover), f32::from(selected));
             ui.painter().rect_filled(rect.shrink2(vec2(2.0, 0.5)), 6, fill);
+        }
+        if of_picked_mod {
+            ui.painter().rect_filled(mod_bar(rect), 1, p.accent);
         }
         let mut cells = Cells::new();
         // Checkbox, then the name in the rest of the first column.
@@ -281,6 +290,12 @@ impl PluginsPanel {
     }
 }
 
+/// The bar at the left of a plugin of the mods picked in the mod list. It tells such a row from a
+/// selected one, and still shows where a conflict or the selection colors the row.
+fn mod_bar(row: Rect) -> Rect {
+    Rect::from_min_size(pos2(row.left() + 2.0, row.top() + 3.0), vec2(3.0, row.height() - 6.0))
+}
+
 fn checkbox(ui: &mut Ui, p: &Palette, cell: Rect, name: &str, enabled: bool) -> bool {
     // Keep the full hit area without advancing the cursor of the virtualized list.
     let center = pos2(cell.left() + 9.0, cell.center().y);
@@ -346,6 +361,82 @@ mod tests {
             .drop_without_applying_deltas();
         }
         assert!(clicked);
+    }
+
+    /// Every plugin of the picked mods, and the list stays where it is.
+    #[test]
+    fn plugins_of_the_picked_mods_are_marked_without_a_jump() {
+        use crate::plugin_api::Panel as _;
+        use moon_core::{AppHome, GameRegistry, Instance, InstanceConfig, ModId, Session};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let home = AppHome::open(tmp.path().join("home")).unwrap();
+        let config = InstanceConfig::new("skyrimse", tmp.path().join("game"));
+        let instance = Instance::create(&home, &GameRegistry::default(), "I", config).unwrap();
+        // "Far" has the last plugins, which are out of view.
+        let far = (0..60).map(|i| ("Far", format!("z{i:02}.esp")));
+        let near = [("Two", "a.esp"), ("One", "b.esp"), ("Two", "c.esp")].map(|(m, f)| (m, f.to_owned()));
+        for (name, file) in near.into_iter().chain(far) {
+            let dir = instance.mods_dir().join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(file), "").unwrap();
+        }
+        let mut session = Session::open(instance, "Default").unwrap();
+        let ids: Vec<ModId> = session.mods().entries().iter().map(|e| e.id).collect();
+        session.edit(|list| list.set_enabled(&ids, true));
+        let names: Vec<String> = ["a.esp", "b.esp", "c.esp"].map(String::from).into();
+        session.edit_plugins(|list| list.move_to(&names, 0)).unwrap();
+
+        let ctx = egui::Context::default();
+        let mut panel = PluginsPanel::default();
+        let mut lists = moon_grid::ListViews::new();
+        // The marked rows, and the first plugin drawn.
+        let mut frame = |picked: &[&str]| {
+            let selection: Vec<ModId> = picked.iter().map(|name| session.mods().find(name).unwrap().id).collect();
+            let screen_rect = Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(600.0, 300.0)));
+            let out = ctx.run_ui(egui::RawInput { screen_rect, ..Default::default() }, |ui| {
+                let mut ctx = PanelCtx {
+                    follow_origin: false,
+                    plugin_records: false,
+                    session: &session,
+                    selection: &selection,
+                    overwrite: false,
+                    editor_vim: false,
+                    generation: 0,
+                    requests: &mut Vec::new(),
+                    lists: &mut lists,
+                    sorting_plugins: false,
+                    transfers: &[],
+                    downloads_finished: 0,
+                };
+                panel.ui(ui, &mut ctx);
+            });
+            let (mut bars, mut plugins) = (Vec::new(), Vec::new());
+            for shape in &out.shapes {
+                match &shape.shape {
+                    egui::Shape::Rect(r)
+                        if r.rect.size() == mod_bar(Rect::from_min_size(pos2(0.0, 0.0), vec2(9.0, ROW))).size() =>
+                    {
+                        bars.push(r.rect.center().y);
+                    }
+                    egui::Shape::Text(text) if text.galley.text().ends_with(".esp") => {
+                        plugins.push((text.visual_bounding_rect().center().y, text.galley.text().to_owned()));
+                    }
+                    _ => {}
+                }
+            }
+            out.drop_without_applying_deltas();
+            let first = plugins[0].1.clone();
+            plugins.retain(|(y, _)| bars.iter().any(|bar| (bar - y).abs() < ROW / 2.0));
+            (plugins.into_iter().map(|(_, name)| name).collect::<Vec<_>>(), first)
+        };
+        let expected = |names: &[&str]| (names.iter().map(|n| (*n).to_owned()).collect(), "a.esp".to_owned());
+        assert_eq!(frame(&[]), expected(&[]));
+        assert_eq!(frame(&["Two"]), expected(&["a.esp", "c.esp"]));
+        assert_eq!(frame(&["One", "Two"]), expected(&["a.esp", "b.esp", "c.esp"]));
+        for _ in 0..5 {
+            assert_eq!(frame(&["Far"]).1, "a.esp", "no jump");
+        }
     }
 
     #[test]

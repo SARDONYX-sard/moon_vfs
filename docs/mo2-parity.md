@@ -106,6 +106,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Sort button (LOOT)
 - [x] Load order backup: save, restore
 - [x] Active plugin counter
+- [x] Plugins of the mods selected in the mod list are highlighted, without scrolling
 - [x] Tooltip: origin, author, description, masters (loaded or missing), ESL / ESM
 - [x] Context menu: enable / disable selected and all, send to top / bottom, open origin
       in Explorer, select origin mod
