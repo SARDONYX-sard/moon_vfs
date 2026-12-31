@@ -62,7 +62,8 @@ pub(crate) enum Manage {
     RemoveBackup(BackupKind, String),
     /// MO2's overwrite row: make a mod of its content, move it into a mod, or clear it.
     ModFromOverwrite(String),
-    MoveOverwrite(ModId),
+    /// `None`: all of it; else one file or folder.
+    MoveOverwrite(ModId, Option<String>),
     ClearOverwrite(Disposal),
     /// Write the values of a JSON export into the store (Settings › Data).
     ImportStore(PathBuf),
@@ -282,10 +283,7 @@ impl App {
             Manage::ModFromOverwrite(name) => self.with_session(|s| {
                 s.create_mod_from_overwrite(&name).map(|_| tf(k::status::CREATED, &[("name", &name)]))
             }),
-            Manage::MoveOverwrite(id) => self.with_session(|s| {
-                let name = s.mods().get(id).map(|e| e.name.clone()).unwrap_or_default();
-                s.move_overwrite_to(id).map(|()| tf(k::status::OVERWRITE_MOVED, &[("name", &name)]))
-            }),
+            Manage::MoveOverwrite(id, rel) => self.move_overwrite(id, rel.as_deref()),
             Manage::ClearOverwrite(how) => {
                 self.with_session(|s| s.clear_overwrite(how).map(|n| tf(files_gone(how), &[("n", &n.to_string())])))
             }
@@ -417,6 +415,11 @@ impl App {
             }
             Request::HideFiles(id, rels) => self.manage(Manage::HideFiles(id, rels)),
             Request::UnhideFiles(id, rels) => self.manage(Manage::UnhideFiles(id, rels)),
+            Request::SendOverwrite(rel) => {
+                if let Some(session) = &self.session {
+                    self.dialog = Some(crate::ui::dialogs::Dialog::move_overwrite(session, &self.settings, Some(rel)));
+                }
+            }
             Request::DeleteFile(id, rel) => self.ask_delete_file(id, rel),
             Request::MoveFile(id, from, to) => self.manage(Manage::MoveFile(id, from, to)),
             Request::EnableMods(ids) => self.edit(|m| m.set_enabled(&ids, true)),
@@ -448,6 +451,22 @@ impl App {
                 Err(e) => self.error(format!("{}: {e}", path.display())),
             },
         }
+    }
+
+    /// Move the overwrite's content, or `rel` of it, into a mod, and remember that mod.
+    fn move_overwrite(&mut self, id: ModId, rel: Option<&str>) -> Result<String, String> {
+        let Some(session) = &self.session else { return Ok(String::new()) };
+        let Some(name) = session.mods().get(id).map(|e| e.name.clone()) else { return Ok(String::new()) };
+        let instance = session.instance.name().to_owned();
+        let moved = self.with_session(|s| match rel {
+            Some(rel) => s
+                .move_overwrite_path_to(id, rel)
+                .map(|()| tf(k::status::MOVED_FILE, &[("name", rel), ("folder", &name)])),
+            None => s.move_overwrite_to(id).map(|()| tf(k::status::OVERWRITE_MOVED, &[("name", &name)])),
+        })?;
+        self.settings.overwrite_mod.insert(instance, name);
+        self.actions.push(super::Action::SaveSettings);
+        Ok(moved)
     }
 
     /// Ask before a file or folder leaves the disk; a folder's files are listed.

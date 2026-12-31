@@ -884,6 +884,8 @@
     "unhide_all": "すべて再表示"
   },
   "mod_files": {
+    "send_to_mod": "Mod へ送る…",
+    "send_title": "Mod へ送る",
     "delete": "削除…",
     "delete_title": "ファイルの削除",
     "summary": "{files} ファイル · 上書き {wins} · 上書きされた {loses}",

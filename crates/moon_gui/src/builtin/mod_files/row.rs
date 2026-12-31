@@ -31,6 +31,14 @@ fn delete_item(ui: &mut Ui, ctx: &mut FileCtx<'_>, target: Target, rel: &str) {
     }
 }
 
+/// Files a tool wrote (a cache, often) go to the mod that keeps them; only the overwrite has it.
+fn send_item(ui: &mut Ui, ctx: &mut FileCtx<'_>, target: Target, rel: &str) {
+    if target.is_none() {
+        ui.separator();
+        item(ui, ctx, t(k::mod_files::SEND_TO_MOD), Request::SendOverwrite(rel.to_owned()));
+    }
+}
+
 fn fold_item(ui: &mut Ui, label: &str, fold: &mut Option<Fold>, value: Fold) {
     if ui.add(MenuItem::new(label)).clicked() {
         *fold = Some(value);
@@ -104,6 +112,7 @@ impl ModFilesPanel {
             item(ui, ctx, t(k::tree::OPEN_FOLDER), Request::OpenPath(path.clone()));
             item(ui, ctx, t(k::tree::REVEAL), Request::Reveal(path.clone()));
             copy_path_item(ui, t(k::tree::COPY_PATH), &[path]);
+            send_item(ui, ctx, target, &d.rel);
             delete_item(ui, ctx, target, &d.rel);
         }));
     }
@@ -154,6 +163,7 @@ pub(super) fn file_row(
     }
     response.context_menu(egui_glass::frost::menu_contents(|ui| {
         path_menu(ui, ctx, target, line);
+        send_item(ui, ctx, target, &line.path);
         delete_item(ui, ctx, target, &line.path);
         if tree {
             ui.separator();

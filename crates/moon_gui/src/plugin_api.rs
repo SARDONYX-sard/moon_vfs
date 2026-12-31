@@ -103,6 +103,8 @@ pub(crate) enum Request {
     /// Move a file or folder of a mod (`None`: of the overwrite directory) into another folder
     /// of it; an empty folder path is its root.
     MoveFile(Option<ModId>, String, String),
+    /// Ask for the mod that takes a file or folder of the overwrite directory.
+    SendOverwrite(String),
     /// Ask to delete a file or folder of a mod (`None`: of the overwrite directory).
     DeleteFile(Option<ModId>, String),
     /// Enable mods (a save's "Fix enabled mods"); applied before the requests after it.

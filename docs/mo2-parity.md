@@ -50,6 +50,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Active mod counter
 - [x] Enabled and total mods of each separator's group, at the right end of its row (not in MO2)
 - [x] Overwrite row at the bottom (open, create mod, move content to a mod, clear)
+- [x] Send one file or folder of the overwrite to a mod from the Files tab; the last mod is preselected (not in MO2)
 - [ ] Category filters panel (tree, And/Or, separators filter, clear, edit categories)
 - [ ] Group combo (none, by category, by Nexus id)
 - [x] Filter by name (text, wildcards, `re:` regular expression), enabled state and version status

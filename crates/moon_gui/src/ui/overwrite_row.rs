@@ -68,7 +68,7 @@ pub(crate) fn overwrite_row(
         out.push(Action::Manage(Manage::OpenPath(dir.clone())));
     }
     let response = response.on_hover_text(dir.display().to_string());
-    response.context_menu(egui_glass::frost::menu_contents(|ui| menu(ui, session, files, out)));
+    response.context_menu(egui_glass::frost::menu_contents(|ui| menu(ui, session, files, settings, out)));
 }
 
 impl crate::app::App {
@@ -98,7 +98,7 @@ impl crate::app::App {
     }
 }
 
-fn menu(ui: &mut Ui, session: &Session, files: usize, out: &mut Vec<Action>) {
+fn menu(ui: &mut Ui, session: &Session, files: usize, settings: &crate::settings::GuiSettings, out: &mut Vec<Action>) {
     mod_menu::commands(
         ui,
         Menu::Overwrite,
@@ -113,7 +113,7 @@ fn menu(ui: &mut Ui, session: &Session, files: usize, out: &mut Vec<Action>) {
                     text: String::new(),
                     then: Then::ModFromOverwrite,
                 }),
-                Command::MoveOverwrite => Action::Open(Dialog::MoveOverwrite { filter: String::new(), selected: None }),
+                Command::MoveOverwrite => Action::Open(Dialog::move_overwrite(session, settings, None)),
                 Command::ClearOverwrite => Action::Open(Dialog::Remove(Remove::new(
                     t(k::mods::CLEAR_OVERWRITE),
                     tf(k::mods::N_OVERWRITE_FILES, &[("n", &files.to_string())]),

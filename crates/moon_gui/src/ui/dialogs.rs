@@ -4,11 +4,14 @@
 
 use egui::{Key, Ui};
 use egui_glass::Button;
-use moon_core::{ModId, Side};
+use moon_core::{ModId, Session, Side};
 use moon_i18n::{k, t};
 
 use super::remove_dialog::Remove;
-use crate::app::{Action, App, Manage, SendTo};
+use crate::{
+    app::{Action, App, Manage, SendTo},
+    settings::GuiSettings,
+};
 
 #[derive(Debug, Clone)]
 pub(crate) enum Dialog {
@@ -38,8 +41,9 @@ pub(crate) enum Dialog {
         keys: Vec<String>,
         selected: Option<usize>,
     },
-    /// Pick the mod that takes the overwrite's content.
+    /// Pick the mod that takes the overwrite's content, or only the file or folder `rel` of it.
     MoveOverwrite {
+        rel: Option<String>,
         filter: String,
         selected: Option<ModId>,
     },
@@ -50,6 +54,15 @@ pub(crate) enum Dialog {
         id: ModId,
         color: egui::Color32,
     },
+}
+
+impl Dialog {
+    /// Starts at the mod chosen last: a tool's output goes to the same one again and again.
+    pub(crate) fn move_overwrite(session: &Session, settings: &GuiSettings, rel: Option<String>) -> Self {
+        let last = settings.overwrite_mod.get(session.instance.name());
+        let selected = last.and_then(|name| session.mods().find(name)).map(|e| e.id);
+        Self::MoveOverwrite { rel, filter: String::new(), selected }
+    }
 }
 
 /// What a name prompt does with the name.
@@ -111,6 +124,7 @@ impl App {
             Dialog::Backups { kind: moon_core::BackupKind::Mods, .. } => t(k::dialog::MOD_LIST_BACKUPS),
             Dialog::Backups { .. } => t(k::dialog::LOAD_ORDER_BACKUPS),
             Dialog::Color { .. } => t(k::mods::SELECT_COLOR),
+            Dialog::MoveOverwrite { rel: Some(_), .. } => t(k::mod_files::SEND_TITLE),
             Dialog::MoveOverwrite { .. } => t(k::mods::MOVE_OVERWRITE_TITLE),
         };
         let mut outcome = Outcome::Stay;
@@ -160,9 +174,9 @@ impl App {
                     super::mod_menu::preview_color(ui.ctx(), *id, *color);
                     buttons(ui, true, "OK", true)
                 }
-                Dialog::MoveOverwrite { filter, selected } => {
+                Dialog::MoveOverwrite { rel, filter, selected } => {
                     let Some(session) = &self.session else { return };
-                    match super::pick_mod::ui(ui, session, filter, selected) {
+                    match super::pick_mod::ui(ui, session, rel.as_deref(), filter, selected) {
                         super::pick_mod::Picked::None => Outcome::Stay,
                         super::pick_mod::Picked::Close => Outcome::Close,
                         super::pick_mod::Picked::Run(request) => {

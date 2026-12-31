@@ -94,6 +94,8 @@ pub(crate) struct GuiSettings {
     pub last_instance: Option<String>,
     /// Scroll offset of the mod list in points, by instance name.
     pub mod_scroll: std::collections::BTreeMap<String, f32>,
+    /// Name of the mod that took files of the overwrite last, by instance name.
+    pub overwrite_mod: std::collections::BTreeMap<String, String>,
     /// Id of the side panel tab shown last (ids survive tabs being added or reordered).
     pub side_tab: String,
     /// Width of the right pane in logical points. The mod list fills the rest.
@@ -148,6 +150,7 @@ impl Default for GuiSettings {
             lists: moon_grid::ListViews::new(),
             last_instance: None,
             mod_scroll: std::collections::BTreeMap::new(),
+            overwrite_mod: std::collections::BTreeMap::new(),
             side_tab: String::new(),
             side_width: None,
             hidden_tabs: Vec::new(),

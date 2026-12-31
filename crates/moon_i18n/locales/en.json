@@ -886,6 +886,8 @@
     "unhide_all": "Un-hide all"
   },
   "mod_files": {
+    "send_to_mod": "Send to mod…",
+    "send_title": "Send to mod",
     "delete": "Delete…",
     "delete_title": "Delete files",
     "summary": "{files} files · overwrites {wins} · overwritten {loses}",

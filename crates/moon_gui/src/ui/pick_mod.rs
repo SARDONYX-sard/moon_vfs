@@ -2,7 +2,7 @@
 //!
 //! The list has the order and the separators of the mod list, where the user knows the way.
 //!
-//! [`list`] is the list alone; [`ui`] the dialog that moves the overwrite's content into a mod.
+//! [`list`] is the list alone; [`ui`] the dialog that moves the overwrite's content, or a part of it, into a mod.
 
 use egui::{Key, RichText, ScrollArea, Sense, TextStyle, Ui, vec2};
 use egui_glass::{Button, Palette};
@@ -157,7 +157,17 @@ fn show_row(ui: &mut Ui, p: &Palette, entry: &ModEntry, picked: bool) -> egui::R
     response
 }
 
-pub(crate) fn ui(ui: &mut Ui, session: &Session, text: &mut String, selected: &mut Option<ModId>) -> Picked {
+/// `rel`: the file or folder to move; `None`: the whole content.
+pub(crate) fn ui(
+    ui: &mut Ui,
+    session: &Session,
+    rel: Option<&str>,
+    text: &mut String,
+    selected: &mut Option<ModId>,
+) -> Picked {
+    if let Some(rel) = rel {
+        ui.add(egui::Label::new(rel).truncate());
+    }
     let height = (ui.available_height() - FILTER - BUTTONS).max(ROW);
     let list = list(ui, session.mods(), text, selected, height);
 
@@ -171,7 +181,7 @@ pub(crate) fn ui(ui: &mut Ui, session: &Session, text: &mut String, selected: &m
     });
     // A double click is on a row that its first click made the current one.
     match list.current {
-        Some(id) if run => Picked::Run(Manage::MoveOverwrite(id)),
+        Some(id) if run => Picked::Run(Manage::MoveOverwrite(id, rel.map(str::to_owned))),
         _ if close => Picked::Close,
         _ => Picked::None,
     }

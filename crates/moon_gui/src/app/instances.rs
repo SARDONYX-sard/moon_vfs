@@ -81,6 +81,7 @@ impl App {
         }
         self.home.remove_instance(name)?;
         self.settings.mod_scroll.remove(name);
+        self.settings.overwrite_mod.remove(name);
 
         // After the rows are gone: a failed delete leaves files, never a half instance.
         if paths.is_empty() {
@@ -136,6 +137,11 @@ impl App {
             && let Some(offset) = self.settings.mod_scroll.remove(from)
         {
             self.settings.mod_scroll.insert(to.to_owned(), offset);
+        }
+        if renamed.is_ok()
+            && let Some(name) = self.settings.overwrite_mod.remove(from)
+        {
+            self.settings.overwrite_mod.insert(to.to_owned(), name);
         }
         let open = if renamed.is_ok() { to } else { from };
         if reopen {

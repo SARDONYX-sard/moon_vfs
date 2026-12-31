@@ -7,7 +7,9 @@ use moon_overlay::ModFiles;
 
 use crate::{
     Disposal, ModId, Session, Side,
-    error::{IoAt as _, Result},
+    error::{Error, IoAt as _, Result},
+    file_path::check,
+    mod_edit,
 };
 
 impl Session {
@@ -33,6 +35,21 @@ impl Session {
         let target = self.mod_dir(&entry.dir_name());
         let source = self.instance.overwrite_dir();
         let result = merge_into(&source, &target);
+        self.rescan_overwrite();
+        self.rescan(id);
+        result
+    }
+
+    /// Move only `rel` (a file, or a folder with all in it, as the Files tab lists it) from the
+    /// overwrite directory to the same path of mod `id`, replacing as
+    /// [`Self::move_overwrite_to`] does. Folders left empty are removed.
+    ///
+    /// # Errors
+    /// An invalid path, one that leads through a link, or a file system error; what was moved
+    /// before it stays moved.
+    pub fn move_overwrite_path_to(&mut self, id: ModId, rel: &str) -> Result<()> {
+        let target = self.mod_root(id)?;
+        let result = move_path(&self.instance.overwrite_dir(), &target, rel);
         self.rescan_overwrite();
         self.rescan(id);
         result
@@ -71,8 +88,27 @@ impl Session {
     }
 }
 
-/// Move the content of `from` into `to`, folder by folder. A rename is instant on one volume;
-/// across volumes (an overwrite on another drive) the file is copied, then removed.
+fn move_path(from: &Path, to: &Path, rel: &str) -> Result<()> {
+    let path = mod_edit::relative(rel)?;
+    // Canonical, as `check` compares each step with where it really leads.
+    let (from, to) = (from.canonicalize().at(from)?, to.canonicalize().at(to)?);
+    let (source, target) = (from.join(&path), to.join(&path));
+    let Some(meta) = check(&from, &path)? else {
+        return Err(Error::Invalid(format!("{} does not exist", source.display())));
+    };
+    if check(&to, &path)?.is_some_and(|there| there.is_dir() != meta.is_dir()) {
+        return Err(Error::Invalid(format!("{} is a file on one side and a folder on the other", target.display())));
+    }
+
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).at(parent)?;
+    }
+    move_entry(&source, &target, meta.is_dir())?;
+    super::delete_files::remove_empty_parents(&from, &path);
+    Ok(())
+}
+
+/// Move the content of `from` into `to`, folder by folder.
 fn merge_into(from: &Path, to: &Path) -> Result<()> {
     let entries = match std::fs::read_dir(from) {
         Ok(entries) => entries,
@@ -82,19 +118,26 @@ fn merge_into(from: &Path, to: &Path) -> Result<()> {
     std::fs::create_dir_all(to).at(to)?;
     for entry in entries {
         let entry = entry.at(from)?;
-        let (source, target) = (entry.path(), to.join(entry.file_name()));
-        if entry.file_type().at(&source)?.is_dir() {
-            merge_into(&source, &target)?;
-            std::fs::remove_dir(&source).at(&source)?;
-            continue;
-        }
-        if target.is_file() {
-            std::fs::remove_file(&target).at(&target)?;
-        }
-        if std::fs::rename(&source, &target).is_err() {
-            std::fs::copy(&source, &target).at(&target)?;
-            std::fs::remove_file(&source).at(&source)?;
-        }
+        let source = entry.path();
+        let is_dir = entry.file_type().at(&source)?.is_dir();
+        move_entry(&source, &to.join(entry.file_name()), is_dir)?;
+    }
+    Ok(())
+}
+
+/// Move a file over `target`, or a folder's content into it. A rename is instant on one volume;
+/// across volumes (an overwrite on another drive) the file is copied, then removed.
+fn move_entry(source: &Path, target: &Path, is_dir: bool) -> Result<()> {
+    if is_dir {
+        merge_into(source, target)?;
+        return std::fs::remove_dir(source).at(source);
+    }
+    if target.is_file() {
+        std::fs::remove_file(target).at(target)?;
+    }
+    if std::fs::rename(source, target).is_err() {
+        std::fs::copy(source, target).at(target)?;
+        std::fs::remove_file(source).at(source)?;
     }
     Ok(())
 }
@@ -133,6 +176,38 @@ mod tests {
         assert_eq!(s.overwrite_files().len(), 0);
         assert!(s.instance.overwrite_dir().is_dir(), "the directory itself stays");
         assert_eq!(s.files(a).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn one_path_moves_and_the_rest_stays() {
+        let (_tmp, mut s) = session();
+        let a = s.mods().find("A").unwrap().id;
+        let (dir, overwrite) = (s.mod_dir("A"), s.instance.overwrite_dir());
+        fs::create_dir_all(overwrite.join("SKSE/Plugins/cache/x")).unwrap();
+        fs::write(overwrite.join("SKSE/Plugins/cache/x/1.bin"), "1").unwrap();
+        fs::write(overwrite.join("SKSE/Plugins/keep.ini"), "k").unwrap();
+
+        s.move_overwrite_path_to(a, "SKSE/Plugins/cache").unwrap();
+        assert!(dir.join("SKSE/Plugins/cache/x/1.bin").is_file(), "the same path in the mod");
+        assert!(!overwrite.join("SKSE/Plugins/cache").exists());
+        assert!(overwrite.join("SKSE/Plugins/keep.ini").is_file());
+
+        s.move_overwrite_path_to(a, "textures/a.dds").unwrap();
+        assert_eq!(fs::read_to_string(dir.join("textures/a.dds")).unwrap(), "new", "the newer one replaces");
+        assert!(!overwrite.join("textures").exists(), "no empty folder is left");
+        assert_eq!((s.overwrite_files().len(), s.files(a).unwrap().len()), (2, 2));
+    }
+
+    #[test]
+    fn a_path_that_cannot_move_changes_nothing() {
+        let (_tmp, mut s) = session();
+        let a = s.mods().find("A").unwrap().id;
+        // A folder in the mod where the overwrite has a file.
+        fs::create_dir(s.mod_dir("A").join("SKSE.log")).unwrap();
+        for rel in ["SKSE.log", "../x", "missing", ""] {
+            assert!(s.move_overwrite_path_to(a, rel).is_err(), "{rel}");
+        }
+        assert_eq!(s.overwrite_files().len(), 2);
     }
 
     #[test]
