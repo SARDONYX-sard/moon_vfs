@@ -1,5 +1,7 @@
 //! Read-only previews of files on disk, including disabled mods and hidden files.
 
+mod json;
+
 use std::{
     fs::File,
     io::{BufReader, Read},
@@ -250,6 +252,7 @@ impl TextPreview {
             let editor = match extension(path).as_deref() {
                 Some("ini" | "cfg" | "conf") => editor.language(&crate::builtin::Ini),
                 Some("xml") => editor.language(&Xml),
+                Some("json") => editor.language(&json::Json),
                 _ => editor,
             };
             editor.show(ui, &mut self.state);
