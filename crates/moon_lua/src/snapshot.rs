@@ -53,6 +53,8 @@ pub struct Snapshot {
     /// What `ctx.game.glob` lists instead of the data folder on disk (paths with `/`): set
     /// by plugin tests, `None` in the app.
     pub game_files: Option<Vec<String>>,
+    /// What `ctx.mods.file_version` answers instead of reading files: set by plugin tests.
+    pub file_versions: Option<std::collections::BTreeMap<String, String>>,
     /// The UI language (`ja`, `en`): what `ctx.tr` and `@key` labels of dialogs use.
     pub lang: String,
 }

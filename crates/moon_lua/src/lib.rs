@@ -9,6 +9,7 @@ pub mod api;
 pub mod compat;
 mod ctx;
 mod dialog;
+mod file_version;
 mod game_files;
 mod host;
 mod json;
@@ -37,7 +38,7 @@ pub use self::{
     host::Event,
     locale::Locales,
     manifest::{Field, FieldKind, Info, Value, Values},
-    mod_action::{FileEdit, ModEdit, ModTarget, Replacement},
+    mod_action::{EditBatch, FileEdit, Listing, ModEdit, ModTarget, Reach, Replacement},
     paths::PATHS,
     snapshot::{Run, Snapshot},
 };
@@ -80,6 +81,9 @@ pub enum Message {
     Ask(Box<Ask>),
     /// A context-menu action finished preparing its edit.
     ModAction { token: u64, result: Result<Option<ModEdit>, String> },
+    /// An `installed` event or a tool of `plugin` asks to edit mods within `reach`. `instance`
+    /// is the snapshot's folder: another one may be open by now, with mods of the same names.
+    ModEdits { plugin: String, instance: String, reach: Reach, batch: EditBatch },
 }
 
 /// What the installer plugins made of an archive.
@@ -142,9 +146,9 @@ impl Host {
         let _ = self.jobs.send(Job::Granted { id, permissions });
     }
 
-    /// Run plugin `id`'s tool.
-    pub fn run_tool(&self, id: String, snap: Snapshot) {
-        let _ = self.jobs.send(Job::Tool { id, snap: Box::new(snap) });
+    /// Run plugin `id`'s tool. `mods` lists what [`Reach::All`] covers.
+    pub fn run_tool(&self, id: String, mods: Listing, snap: Snapshot) {
+        let _ = self.jobs.send(Job::Tool { id, mods, snap: Box::new(snap) });
     }
 
     /// Run a plugin's action on the MOD selected by the host.
@@ -258,11 +262,11 @@ mod tests {
         let Message::Done(outcome) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!() };
         assert_eq!(outcome.effects, [Effect::Log(Level::Info, "g.exe 42".into())]);
 
-        host.run_tool("skip_intro".into(), snap.clone());
+        host.run_tool("skip_intro".into(), Box::new(Vec::new), snap.clone());
         let Message::Done(outcome) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!() };
         assert_eq!(outcome.effects, [Effect::Notify("hello example_game".into())]);
 
-        host.event(Event::Installed { name: "M".into() }, snap);
+        host.event(Event::Installed { name: "M".into(), files: Vec::new() }, snap);
         let Message::Done(outcome) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!() };
         assert_eq!(outcome.effects, [Effect::Log(Level::Info, "installed M".into())]);
     }
@@ -286,7 +290,7 @@ mod tests {
         });
         let next = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(next(), Message::Loaded);
-        host.run_tool("slow".into(), Snapshot::default());
+        host.run_tool("slow".into(), Box::new(Vec::new), Snapshot::default());
         let log = |text: &str| vec![Effect::Log(Level::Info, text.into())];
         let plugin = || "slow".to_owned();
         assert_eq!(next(), Message::Done(Outcome { plugin: plugin(), effects: log("before"), error: None }));
@@ -343,7 +347,7 @@ mod tests {
         for plugin in host.plugins() {
             assert!(plugin.error.is_none() && plugin.info.is_some(), "{}: {:?}", plugin.folder, plugin.error);
         }
-        host.run_tool("hello_tool".into(), Snapshot::default());
+        host.run_tool("hello_tool".into(), Box::new(Vec::new), Snapshot::default());
         let Message::Done(outcome) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else { panic!() };
         assert!(matches!(&outcome.effects[..], [Effect::Notify(t)] if t.starts_with("Hello! ")), "{outcome:?}");
         let run = host.before_run(Run::default(), Snapshot::default()).unwrap();
@@ -368,7 +372,7 @@ mod tests {
             let _ = tx.send(m);
         });
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), Message::Loaded);
-        host.run_tool("asks".into(), Snapshot::default());
+        host.run_tool("asks".into(), Box::new(Vec::new), Snapshot::default());
         let next = || match rx.recv_timeout(Duration::from_secs(5)).unwrap() {
             Message::Ask(ask) => ask,
             other => panic!("{other:?}"),
@@ -450,12 +454,87 @@ mod tests {
             assert_eq!(edit.files[0].from, "source.txt");
             assert_eq!(edit.success, "Example Mod");
         }
-        host.run_tool("edit".into(), snap.clone());
+        host.run_tool("edit".into(), Box::new(Vec::new), snap.clone());
         let Message::Done(outcome) = next() else { panic!() };
         assert_eq!(outcome.effects, [Effect::Log(Level::Info, "scoped".into())]);
         host.set_granted("edit".into(), BTreeSet::new());
         invoke(4);
         assert_eq!(next(), Message::ModAction { token: 4, result: Ok(None) });
+    }
+
+    #[test]
+    fn an_event_edits_the_installed_mod_and_a_tool_any_mod_when_allowed() {
+        let tmp = tempfile::tempdir().unwrap();
+        write(
+            tmp.path(),
+            "edit",
+            r#"local MODS <const> = { moon.path.INSTALLED_MOD, moon.path.ALL_MODS }
+            local kept
+            local function run(ctx)
+                -- One kept from an earlier call reaches nothing.
+                local ok, files = pcall(kept or error, "*")
+                assert(not ok or files == nil)
+                kept = ctx.mods.find_files
+                local plan = {}
+                for _, file in ipairs(ctx.mods.find_files("*.ini") or {}) do
+                    plan[#plan + 1] = { mod = file.mod, from = file.path, to = "sub/" .. file.path }
+                end
+                if #plan > 0 and ctx.unsafe then
+                    assert(not pcall(ctx.unsafe.mod_files.edit, {{ mod = "Other", from = "a" }}, ""))
+                    ctx.unsafe.mod_files.edit(plan, "done")
+                else
+                    ctx.log.info(#plan .. " found")
+                end
+            end
+            return {
+                permissions = { read = MODS, write = MODS },
+                on = { installed = run, mod_toggled = run },
+                tool = { run = run },
+            }"#,
+        );
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let host = Host::start(tmp.path().to_path_buf(), ["edit".into()].into(), BTreeMap::new(), move |m| {
+            let _ = tx.send(m);
+        });
+        let next = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let logged = |text: &str| {
+            let Message::Done(outcome) = next() else { panic!() };
+            assert_eq!(outcome.effects, [Effect::Log(Level::Info, text.into())], "{:?}", outcome.error);
+        };
+        assert_eq!(next(), Message::Loaded);
+        let mut snap = Snapshot::default();
+        snap.instance.dir = "here".into();
+        let target = |name: &str| ModTarget { name: name.into(), files: vec!["a.ini".into(), "x/b.ini".into()] };
+        let installed = || Event::Installed { name: "A".into(), files: target("A").files };
+        let tool = || host.run_tool("edit".into(), Box::new(move || vec![target("A"), target("B")]), snap.clone());
+        let batch = |names: &[&str]| {
+            let edit = || vec![FileEdit { from: "a.ini".into(), to: "sub/a.ini".into(), replace: Vec::new() }];
+            EditBatch { mods: names.iter().map(|n| ((*n).into(), edit())).collect(), success: "done".into() }
+        };
+        let edits = |reach, names: &[&str]| Message::ModEdits {
+            plugin: "edit".into(),
+            instance: "here".into(),
+            reach,
+            batch: batch(names),
+        };
+
+        host.event(installed(), snap.clone());
+        logged("0 found");
+        // Each reach is allowed on its own.
+        host.set_granted("edit".into(), [Reach::Installed.read(), Reach::Installed.write()].into());
+        host.event(installed(), snap.clone());
+        assert_eq!(next(), edits(Reach::Installed, &["A"]));
+        tool();
+        logged("0 found");
+        host.set_granted("edit".into(), [Reach::All.read()].into());
+        tool();
+        logged("2 found");
+        host.set_granted("edit".into(), [Reach::All.read(), Reach::All.write()].into());
+        tool();
+        assert_eq!(next(), edits(Reach::All, &["A", "B"]));
+        // Other events reach no mod.
+        host.event(Event::ModToggled { names: Vec::new(), enabled: true }, snap.clone());
+        logged("0 found");
     }
 
     #[test]

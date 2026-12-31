@@ -88,7 +88,8 @@ pub(crate) struct Typed<const N: usize>(pub Table);
 
 /// The class names [`Typed`] can carry.
 pub(crate) const MOD: usize = 0;
-const TYPED_NAMES: [&str; 1] = ["moon.Mod"];
+pub(crate) const MOD_FILE: usize = 1;
+const TYPED_NAMES: [&str; 2] = ["moon.Mod", "moon.ModFile"];
 
 impl<const N: usize> LuaTy for Typed<N> {
     fn ty() -> String {
@@ -170,7 +171,7 @@ pub(crate) fn record() -> Vec<Record> {
     RECORDS.with_borrow_mut(|r| *r = Some(Vec::new()));
     let built = (|| -> mlua::Result<()> {
         let lua = Lua::new();
-        lua.set_app_data(crate::mod_action::Scope::default());
+        lua.set_app_data(crate::mod_action::Scope::new(crate::mod_action::Reach::Target, Box::new(Vec::new)));
         // The permission with a module granted: it is part of the API.
         let all = [crate::permission::WRITE_TARGET_MOD.to_owned()].into();
         crate::ctx::build(&lua, &crate::Snapshot::default(), &crate::Values::new(), &all)?;

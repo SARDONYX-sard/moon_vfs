@@ -41,8 +41,9 @@ pub(super) const ALL: &[Func] = &[
     Func {
         class: "moon.ModFileAccess",
         name: "edit",
-        summary: "Request a batch of file edits on the mod selected by the user.",
-        note: "The host validates and applies the batch after the callback returns successfully.",
+        summary: "Request a batch of file edits on the mods the call reaches: once per call.",
+        note: "The host validates and applies the batch after the callback returns successfully, once no job or \
+               game runs. A mod with an invalid edit is left as it was.",
         example: "ctx.unsafe.mod_files.edit({ { from = 'old.txt', to = 'new.txt' } }, 'Renamed old.txt')",
         params: &[
             shaped("plan", "moon.FileEdit[]", "Moves and optional UTF-8 substitutions."),
@@ -160,6 +161,26 @@ pub(super) const ALL: &[Func] = &[
         summary: "The folder of the mod of that name (it may not exist).",
         example: "local dir = ctx.mods.path(\"SkyUI\")",
         params: &[a("name", "Mod folder name.")],
+        ..MODS
+    },
+    Func {
+        name: "find_files",
+        summary: "The files whose path matches the glob (`*` stays in a folder, `**` crosses them), of the mods \
+                  the call reaches: the installed one in `installed`, every regular one in a `tool`.",
+        note: "`nil` when the call reaches none or the user did not allow `permissions.read` for them.",
+        errors: "When the pattern is malformed.",
+        example: "for _, file in ipairs(ctx.mods.find_files(\"*.ini\") or {}) do\n  \
+                  ctx.log.info(file.mod .. \": \" .. file.path)\nend",
+        params: &[a("pattern", "Letter case is ignored.")],
+        ..MODS
+    },
+    Func {
+        name: "file_version",
+        summary: "The version (`5.0.1.0`) of the DLL or EXE the game would load from this path: from the checked \
+                  mod with the highest priority, else the data folder. `nil` when there is none.",
+        errors: "When the path leaves the data folder.",
+        example: "local version = ctx.mods.file_version(\"SKSE/Plugins/po3_Tweaks.dll\")",
+        params: &[a("path", "Relative to the data folder, with `/`.")],
         ..MODS
     },
     Func {

@@ -14,11 +14,12 @@ use crossbeam_channel::{Receiver, Sender};
 use mlua::{Function, Lua, Table, Value as LuaValue};
 
 use crate::{
-    InstallPlan, Message, ModEdit, ModTarget, Outcome, Plugin,
+    InstallPlan, Listing, Message, ModEdit, ModTarget, Outcome, Plugin, Reach,
     ctx::{self, Effects},
     dialog::Asker,
     locale::{Locales, Tr},
     manifest::{Info, Values},
+    mod_action::Scope,
     sandbox,
     snapshot::{Run, Snapshot},
     tree::{self, Tree},
@@ -32,8 +33,10 @@ pub enum Event {
         old: String,
         new: String,
     },
+    /// `files`: those of the mod, for a plugin allowed to read them.
     Installed {
         name: String,
+        files: Vec<String>,
     },
     ModToggled {
         names: Vec<String>,
@@ -67,7 +70,7 @@ pub(crate) enum Job {
     Reload { enabled: BTreeSet<String>, settings: BTreeMap<String, Values> },
     Settings { id: String, values: Values },
     Granted { id: String, permissions: BTreeSet<String> },
-    Tool { id: String, snap: Box<Snapshot> },
+    Tool { id: String, mods: Listing, snap: Box<Snapshot> },
     ModAction { id: String, token: u64, target: ModTarget, snap: Box<Snapshot> },
     Event { event: Event, snap: Box<Snapshot> },
     BeforeRun { run: Run, snap: Box<Snapshot>, reply: Sender<Option<Run>> },
@@ -115,7 +118,7 @@ pub(crate) fn run(
             Job::Granted { id, permissions } => {
                 state.granted.insert(id, permissions);
             }
-            Job::Tool { id, snap } => state.tool(&id, &snap),
+            Job::Tool { id, mods, snap } => state.tool(&id, mods, &snap),
             Job::ModAction { id, token, target, snap } => {
                 let result = state.mod_action(&id, target, &snap);
                 (state.notify)(Message::ModAction { token, result });
@@ -192,9 +195,34 @@ impl State {
         (0..self.loaded.len()).filter(|&i| self.loaded[i].info.applies_to(&snap.game.id))
     }
 
-    fn tool(&self, id: &str, snap: &Snapshot) {
+    /// [`Self::call`] with the mods of `scope` in reach; the edits it asks for go to the GUI.
+    fn call_with_mods(
+        &self,
+        at: usize,
+        snap: &Snapshot,
+        reach: Reach,
+        mods: Listing,
+        f: impl FnOnce(Table) -> mlua::Result<()>,
+    ) {
+        let plugin = &self.loaded[at];
+        let scope = Scope::new(reach, mods);
+        plugin.lua.set_app_data(scope.clone());
+        let result = self.call(at, snap, |_, ctx| f(ctx));
+        plugin.lua.remove_app_data::<Scope>();
+        // A call that failed halfway changes nothing.
+        if let (Ok(()), Some(batch)) = (result, scope.take()) {
+            (self.notify)(Message::ModEdits {
+                plugin: plugin.info.id.clone(),
+                instance: snap.instance.dir.clone(),
+                reach,
+                batch,
+            });
+        }
+    }
+
+    fn tool(&self, id: &str, mods: Listing, snap: &Snapshot) {
         let Some(at) = self.loaded.iter().position(|p| p.info.id == id) else { return };
-        let _ = self.call(at, snap, |_, ctx| {
+        self.call_with_mods(at, snap, Reach::All, mods, |ctx| {
             let tool: Table = self.loaded[at].table.get("tool")?;
             tool.get::<Function>("run")?.call::<()>(ctx)
         });
@@ -210,7 +238,7 @@ impl State {
             .ok_or_else(|| format!("Mod action is unavailable: {id}"))?;
         let plugin = &self.loaded[at];
         let can_read = self.granted(&plugin.info).contains(crate::permission::READ_TARGET_MOD);
-        let scope = crate::mod_action::Scope::default();
+        let scope = Scope::one(Reach::Target, target.clone());
         plugin.lua.set_app_data(scope.clone());
 
         let result = self.call(at, snap, |lua, ctx| {
@@ -224,19 +252,26 @@ impl State {
             action.get::<Function>("run")?.call::<()>((ctx, selected))
         });
 
-        plugin.lua.remove_app_data::<crate::mod_action::Scope>();
-        let edit = scope.take();
+        plugin.lua.remove_app_data::<Scope>();
         result.map_err(|error| error.to_string())?;
-        Ok(edit)
+        Ok(scope.take().map(|batch| ModEdit {
+            files: batch.mods.into_iter().flat_map(|(_, files)| files).collect(),
+            success: batch.success,
+        }))
     }
 
     fn event(&self, event: &Event, snap: &Snapshot) {
         for at in self.for_game(snap).collect::<Vec<_>>() {
             let Some(f) = handler(&self.loaded[at].table, event.name()) else { continue };
+            if let Event::Installed { name, files } = event {
+                let target = ModTarget { name: name.clone(), files: files.clone() };
+                let mods: Listing = Box::new(move || vec![target]);
+                self.call_with_mods(at, snap, Reach::Installed, mods, |ctx| f.call::<()>((ctx, name.as_str())));
+                continue;
+            }
             let _ = self.call(at, snap, |lua, ctx| match event {
-                Event::InstanceOpened => f.call::<()>(ctx),
+                Event::InstanceOpened | Event::Installed { .. } => f.call::<()>(ctx),
                 Event::ProfileChanged { old, new } => f.call::<()>((ctx, old.as_str(), new.as_str())),
-                Event::Installed { name } => f.call::<()>((ctx, name.as_str())),
                 Event::ModToggled { names, enabled } => f.call::<()>((ctx, names.clone(), *enabled)),
                 Event::AfterRun { run, exit_code } => f.call::<()>((ctx, ctx::run_table(lua, run)?, *exit_code)),
                 Event::Started { run, pid } => f.call::<()>((ctx, ctx::run_table(lua, run)?, *pid)),

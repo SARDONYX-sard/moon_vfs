@@ -8,7 +8,8 @@
 //!   `t.ok(value, message?)`
 //! - `t.ctx(spec?)`: a real `ctx` over a made-up instance. Nothing it asks for is done:
 //!   `ctx.calls` lists it (`{ "notify", text }`, `{ "set_enabled", names, on }`,
-//!   `{ "log", level, text }`, `{ "ask", title }`); dialogs take `spec.answers` in order.
+//!   `{ "log", level, text }`, `{ "ask", title }`, `{ "edit", plan, success }`); dialogs take
+//!   `spec.answers` in order.
 //! - `t.tree(files)`: an installer's tree; `t.run(spec?)`: a run table.
 
 use std::{
@@ -28,6 +29,7 @@ use crate::{
     dialog::Asker,
     locale::{Locales, Tr},
     manifest::{Info, Value, Values},
+    mod_action::{ModTarget, Reach, Scope},
     sandbox,
     snapshot::{Game, Instance, Mod, Profile, Snapshot},
     tree::Tree,
@@ -66,6 +68,20 @@ pub(crate) fn record(lua: &Lua, effect: &Effect) {
             Ok(t)
         })(),
     };
+    if let Ok(row) = row {
+        let _ = calls.push(row);
+    }
+}
+
+/// Record a plan of `ctx.unsafe.mod_files.edit`, as the plugin gave it.
+pub(crate) fn record_edit(lua: &Lua, plan: &Table, success: &str) {
+    let Some(calls) = lua.app_data_ref::<Recorder>().map(|r| r.0.clone()) else { return };
+    let row = lua.create_table().and_then(|row| {
+        row.push("edit")?;
+        row.push(plan)?;
+        row.push(success)?;
+        Ok(row)
+    });
     if let Ok(row) = row {
         let _ = calls.push(row);
     }
@@ -167,6 +183,7 @@ fn run_file(dir: &Path, folder: &str, file: &Path) -> mlua::Result<Vec<(String, 
         let result = sandbox::timed(&lua, || f.call::<()>(()));
         lua.remove_app_data::<Recorder>();
         lua.remove_app_data::<Asker>();
+        lua.remove_app_data::<Scope>();
         lua.remove_app_data::<Tr>();
         out.push((title, result.err().map(|e| e.to_string())));
     }
@@ -228,16 +245,22 @@ fn fake_ctx(lua: &Lua, info: &Info, locales: &Rc<Locales>, spec: Option<Table>) 
     let instance: Option<Table> = spec.get("instance")?;
     let profile: Option<Table> = spec.get("profile")?;
     let mut mods = Vec::new();
+    let mut targets = Vec::new();
     for (priority, m) in spec.get::<Option<Vec<LuaValue>>>("mods")?.unwrap_or_default().into_iter().enumerate() {
         let one = match m {
             LuaValue::String(name) => Mod { name: name.to_str()?.to_owned(), enabled: true, ..Mod::default() },
-            LuaValue::Table(t) => Mod {
-                name: t.get("name")?,
-                enabled: t.get::<Option<bool>>("enabled")?.unwrap_or(true),
-                version: t.get::<Option<String>>("version")?.unwrap_or_default(),
-                nexus_id: t.get("nexus_id")?,
-                ..Mod::default()
-            },
+            LuaValue::Table(t) => {
+                let name: String = t.get("name")?;
+                let files = t.get::<Option<Vec<String>>>("files")?.unwrap_or_default();
+                targets.push(ModTarget { name: name.clone(), files });
+                Mod {
+                    name,
+                    enabled: t.get::<Option<bool>>("enabled")?.unwrap_or(true),
+                    version: t.get::<Option<String>>("version")?.unwrap_or_default(),
+                    nexus_id: t.get("nexus_id")?,
+                    ..Mod::default()
+                }
+            }
             other => return Err(mlua::Error::runtime(format!("mods: a name or a table, not a {}", other.type_name()))),
         };
         mods.push(Mod { priority, kind: "regular", ..one });
@@ -266,6 +289,7 @@ fn fake_ctx(lua: &Lua, info: &Info, locales: &Rc<Locales>, spec: Option<Table>) 
         },
         mods,
         game_files: Some(spec.get::<Option<Vec<String>>>("game_files")?.unwrap_or_default()),
+        file_versions: Some(spec.get::<Option<_>>("file_versions")?.unwrap_or_default()),
         lang: spec.get::<Option<String>>("lang")?.unwrap_or_else(|| "en".to_owned()),
     };
     lua.set_app_data(Tr { lang: snap.lang.clone(), locales: Rc::clone(locales) });
@@ -281,6 +305,15 @@ fn fake_ctx(lua: &Lua, info: &Info, locales: &Rc<Locales>, spec: Option<Table>) 
     // A test grants what it names; the plugin must also ask for it, as in the app.
     let named: BTreeSet<String> = crate::permission::from_table(spec.get("permissions")?)?.into_iter().collect();
     let granted = info.permissions.iter().filter(|p| named.contains(*p)).cloned().collect();
+    // As in the app: the mod just installed in `installed`, every mod in a tool.
+    let scope = match spec.get::<Option<String>>("installed")? {
+        Some(name) => {
+            targets.retain(|t| t.name == name);
+            Scope::new(Reach::Installed, Box::new(move || targets))
+        }
+        None => Scope::new(Reach::All, Box::new(move || targets)),
+    };
+    lua.set_app_data(scope);
     let ctx = ctx::build(lua, &snap, &info.settings_with(&given), &granted)?;
     let calls = lua.create_table()?;
     ctx.set("calls", &calls)?;

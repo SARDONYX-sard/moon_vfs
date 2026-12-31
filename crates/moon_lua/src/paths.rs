@@ -22,6 +22,11 @@ const RUN_PATHS: &[(&str, &str)] = &[
     ("PROFILE", "The open profile's folder (`permissions.redirect`)."),
     ("OVERWRITE", "The instance's overwrite folder (`permissions.redirect`)."),
     ("TARGET_MOD", "The mod whose context menu was opened (`permissions.read`, `permissions.write`)."),
+    (
+        "INSTALLED_MOD",
+        "The mod just installed or updated, during `installed` (`permissions.read`, `permissions.write`).",
+    ),
+    ("ALL_MODS", "Every regular mod, while the plugin's `tool` runs (`permissions.read`, `permissions.write`)."),
 ];
 
 /// Set the global `moon` with its `path` table.

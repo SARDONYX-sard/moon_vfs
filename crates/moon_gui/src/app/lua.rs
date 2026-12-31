@@ -14,8 +14,10 @@ use serde::{Deserialize, Serialize};
 use super::App;
 
 mod mod_action;
+mod mod_edits;
 use mod_action::ModAction;
 pub(crate) use mod_action::ModActionState;
+pub(crate) use mod_edits::Edited;
 
 /// Store key (settings namespace) of [`Stored`].
 const KEY: &str = "lua_plugins";
@@ -53,6 +55,7 @@ pub(crate) struct LuaPlugins {
     /// The instance to open once the plugins load: its game may be one of theirs.
     pub open_after_load: Option<String>,
     pub mod_action: Option<ModAction>,
+    edits: mod_edits::ModEdits,
     next_action: u64,
     /// What the running call says it does (`{ spinner = true }`): one call runs at a time.
     busy: Option<crate::jobs::Running>,
@@ -91,6 +94,7 @@ impl App {
             games: None,
             open_after_load: None,
             mod_action: None,
+            edits: Default::default(),
             next_action: 0,
             busy: None,
         });
@@ -126,6 +130,9 @@ impl App {
                 }
             }
             Message::ModAction { token, result } => self.lua_mod_plan(token, result),
+            Message::ModEdits { plugin, instance, reach, batch } => {
+                self.queue_lua_edits(plugin, instance, reach, batch);
+            }
             Message::Done(outcome) => {
                 let id = outcome.plugin;
                 for effect in outcome.effects {
@@ -164,7 +171,7 @@ impl App {
 
     pub(crate) fn run_lua_tool(&mut self, id: String) {
         let (Some(lua), Some(session)) = (&self.lua, &self.session) else { return };
-        lua.host.run_tool(id, snapshot_of(session, &self.ui_lang()));
+        lua.host.run_tool(id, mod_edits::listing(session), snapshot_of(session, &self.ui_lang()));
     }
 
     /// Tell the plugins about `event` (nothing when none is loaded).
@@ -173,6 +180,13 @@ impl App {
         if lua.plugins.iter().any(|p| p.info.is_some()) {
             lua.host.event(event, snapshot_of(session, &self.ui_lang()));
         }
+    }
+
+    /// Mod `id`, `name`, was installed.
+    pub(super) fn lua_installed(&mut self, id: moon_core::ModId, name: String) {
+        let Some(session) = &self.session else { return };
+        let files = mod_edits::file_list(session, id);
+        self.lua_event(Event::Installed { name, files });
     }
 
     /// An instance or profile was opened: `instance_opened` or `profile_changed`.
@@ -257,6 +271,7 @@ pub(crate) fn snapshot_of(session: &Session, lang: &str) -> Snapshot {
         },
         mods,
         game_files: None,
+        file_versions: None,
         lang: lang.to_owned(),
     }
 }

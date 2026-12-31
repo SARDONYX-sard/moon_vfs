@@ -9,12 +9,14 @@
 //!
 //! Each scope is asked for, allowed and stored on its own as `verb:scope`, so an update that
 //! wants more asks again for just what is new. There is no "everything" scope: the user could
-//! not tell what it allows.
+//! not tell what it allows. The widest, `ALL_MODS`, counts only in a tool the user clicks.
 
 use std::collections::BTreeSet;
 
-use mlua::{Lua, Table};
+use mlua::Table;
 use serde_json::Value as Json;
+
+use crate::mod_action::Reach;
 
 /// What may be done to a scope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +49,8 @@ impl Verb {
 
     fn check(self, scope: &str) -> Result<(), &'static str> {
         match self {
-            Self::Read | Self::Write if scope == TARGET_MOD => Ok(()),
-            Self::Read | Self::Write => Err("expected moon.path.TARGET_MOD"),
+            Self::Read | Self::Write if Reach::ALL.iter().any(|reach| reach.scope() == scope) => Ok(()),
+            Self::Read | Self::Write => Err("expected moon.path.TARGET_MOD, INSTALLED_MOD or ALL_MODS"),
             Self::Launch if LAUNCH.contains(&scope) => Ok(()),
             Self::Launch => Err("expected \"args\", \"env\" or \"cwd\""),
             Self::Load if !scope.is_empty() && !climbs(scope) => Ok(()),
@@ -61,7 +63,6 @@ impl Verb {
     }
 }
 
-const TARGET_MOD: &str = "%TARGET_MOD%";
 const LAUNCH: [&str; 3] = ["args", "env", "cwd"];
 const REDIRECT_ROOTS: [&str; 5] = ["%DOCUMENTS%", "%GAME_DOCUMENTS%", "%GAME_PATH%", "%PROFILE%", "%OVERWRITE%"];
 
@@ -152,18 +153,10 @@ pub(crate) fn granted_game(game: &Json, granted: &BTreeSet<String>) -> Json {
     game
 }
 
-/// Add `ctx.unsafe`: only mod file editing needs a privileged Lua module.
-pub(crate) fn add_modules(lua: &Lua, ctx: &Table, granted: &BTreeSet<String>) -> mlua::Result<()> {
-    if !granted.contains(WRITE_TARGET_MOD) {
-        return Ok(());
-    }
-    let module = lua.create_table()?;
-    crate::mod_action::add(lua, &module)?;
-    ctx.set("unsafe", module)
-}
-
 #[cfg(test)]
 mod tests {
+    use mlua::Lua;
+
     use super::*;
 
     fn read(src: &str) -> mlua::Result<Vec<String>> {
@@ -178,10 +171,21 @@ mod tests {
             r#"return {
                 launch = { "env", "args" },
                 redirect = { moon.path.PROFILE .. "\\a/", moon.path.PROFILE .. "/a/" },
-                read = { moon.path.TARGET_MOD },
+                read = { moon.path.TARGET_MOD, moon.path.ALL_MODS },
+                write = { moon.path.INSTALLED_MOD },
             }"#,
         );
-        assert_eq!(got.unwrap(), [READ_TARGET_MOD, "redirect:%PROFILE%/a/", "launch:env", "launch:args"]);
+        assert_eq!(
+            got.unwrap(),
+            [
+                READ_TARGET_MOD,
+                "read:%ALL_MODS%",
+                "write:%INSTALLED_MOD%",
+                "redirect:%PROFILE%/a/",
+                "launch:env",
+                "launch:args"
+            ]
+        );
         for bad in [
             r#"{ "launch" }"#,
             r#"{ run = { "x" } }"#,

@@ -369,6 +369,8 @@ impl eframe::App for App {
         }
 
         self.take_dropped_files();
+        // Before the next update installs: that would hold the edits back until the last one.
+        self.poll_lua_edits();
         self.poll_updates();
         for request in std::mem::take(&mut self.pending_requests) {
             self.request(request);

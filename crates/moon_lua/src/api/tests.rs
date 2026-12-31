@@ -6,6 +6,7 @@ use super::{bind::Record, *};
 use crate::{
     Event, Run, ctx,
     manifest::Values,
+    mod_action::{Reach, Scope},
     snapshot::{Mod, Snapshot},
 };
 
@@ -76,6 +77,7 @@ fn all_bound(class: &str, path: &str, t: &Table, records: &[Record]) {
 #[test]
 fn every_function_in_ctx_went_through_bind() {
     let lua = Lua::new();
+    lua.set_app_data(Scope::new(Reach::Target, Box::new(Vec::new)));
     let all: BTreeSet<String> = [crate::permission::WRITE_TARGET_MOD.to_owned()].into();
     let ctx = ctx::build(&lua, &Snapshot::default(), &Values::new(), &all).unwrap();
     assert!(ctx.get::<Table>("unsafe").is_ok(), "the permission is granted: ctx.unsafe is there");
@@ -133,7 +135,7 @@ fn the_events_class_lists_every_event() {
     let events = [
         Event::InstanceOpened,
         Event::ProfileChanged { old: String::new(), new: String::new() },
-        Event::Installed { name: String::new() },
+        Event::Installed { name: String::new(), files: Vec::new() },
         Event::ModToggled { names: Vec::new(), enabled: true },
         Event::AfterRun { run: Run::default(), exit_code: None },
         Event::Started { run: Run::default(), pid: 1 },

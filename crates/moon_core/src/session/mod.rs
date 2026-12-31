@@ -216,6 +216,11 @@ impl Session {
         self.scans.get(&id).map(|s| &**s)
     }
 
+    /// [`Self::files`] to keep or to read on another thread.
+    pub fn shared_files(&self, id: ModId) -> Option<Arc<ModFiles>> {
+        self.scans.get(&id).cloned()
+    }
+
     /// The mount plan of the current order. Layer indexes match [`Self::overlay`].
     pub fn plan(&self) -> MountPlan {
         self.plan_to(None)

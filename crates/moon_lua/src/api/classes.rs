@@ -59,8 +59,16 @@ pub(super) const ALL: &[Class] = &[
         name: "moon.Permissions",
         summary: "What a plugin may do, and to what. A path ending with `/` is a folder and all below it; any other is that path alone.",
         fields: &[
-            p("read", "(\"%TARGET_MOD%\")[]?", "List files: `moon.path.TARGET_MOD`, the mod of a `mod_action`."),
-            p("write", "(\"%TARGET_MOD%\")[]?", "Rename and edit files: `moon.path.TARGET_MOD`."),
+            p(
+                "read",
+                "(\"%TARGET_MOD%\"|\"%INSTALLED_MOD%\"|\"%ALL_MODS%\")[]?",
+                "List files. `moon.path.TARGET_MOD`: the mod of a `mod_action`; `INSTALLED_MOD`: that of `installed`; `ALL_MODS`: every mod, in a `tool`.",
+            ),
+            p(
+                "write",
+                "(\"%TARGET_MOD%\"|\"%INSTALLED_MOD%\"|\"%ALL_MODS%\")[]?",
+                "Move and edit files, of the same mods as in `read`.",
+            ),
             p(
                 "redirect",
                 "string[]?",
@@ -145,7 +153,7 @@ pub(super) const ALL: &[Class] = &[
         inline: false,
         extends: "",
         name: "moon.ModFileAccess",
-        summary: "File edits on the mod selected by the user.",
+        summary: "File edits on the mods the call reaches (see `moon.Permissions`).",
         fields: &[],
     },
     Class {
@@ -155,7 +163,8 @@ pub(super) const ALL: &[Class] = &[
         name: "moon.FileEdit",
         summary: "One mod-relative file move or bounded UTF-8 edit.",
         fields: &[
-            p("from", "string", "An existing path from the target's file list."),
+            p("mod", "string?", "The mod's name. Needed in a `tool`; elsewhere there is only one."),
+            p("from", "string", "An existing path from the mod's file list."),
             p("to", "string?", "Destination. Defaults to `from`."),
             p("replace", "{ from: string, to: string }[]?", "Ordered literal text replacements."),
         ],
@@ -169,7 +178,11 @@ pub(super) const ALL: &[Class] = &[
         fields: &[
             p("instance_opened", "(fun(ctx: moon.Ctx<S>))?", "An instance was opened."),
             p("profile_changed", "(fun(ctx: moon.Ctx<S>, old: string, new: string))?", "Another profile was opened."),
-            p("installed", "(fun(ctx: moon.Ctx<S>, name: string))?", "A mod was installed."),
+            p(
+                "installed",
+                "(fun(ctx: moon.Ctx<S>, name: string))?",
+                "A mod was installed, installed again or updated.",
+            ),
             p(
                 "mod_toggled",
                 "(fun(ctx: moon.Ctx<S>, names: string[], enabled: boolean))?",
@@ -270,6 +283,14 @@ pub(super) const ALL: &[Class] = &[
         generic: "",
         inline: false,
         extends: "",
+        name: "moon.ModFile",
+        summary: "A file of a mod.",
+        fields: &[p("mod", "string", "The mod's name."), p("path", "string", "Relative to the mod, with `/`.")],
+    },
+    Class {
+        generic: "",
+        inline: false,
+        extends: "",
         name: "moon.Mods",
         summary: "The mods of the open profile.",
         fields: &[],
@@ -289,7 +310,7 @@ pub(super) const ALL: &[Class] = &[
         extends: "",
         name: "moon.Unsafe",
         summary: "Modules of the permissions the plugin has (`permissions` of the plugin table).",
-        fields: &[p("mod_files", "moon.ModFileAccess?", "During a mod action with `permissions.write`.")],
+        fields: &[p("mod_files", "moon.ModFileAccess?", "With `permissions.write` for the mods of the call.")],
     },
     Class {
         generic: "",
@@ -347,9 +368,9 @@ pub(super) const ALL: &[Class] = &[
         summary: "A `ctx` of `t.ctx`: nothing it asks for is done, it is listed in `calls`.",
         fields: &[p(
             "calls",
-            "(string|boolean|integer|string[])[][]",
+            "(string|boolean|integer|string[]|moon.FileEdit[])[][]",
             "What the plugin asked for, in order: `{ \"notify\", text }`, `{ \"log\", level, text }`, \
-             `{ \"set_enabled\", names, on }`, `{ \"ask\", title }`.",
+             `{ \"set_enabled\", names, on }`, `{ \"ask\", title }`, `{ \"edit\", plan, success }`.",
         )],
     },
     Class {
@@ -364,7 +385,7 @@ pub(super) const ALL: &[Class] = &[
             p("profile", "table<string, string>?", "Fields of `ctx.profile`."),
             p(
                 "mods",
-                "(string|{ name: string, enabled: boolean?, version: string?, nexus_id: integer? })[]?",
+                "(string|{ name: string, enabled: boolean?, version: string?, nexus_id: integer?, files: string[]? })[]?",
                 "Lowest priority first; a name is an enabled mod.",
             ),
             p("settings", "table<string, string|boolean|number>?", "Over the defaults of the plugin's settings."),
@@ -374,6 +395,12 @@ pub(super) const ALL: &[Class] = &[
                 "The dialogs' answers in order: a form's values, `true` for OK, a choice's index; `false` cancels.",
             ),
             p("game_files", "string[]?", "What `ctx.game.glob` sees in the data folder."),
+            p("file_versions", "table<string, string>?", "What `ctx.mods.file_version` answers, by path."),
+            p(
+                "installed",
+                "string?",
+                "The mod whose files an `installed` event reaches. Default: a tool, which reaches all.",
+            ),
             p("lang", "string?", "The UI language for `ctx.tr` and `@key` labels. Default: `en`."),
             p("permissions", "moon.Permissions?", "Permissions the test grants (the plugin must ask for them too)."),
         ],

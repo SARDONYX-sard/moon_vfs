@@ -5,6 +5,7 @@
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
     rc::Rc,
 };
 
@@ -99,7 +100,10 @@ pub(crate) fn build(lua: &Lua, snap: &Snapshot, settings: &Values, granted: &BTr
     profile.set("local_inis", snap.profile.local_inis)?;
     profile.set("local_saves", snap.profile.local_saves)?;
     ctx.set("profile", profile)?;
-    ctx.set("mods", mods(lua, &Rc::new(snap.mods.clone()), snap.instance.mods_dir.clone())?)?;
+    let mods = mods(lua, &Rc::new(snap.mods.clone()), snap.instance.mods_dir.clone())?;
+    crate::mod_action::add_find(lua, &mods, granted)?;
+    file_version(lua, &mods, snap)?;
+    ctx.set("mods", mods)?;
 
     let values = lua.create_table()?;
     for (id, value) in settings {
@@ -127,7 +131,7 @@ pub(crate) fn build(lua: &Lua, snap: &Snapshot, settings: &Values, granted: &BTr
     })?;
     crate::dialog::add(lua, &ui)?;
     crate::locale::add(lua, &ctx)?;
-    crate::permission::add_modules(lua, &ctx, granted)?;
+    crate::mod_action::add(lua, &ctx, granted)?;
     ctx.set("ui", ui)?;
     Ok(ctx)
 }
@@ -172,6 +176,26 @@ fn mods(lua: &Lua, list: &Rc<Vec<Mod>>, mods_dir: String) -> mlua::Result<Table>
         Ok(format!("{mods_dir}{sep}{name}"))
     })?;
     Ok(t)
+}
+
+/// `ctx.mods.file_version`: of the file the game would load, so from the overwrite folder, the
+/// checked mods from the highest priority down, then the game.
+fn file_version(lua: &Lua, mods: &Table, snap: &Snapshot) -> mlua::Result<()> {
+    let mods_dir = Path::new(&snap.instance.mods_dir);
+    let mut enabled: Vec<&Mod> = snap.mods.iter().filter(|m| m.enabled && m.kind == "regular").collect();
+    enabled.sort_by_key(|m| std::cmp::Reverse(m.priority));
+    let roots: Vec<PathBuf> = std::iter::once(PathBuf::from(&snap.instance.overwrite_dir))
+        .chain(enabled.into_iter().map(|m| mods_dir.join(&m.name)))
+        .chain([PathBuf::from(&snap.game.data_dir)])
+        .collect();
+    let fake = snap.file_versions.clone();
+    bind::function(lua, mods, "moon.Mods", "file_version", move |_, path: String| {
+        let path = crate::tree::clean(&path)?;
+        Ok(match &fake {
+            Some(versions) => versions.get(&path).cloned(),
+            None => crate::file_version::first(roots.iter().cloned(), &path),
+        })
+    })
 }
 
 /// `run` of the run events: a table the plugin may change.

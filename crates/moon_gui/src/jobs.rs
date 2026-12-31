@@ -89,6 +89,7 @@ pub(crate) enum Done {
     /// The Lua plugin thread: plugins loaded, or a call's effects.
     Lua(moon_lua::Message),
     LuaModEdited(u64, Result<String, String>),
+    LuaModsEdited(crate::app::lua::Edited),
     /// A Nexus lookup by MD5 ended (see `app::nexus_info`).
     NexusFound {
         target: crate::app::NexusTarget,
@@ -117,6 +118,7 @@ impl Done {
                 | Self::NexusFound { .. }
                 | Self::Lua(_)
                 | Self::LuaModEdited(..)
+                | Self::LuaModsEdited(_)
                 | Self::Stage(_)
                 | Self::Failed(_)
         )

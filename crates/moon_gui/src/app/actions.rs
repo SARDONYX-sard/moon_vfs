@@ -419,7 +419,7 @@ impl App {
                             // A download by hand names no Nexus id: Nexus knows the file.
                             let unknown =
                                 self.session.as_ref().is_some_and(|s| s.meta(id).is_none_or(|m| m.nexus_id.is_none()));
-                            self.lua_event(moon_lua::Event::Installed { name: name.clone() });
+                            self.lua_installed(id, name.clone());
                             if let Some(archive) = installed.archive.filter(|_| unknown) {
                                 self.query_nexus(super::NexusTarget::Mod(name), archive, true);
                             }
@@ -469,6 +469,7 @@ impl App {
             Done::UpdatePlans(result) => self.plans_done(result),
             Done::Lua(message) => self.lua_message(message),
             Done::LuaModEdited(token, result) => self.lua_mod_edited(token, result),
+            Done::LuaModsEdited(edited) => self.lua_mods_edited(edited),
             Done::Stage(task) => self.log.push_task(Kind::Busy, task, self.settings.log_level),
             Done::Failed(e) => self.error(e),
             Done::NexusFound { target, archive, game, quiet, result } => {

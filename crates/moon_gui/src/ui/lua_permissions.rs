@@ -5,7 +5,10 @@ use std::collections::BTreeSet;
 use egui::{RichText, Ui};
 use egui_glass::{Button, Palette};
 use moon_i18n::{k, t, tf};
-use moon_lua::permission::{self, Verb};
+use moon_lua::{
+    Reach,
+    permission::{self, Verb},
+};
 
 use crate::app::{
     App,
@@ -16,7 +19,11 @@ use crate::app::{
 pub(crate) fn describe(permission: &str) -> String {
     let Some((verb, scope)) = permission::split(permission) else { return permission.to_owned() };
     match (verb, scope) {
+        (Verb::Read, scope) if scope == Reach::Installed.scope() => t(k::plugins::PERM_READ_INSTALLED).to_owned(),
+        (Verb::Read, scope) if scope == Reach::All.scope() => t(k::plugins::PERM_READ_ALL).to_owned(),
         (Verb::Read, _) => t(k::plugins::PERM_READ).to_owned(),
+        (Verb::Write, scope) if scope == Reach::Installed.scope() => t(k::plugins::PERM_WRITE_INSTALLED).to_owned(),
+        (Verb::Write, scope) if scope == Reach::All.scope() => t(k::plugins::PERM_WRITE_ALL).to_owned(),
         (Verb::Write, _) => t(k::plugins::PERM_WRITE).to_owned(),
         (Verb::Redirect, path) => tf(k::plugins::PERM_REDIRECT, &[("path", path)]),
         (Verb::Launch, "args") => t(k::plugins::PERM_LAUNCH_ARGS).to_owned(),

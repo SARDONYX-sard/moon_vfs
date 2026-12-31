@@ -139,12 +139,19 @@ impl Session {
 
     /// Scan one mod again (after installing or editing its files) and resolve.
     pub fn rescan(&mut self, id: ModId) {
-        let Some(entry) = self.mods().get(id).filter(|e| e.kind != ModKind::Foreign).cloned() else { return };
-        let dir = self.mod_dir(&entry.dir_name());
-        // A new version of a plugin has the same path, and maybe other masters.
-        self.plugin_state.files.retain(|path, _| !path.starts_with(&dir));
-        let scan = self.reader().read(&entry);
-        self.keep(id, scan);
+        self.rescan_mods(&[id]);
+    }
+
+    /// [`Self::rescan`] of several mods, resolving once.
+    pub fn rescan_mods(&mut self, ids: &[ModId]) {
+        for &id in ids {
+            let Some(entry) = self.mods().get(id).filter(|e| e.kind != ModKind::Foreign).cloned() else { continue };
+            let dir = self.mod_dir(&entry.dir_name());
+            // A new version of a plugin has the same path, and maybe other masters.
+            self.plugin_state.files.retain(|path, _| !path.starts_with(&dir));
+            let scan = self.reader().read(&entry);
+            self.keep(id, scan);
+        }
         self.resolve();
     }
 

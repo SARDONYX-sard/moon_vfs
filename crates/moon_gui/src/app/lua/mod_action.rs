@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use moon_core::{ModId, ModKind, Session};
-use moon_lua::{ModEdit, ModTarget, Plugin, permission::WRITE_TARGET_MOD};
+use moon_lua::{FileEdit, ModEdit, ModTarget, Plugin, Reach};
 
 use super::{App, Stored, snapshot_of};
 use crate::jobs::Done;
@@ -41,18 +41,17 @@ impl ModAction {
     }
 }
 
-fn permits_mod_edit(plugins: &[Plugin], stored: &Stored, id: &str) -> bool {
-    if !stored.enabled.contains(id) || !stored.granted.get(id).is_some_and(|grants| grants.contains(WRITE_TARGET_MOD)) {
+/// Whether plugin `id` is on, asks to change the mods of `reach`, and the user allows it.
+pub(super) fn permits_mod_edit(plugins: &[Plugin], stored: &Stored, id: &str, reach: Reach) -> bool {
+    let write = reach.write();
+    if !stored.enabled.contains(id) || !stored.granted.get(id).is_some_and(|grants| grants.contains(&write)) {
         return false;
     }
 
     plugins.iter().any(|plugin| {
         plugin.enabled
             && plugin.folder == id
-            && plugin
-                .info
-                .as_ref()
-                .is_some_and(|info| info.permissions.iter().any(|permission| permission == WRITE_TARGET_MOD))
+            && plugin.info.as_ref().is_some_and(|info| info.permissions.contains(&write))
     })
 }
 
@@ -125,7 +124,7 @@ impl App {
         };
 
         // The user may change permissions or the active mod while Lua waits on its dialog.
-        let allowed = permits_mod_edit(&lua.plugins, &lua.stored, &action.plugin);
+        let allowed = permits_mod_edit(&lua.plugins, &lua.stored, &action.plugin, Reach::Target);
         let same_target = self.session.as_ref().is_some_and(|session| action.matches(session));
         if !allowed || !same_target || self.running.is_some() || self.jobs.is_busy() {
             action.state = ModActionState::Failed(
@@ -136,8 +135,10 @@ impl App {
 
         let root = action.root.clone();
         let files = action.files.clone();
-        let started =
-            self.jobs.spawn_quiet("mod file edit", move || Done::LuaModEdited(token, apply(&root, &files, plan)));
+        let started = self.jobs.spawn_quiet("mod file edit", move || {
+            let ModEdit { files: edits, success } = plan;
+            Done::LuaModEdited(token, apply(&root, &files, edits).map(|()| success))
+        });
         action.state = if started {
             ModActionState::Applying
         } else {
@@ -167,16 +168,16 @@ impl App {
     }
 
     pub(crate) fn mod_edit_is_running(&self) -> bool {
-        self.lua
-            .as_ref()
-            .and_then(|lua| lua.mod_action.as_ref())
-            .is_some_and(|action| matches!(action.state, ModActionState::Applying))
+        self.lua.as_ref().is_some_and(|lua| {
+            let applying = |action: &ModAction| matches!(action.state, ModActionState::Applying);
+            lua.edits.applying || lua.mod_action.as_ref().is_some_and(applying)
+        })
     }
 }
 
-fn apply(root: &Path, files: &[String], plan: ModEdit) -> Result<String, String> {
-    let edits: Vec<_> = plan
-        .files
+/// Change the files of the mod in `root`: all of `edits`, or none.
+pub(super) fn apply(root: &Path, files: &[String], edits: Vec<FileEdit>) -> Result<(), String> {
+    let edits: Vec<_> = edits
         .into_iter()
         .map(|edit| moon_core::mod_edit::FileEdit {
             from: edit.from,
@@ -185,6 +186,5 @@ fn apply(root: &Path, files: &[String], plan: ModEdit) -> Result<String, String>
         })
         .collect();
 
-    moon_core::mod_edit::apply(root, files, &edits).map_err(|error| error.to_string())?;
-    Ok(plan.success)
+    moon_core::mod_edit::apply(root, files, &edits).map_err(|error| error.to_string())
 }

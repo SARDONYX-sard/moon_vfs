@@ -33,6 +33,7 @@ Set CPU affinity and priority in the executable editor. Remove the old `process`
 - **Lua 5.4.** Plugins run in a sandbox on a shared worker thread. A callback gets a fresh context and a five-second budget. An open dialog pauses that budget and delays the next callback.
 - **Permissions.** Moon VFS prompts for new requests when a plugin is enabled or updated. A permission is an action and the scope it applies to. Decisions are saved per plugin and scope. Change them in **Settings → Plugins**.
 - **MOD actions.** Use **right-click → Actions** on a regular MOD row. Customize its order and visibility per instance in **Settings → MOD Menu**. File access applies to the right-clicked MOD for the duration of the action.
+- **Files of installed mods.** `ctx.mods.find_files` and `ctx.unsafe.mod_files.edit` reach the mod just installed or updated in `installed` (`moon.path.INSTALLED_MOD`), and every mod in a `tool` the user clicks (`moon.path.ALL_MODS`). Each scope is a permission of its own. Edits wait until no job or game runs.
 - **Localization.** `locales/<lang>.json` lookups fall back from the exact locale to its base language, then English, then the key.
 
 ## Tests

@@ -48,7 +48,7 @@ function require(name) end
 ---Functions called on events, for the plugins of the open game.
 ---- `instance_opened`: An instance was opened.
 ---- `profile_changed`: Another profile was opened.
----- `installed`: A mod was installed.
+---- `installed`: A mod was installed, installed again or updated.
 ---- `mod_toggled`: Mods were checked or unchecked.
 ---- `before_run`: A program is about to start: change `run`; return `false` to cancel.
 ---- `after_run`: A program ended.
@@ -72,8 +72,8 @@ function require(name) end
 
 ---What a plugin may do, and to what. A path ending with `/` is a folder and all below it; any other is that path alone.
 ---@class moon.Permissions
----@field read ("%TARGET_MOD%")[]? List files: `moon.path.TARGET_MOD`, the mod of a `mod_action`.
----@field write ("%TARGET_MOD%")[]? Rename and edit files: `moon.path.TARGET_MOD`.
+---@field read ("%TARGET_MOD%"|"%INSTALLED_MOD%"|"%ALL_MODS%")[]? List files. `moon.path.TARGET_MOD`: the mod of a `mod_action`; `INSTALLED_MOD`: that of `installed`; `ALL_MODS`: every mod, in a `tool`.
+---@field write ("%TARGET_MOD%"|"%INSTALLED_MOD%"|"%ALL_MODS%")[]? Move and edit files, of the same mods as in `read`.
 ---@field redirect string[]? Both sides of `run.path_redirects`, below `moon.path` `DOCUMENTS`, `GAME_DOCUMENTS`, `GAME_PATH`, `PROFILE` or `OVERWRITE`.
 ---@field launch ("args"|"env"|"cwd")[]? What `before_run` changes of the run.
 ---@field load string[]? Libraries `force_load` of `game_db` names, as written there.
@@ -93,14 +93,14 @@ function require(name) end
 ---@field name string The mod name.
 ---@field files string[]? Scanned relative file paths with `/` separators. Requires `permissions.read`.
 
----File edits on the mod selected by the user.
+---File edits on the mods the call reaches (see `moon.Permissions`).
 ---@class moon.ModFileAccess
 local ModFileAccess = {}
 
----Request a batch of file edits on the mod selected by the user.
+---Request a batch of file edits on the mods the call reaches: once per call.
 ---
 ---# Note
----The host validates and applies the batch after the callback returns successfully.
+---The host validates and applies the batch after the callback returns successfully, once no job or game runs. A mod with an invalid edit is left as it was.
 ---
 ---# Example
 ---```lua
@@ -112,7 +112,8 @@ function ModFileAccess.edit(plan, success) end
 
 ---One mod-relative file move or bounded UTF-8 edit.
 ---@class moon.FileEdit
----@field from string An existing path from the target's file list.
+---@field mod string? The mod's name. Needed in a `tool`; elsewhere there is only one.
+---@field from string An existing path from the mod's file list.
 ---@field to string? Destination. Defaults to `from`.
 ---@field replace { from: string, to: string }[]? Ordered literal text replacements.
 
@@ -192,6 +193,11 @@ function Game.glob(pattern) end
 ---@field nexus_id integer?
 ---@field kind "regular"|"separator"|"foreign"
 
+---A file of a mod.
+---@class moon.ModFile
+---@field mod string The mod's name.
+---@field path string Relative to the mod, with `/`.
+
 ---The mods of the open profile.
 ---@class moon.Mods
 local Mods = {}
@@ -256,6 +262,37 @@ function Mods.set_enabled(names, enabled) end
 ---@param name string Mod folder name.
 ---@return string
 function Mods.path(name) end
+
+---The files whose path matches the glob (`*` stays in a folder, `**` crosses them), of the mods the call reaches: the installed one in `installed`, every regular one in a `tool`.
+---
+---# Errors
+---When the pattern is malformed.
+---
+---# Note
+---`nil` when the call reaches none or the user did not allow `permissions.read` for them.
+---
+---# Example
+---```lua
+---for _, file in ipairs(ctx.mods.find_files("*.ini") or {}) do
+---  ctx.log.info(file.mod .. ": " .. file.path)
+---end
+---```
+---@param pattern string Letter case is ignored.
+---@return moon.ModFile[]?
+function Mods.find_files(pattern) end
+
+---The version (`5.0.1.0`) of the DLL or EXE the game would load from this path: from the checked mod with the highest priority, else the data folder. `nil` when there is none.
+---
+---# Errors
+---When the path leaves the data folder.
+---
+---# Example
+---```lua
+---local version = ctx.mods.file_version("SKSE/Plugins/po3_Tweaks.dll")
+---```
+---@param path string Relative to the data folder, with `/`.
+---@return string?
+function Mods.file_version(path) end
 
 ---Lines for the log window, prefixed with the plugin id.
 ---@class moon.Log
@@ -355,7 +392,7 @@ function Ui.choose(question) end
 
 ---Modules of the permissions the plugin has (`permissions` of the plugin table).
 ---@class moon.Unsafe
----@field mod_files moon.ModFileAccess? During a mod action with `permissions.write`.
+---@field mod_files moon.ModFileAccess? With `permissions.write` for the mods of the call.
 
 ---A program about to start, or that ended.
 ---@class moon.Run
@@ -601,17 +638,19 @@ function Test.run(spec) end
 
 ---A `ctx` of `t.ctx`: nothing it asks for is done, it is listed in `calls`.
 ---@class moon.TestCtx: moon.Ctx
----@field calls (string|boolean|integer|string[])[][] What the plugin asked for, in order: `{ "notify", text }`, `{ "log", level, text }`, `{ "set_enabled", names, on }`, `{ "ask", title }`.
+---@field calls (string|boolean|integer|string[]|moon.FileEdit[])[][] What the plugin asked for, in order: `{ "notify", text }`, `{ "log", level, text }`, `{ "set_enabled", names, on }`, `{ "ask", title }`, `{ "edit", plan, success }`.
 
 ---The made-up instance of `t.ctx`; everything is optional.
 ---@class moon.TestSpec
 ---@field game table<string, string>? Fields of `ctx.game`; `id` defaults to the plugin's first game.
 ---@field instance table<string, string>? Fields of `ctx.instance`.
 ---@field profile table<string, string>? Fields of `ctx.profile`.
----@field mods (string|{ name: string, enabled: boolean?, version: string?, nexus_id: integer? })[]? Lowest priority first; a name is an enabled mod.
+---@field mods (string|{ name: string, enabled: boolean?, version: string?, nexus_id: integer?, files: string[]? })[]? Lowest priority first; a name is an enabled mod.
 ---@field settings table<string, string|boolean|number>? Over the defaults of the plugin's settings.
 ---@field answers (table<string, string|boolean|number>|boolean|integer)[]? The dialogs' answers in order: a form's values, `true` for OK, a choice's index; `false` cancels.
 ---@field game_files string[]? What `ctx.game.glob` sees in the data folder.
+---@field file_versions table<string, string>? What `ctx.mods.file_version` answers, by path.
+---@field installed string? The mod whose files an `installed` event reaches. Default: a tool, which reaches all.
 ---@field lang string? The UI language for `ctx.tr` and `@key` labels. Default: `en`.
 ---@field permissions moon.Permissions? Permissions the test grants (the plugin must ask for them too).
 
@@ -672,6 +711,8 @@ function Test.run(spec) end
 ---@field PROFILE "%PROFILE%" The open profile's folder (`permissions.redirect`).
 ---@field OVERWRITE "%OVERWRITE%" The instance's overwrite folder (`permissions.redirect`).
 ---@field TARGET_MOD "%TARGET_MOD%" The mod whose context menu was opened (`permissions.read`, `permissions.write`).
+---@field INSTALLED_MOD "%INSTALLED_MOD%" The mod just installed or updated, during `installed` (`permissions.read`, `permissions.write`).
+---@field ALL_MODS "%ALL_MODS%" Every regular mod, while the plugin's `tool` runs (`permissions.read`, `permissions.write`).
 
 ---moon_vfs's constants, in every plugin.
 moon = {
