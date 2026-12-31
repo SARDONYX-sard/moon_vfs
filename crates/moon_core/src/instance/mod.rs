@@ -9,6 +9,7 @@ pub mod config;
 mod forced;
 mod game_paths;
 mod profile;
+mod profile_copy;
 mod profile_settings;
 mod registry;
 mod relocate;
@@ -353,37 +354,6 @@ impl Instance {
         Ok(profile)
     }
 
-    /// Copy a profile under a new name.
-    ///
-    /// # Errors
-    /// Fails when the source does not exist, the name is invalid or taken, or on a store error.
-    pub fn copy_profile(&self, from: &str, to: &str) -> Result<Profile> {
-        let to = crate::session::validate_name(to)?;
-        self.ensure_free(to)?;
-        let mods = Profile::read(&self.store, &self.profiles_ns, from)?
-            .ok_or_else(|| Error::UnknownProfile(from.to_owned()))?;
-        let profile = self.create_profile(to, mods)?;
-        // MO2 copies the profile folder, `settings.ini` included.
-        self.copy_profile_settings(from, to)?;
-        Ok(profile)
-    }
-
-    /// Rename a profile (keeps `selected_profile` pointing at it).
-    ///
-    /// # Errors
-    /// See [`Self::copy_profile`].
-    pub fn rename_profile(&mut self, from: &str, to: &str) -> Result<()> {
-        self.copy_profile(from, to)?;
-        self.store.remove(&self.profiles_ns, from)?;
-        self.remove_profile_settings(from)?;
-        self.retarget_order_from(from, Some(to.trim()))?;
-        if self.config.selected_profile == from {
-            to.trim().clone_into(&mut self.config.selected_profile);
-            self.save()?;
-        }
-        Ok(())
-    }
-
     /// Delete a profile. The last one cannot be deleted: an instance always has a profile.
     ///
     /// # Errors
@@ -395,13 +365,6 @@ impl Instance {
         self.store.remove(&self.profiles_ns, name)?;
         self.remove_profile_settings(name)?;
         self.retarget_order_from(name, None)?;
-        Ok(())
-    }
-
-    fn ensure_free(&self, name: &str) -> Result<()> {
-        if self.store.contains(&self.profiles_ns, name)? {
-            return Err(Error::Invalid(format!("profile `{name}` already exists")));
-        }
         Ok(())
     }
 

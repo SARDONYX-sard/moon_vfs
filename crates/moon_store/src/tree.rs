@@ -28,6 +28,31 @@ impl Batch<'_> {
         let sql = format!("UPDATE kv SET ns = ?2 || substr(ns, length(?1) + 1) WHERE {UNDER}");
         Ok(self.conn.prepare_cached(&sql)?.execute(params![from, to])?)
     }
+
+    /// Make `to` a copy of `from` with every namespace below it; what was in `to` goes.
+    ///
+    /// # Errors
+    /// Fails on a database error.
+    pub fn copy_tree(&self, from: &str, to: &str) -> Result<()> {
+        self.clear_tree(to)?;
+        let sql = format!(
+            "INSERT INTO kv (ns, key, value) \
+             SELECT ?2 || substr(ns, length(?1) + 1), key, value FROM kv WHERE {UNDER}"
+        );
+        self.conn.prepare_cached(&sql)?.execute(params![from, to])?;
+        Ok(())
+    }
+
+    /// Make the value at `to` the one at `from`, not decoded; without one, `to` is removed.
+    ///
+    /// # Errors
+    /// Fails on a database error.
+    pub fn copy(&self, ns: &str, from: &str, to: &str) -> Result<()> {
+        self.remove(ns, to)?;
+        let sql = "INSERT INTO kv (ns, key, value) SELECT ns, ?3, value FROM kv WHERE ns = ?1 AND key = ?2";
+        self.conn.prepare_cached(sql)?.execute(params![ns, from, to])?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -46,5 +71,20 @@ mod tests {
         }
         assert_eq!(store.batch(|b| b.clear_tree("c")).unwrap(), 3);
         assert!(store.contains("ab", "k").unwrap());
+    }
+    #[test]
+    fn a_copy_replaces_what_was_there() {
+        let store = Store::memory().unwrap();
+        for (ns, key, value) in [("a", "k", 1u8), ("a/x", "k", 2), ("b/old", "k", 3), ("n", "from", 4), ("n", "to", 5)]
+        {
+            store.put(ns, key, &value).unwrap();
+        }
+        store.batch(|b| b.copy_tree("a", "b")).unwrap();
+        store.batch(|b| b.copy("n", "from", "to")).unwrap();
+        let get = |ns: &str, key: &str| store.get::<u8>(ns, key).unwrap();
+        assert_eq!([get("a", "k"), get("a/x", "k"), get("b", "k"), get("b/x", "k")], [1, 2, 1, 2].map(Some));
+        assert_eq!((get("b/old", "k"), get("n", "to"), get("n", "from")), (None, Some(4), Some(4)));
+        store.batch(|b| b.copy("n", "gone", "to")).unwrap();
+        assert_eq!(get("n", "to"), None);
     }
 }

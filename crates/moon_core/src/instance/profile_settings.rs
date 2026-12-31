@@ -1,6 +1,8 @@
 //! Per-profile options beside the mod list (MO2's `settings.ini` of a profile and its small
 //! files), one row per profile in the store.
 
+use std::path::{Path, PathBuf};
+
 use serde::{Deserialize, Serialize};
 
 use super::Instance;
@@ -37,15 +39,30 @@ impl ProfileSettings {
     }
 }
 
-/// Whether the profile folder already has game INIs (not MO2's own `settings.ini`).
-fn has_game_inis(dir: &std::path::Path) -> bool {
-    std::fs::read_dir(dir).into_iter().flatten().filter_map(|e| e.ok()).any(|e| {
-        let name = e.file_name().to_string_lossy().to_lowercase();
-        name.ends_with(".ini") && !matches!(name.as_str(), "settings.ini" | "initweaks.ini")
+/// The game INIs in `dir` (not MO2's own files of a profile folder); none when it is missing.
+fn game_inis_in(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    std::fs::read_dir(dir).into_iter().flatten().filter_map(|e| e.ok()).map(|e| e.path()).filter(|path| {
+        let name = path.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        name.ends_with(".ini") && !matches!(name.as_str(), "settings.ini" | "initweaks.ini") && path.is_file()
     })
 }
 
-fn ns(instance: &str) -> String {
+/// Copy the game INIs of `from` to the profile folder `to`, unless it has some: those may be
+/// edited by hand.
+fn seed_inis(from: &Path, to: &Path) -> Result<()> {
+    if game_inis_in(to).next().is_some() {
+        return Ok(());
+    }
+    for path in game_inis_in(from) {
+        std::fs::create_dir_all(to).at(to)?;
+        let Some(name) = path.file_name() else { continue };
+        let target = to.join(name);
+        std::fs::copy(&path, &target).at(&target)?;
+    }
+    Ok(())
+}
+
+pub(super) fn ns(instance: &str) -> String {
     format!("profile_settings/{instance}")
 }
 
@@ -69,17 +86,9 @@ impl Instance {
         let dir = self.profiles_dir().join(profile);
         if settings.local_inis
             && !before.local_inis
-            && !has_game_inis(&dir)
             && let Some(docs) = self.game_documents_dir()
         {
-            std::fs::create_dir_all(&dir).at(&dir)?;
-            for entry in std::fs::read_dir(&docs).into_iter().flatten().filter_map(|e| e.ok()) {
-                let path = entry.path();
-                if path.is_file() && path.extension().is_some_and(|x| x.eq_ignore_ascii_case("ini")) {
-                    let to = dir.join(entry.file_name());
-                    std::fs::copy(&path, &to).at(&to)?;
-                }
-            }
+            seed_inis(&docs, &dir)?;
         }
         if settings.local_saves {
             let saves = dir.join("saves");
@@ -88,19 +97,25 @@ impl Instance {
         self.save_profile_settings(profile, settings)
     }
 
+    /// Give a profile with its own INIs the game's current ones when its folder has none (made
+    /// before copies took the INIs along, or the folder was deleted). Without them the game
+    /// silently reads the documents folder's, and there is nothing to edit.
+    ///
+    /// # Errors
+    /// Fails when a file cannot be copied or on a store error.
+    pub(crate) fn restore_local_inis(&self, profile: &str) -> Result<()> {
+        if self.profile_settings(profile)?.local_inis
+            && let Some(docs) = self.game_documents_dir()
+        {
+            seed_inis(&docs, &self.profiles_dir().join(profile))?;
+        }
+        Ok(())
+    }
+
     /// # Errors
     /// Fails on a store error.
     pub fn save_profile_settings(&self, profile: &str, settings: &ProfileSettings) -> Result<()> {
         Ok(self.store().put(&ns(self.name()), profile, settings)?)
-    }
-
-    /// Give profile `to` the settings of `from` (a copied or renamed profile): the row is
-    /// keyed by name, so without this a renamed profile would lose its options, sync included.
-    pub(crate) fn copy_profile_settings(&self, from: &str, to: &str) -> Result<()> {
-        match self.store().get::<ProfileSettings>(&ns(self.name()), from)? {
-            Some(settings) => self.save_profile_settings(to, &settings),
-            None => self.remove_profile_settings(to),
-        }
     }
 
     /// Forget a profile's settings, so a new profile of the same name starts from defaults.
@@ -138,5 +153,46 @@ impl Instance {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+    use crate::{AppHome, GameRegistry, ModList, Session, instance::InstanceConfig};
+
+    /// An instance whose game documents are in the temporary folder.
+    fn setup() -> (tempfile::TempDir, Instance) {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = AppHome::open(tmp.path().join(".moon_vfs")).unwrap();
+        let config = InstanceConfig::new("skyrimse", tmp.path().join("game"));
+        let mut instance = Instance::create(&home, &GameRegistry::default(), "I", config).unwrap();
+        instance.game.documents_dir = "%GAME_PATH%/docs".into();
+        let docs = instance.game_documents_dir().unwrap();
+        fs::create_dir_all(&docs).unwrap();
+        fs::write(docs.join("SkyrimPrefs.ini"), "docs").unwrap();
+        (tmp, instance)
+    }
+
+    fn local() -> ProfileSettings {
+        ProfileSettings { local_inis: true, ..Default::default() }
+    }
+
+    #[test]
+    fn opening_a_profile_restores_missing_inis_and_keeps_the_ones_it_has() {
+        let (_tmp, instance) = setup();
+        instance.create_profile("P", ModList::new()).unwrap();
+        instance.save_profile_settings("P", &local()).unwrap();
+        let ini = instance.profiles_dir().join("P/SkyrimPrefs.ini");
+
+        let session = Session::open(instance.clone(), "P").unwrap();
+        assert_eq!(session.game_inis(), std::slice::from_ref(&ini));
+        assert_eq!(fs::read_to_string(&ini).unwrap(), "docs");
+
+        fs::write(&ini, "mine").unwrap();
+        Session::open(instance, "P").unwrap();
+        assert_eq!(fs::read_to_string(&ini).unwrap(), "mine");
     }
 }

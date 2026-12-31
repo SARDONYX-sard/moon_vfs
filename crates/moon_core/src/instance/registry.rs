@@ -52,8 +52,13 @@ fn real_paths(paths: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 /// The namespace trees holding an instance's rows besides its config.
-fn trees(name: &str) -> [String; 3] {
-    [ns::profiles(name), format!("{}/{name}", ns::PLUGINS), format!("{}/{name}", ns::BACKUP)]
+fn trees(name: &str) -> [String; 4] {
+    [
+        ns::profiles(name),
+        format!("{}/{name}", ns::PLUGINS),
+        format!("{}/{name}", ns::BACKUP),
+        super::profile_settings::ns(name),
+    ]
 }
 
 impl AppHome {

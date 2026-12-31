@@ -323,12 +323,13 @@ impl App {
             Manage::CopyProfile(from, to) => self.with_instance(|i| i.copy_profile(&from, &to).map(drop)),
             Manage::RenameProfile(from, to) => {
                 let renamed = self.with_instance(|i| i.rename_profile(&from, &to));
-                // The open profile keeps its list; only its name changes.
+                // The open profile keeps its list; only its name and folder change.
                 if renamed.is_ok()
                     && let Some(session) = &mut self.session
                     && session.profile.name == from
                 {
                     to.trim().clone_into(&mut session.profile.name);
+                    session.profile.dir = session.instance.profiles_dir().join(to.trim());
                 }
                 renamed
             }

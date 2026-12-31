@@ -90,6 +90,8 @@ impl Session {
     /// As [`Self::open`].
     pub fn open_with(instance: Instance, profile: &str, progress: moon_archive::Progress<'_>) -> Result<Self> {
         let profile = instance.load_profile(profile)?;
+        // The profile is of use without them, e.g. when its folder is on a read-only drive.
+        let _ = instance.restore_local_inis(&profile.name);
         let mut session = Self {
             instance,
             profile,
