@@ -46,6 +46,7 @@ INIs and saves or DLL injection.
   moon_vfs.db       instances, profiles, games made in the GUI, settings (SQLite)
   games.toml        hand-written game definitions to share (optional)
   themes/*.toml     hand-written themes (optional)
+  cache/            what can be made again, such as program icons (may be deleted)
   instances/<name>/ default place of an instance's mods, overwrite and downloads
 ```
 

@@ -11,6 +11,7 @@
 //!   moon_vfs.db         everything the manager writes itself (see below)
 //!   games.toml          hand-written game definitions to share (optional, see `game`)
 //!   themes/*.toml       hand-written GUI themes (optional)
+//!   cache/              what can be made again (program icons); may be deleted
 //!   instances/<name>/   default base directory of an instance (mods, overwrite, ...)
 //! ```
 //!
@@ -119,6 +120,11 @@ impl AppHome {
     /// User icons (`<name>.svg` or `.png`) replacing the built-in ones of the same name.
     pub fn icons_dir(&self) -> PathBuf {
         self.root.join("icons")
+    }
+
+    /// What only saves time and can be made again.
+    pub fn cache_dir(&self) -> PathBuf {
+        self.root.join("cache")
     }
 
     /// Names of the instances, sorted case-insensitively.

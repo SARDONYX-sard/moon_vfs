@@ -182,6 +182,7 @@ impl App {
         registry.register(&crate::builtin::Builtin);
 
         let log = crate::ui::log_window::Log::new(&home);
+        let exe_icons = crate::ui::exe_icons::ExeIcons::open(&ctx, home.cache_dir().join("exe_icons.bin"));
         let mut app = Self {
             jobs: Jobs::new(ctx.clone()),
             ctx,
@@ -229,7 +230,7 @@ impl App {
             paths_form: None,
             game_form: None,
             paths_first_run: false,
-            exe_icons: crate::ui::exe_icons::ExeIcons::default(),
+            exe_icons,
             pending_requests: Vec::new(),
             dialog: None,
             theme_names: Vec::new(),

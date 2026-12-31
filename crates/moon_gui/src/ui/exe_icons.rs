@@ -2,22 +2,23 @@
 //! instance lists, the game picker).
 //!
 //! Extracting an icon is a shell call that touches the disk (a sleeping drive takes
-//! seconds), so it runs on a thread of its own: the first frames draw a skeleton, the icon
-//! appears when read. Each program is read once and its texture (or the lack of one) kept in
-//! memory, as MO2's `IconFetcher` does. A store on the disk would gain nothing: reading an
-//! icon takes a few milliseconds, about what reading it from a cache file would.
+//! seconds), so it runs on a thread of its own. The icons of the last run are in a file of the
+//! home (see [`saved`]) and shown meanwhile; a program not in there gets a skeleton. Each program
+//! is still read once per run, so a changed icon replaces the saved one.
+
+mod reader;
+mod saved;
 
 use std::{
     path::{Path, PathBuf},
-    sync::mpsc::{Receiver, Sender, channel},
+    sync::mpsc::{Receiver, Sender},
 };
 
 use egui::{Context, TextureHandle, TextureOptions};
 use moon_core::{GameDef, GameRegistry, mo2::instances::FoundInstance};
 use rustc_hash::FxHashMap;
 
-/// Pixel size the icons are extracted at: crisp at the sizes shown, on high-DPI screens too.
-const SIZE: u32 = 32;
+use self::reader::{Read, spawn_reader};
 
 /// A program's icon: being read, or read (`None`: it has none).
 enum Slot {
@@ -29,9 +30,6 @@ enum Slot {
     },
 }
 
-/// What the reader sends back: the program and its pixels.
-type Read = (PathBuf, Option<exe_icon::Icon>);
-
 #[derive(Default)]
 pub(crate) struct ExeIcons {
     slots: FxHashMap<PathBuf, Slot>,
@@ -40,7 +38,11 @@ pub(crate) struct ExeIcons {
     files: FxHashMap<String, PathBuf>,
     generation: u64,
     skeleton: Option<TextureHandle>,
-    /// To the reader thread, started on the first request.
+    /// Icons of the last run not shown yet in this one.
+    saved: saved::Icons,
+    /// Where they are saved; `None`: nowhere.
+    file: Option<PathBuf>,
+    /// To the reader thread, started by [`Self::open`] or on the first request.
     reader: Option<(Sender<PathBuf>, Receiver<Read>)>,
 }
 
@@ -51,6 +53,12 @@ impl std::fmt::Debug for ExeIcons {
 }
 
 impl ExeIcons {
+    /// Icons kept in `file` from run to run. Starts to read it, to have it by the first frame.
+    pub(crate) fn open(ctx: &Context, file: PathBuf) -> Self {
+        let reader = Some(spawn_reader(ctx.clone(), Some(file.clone())));
+        Self { file: Some(file), reader, ..Self::default() }
+    }
+
     /// The icon of the program with the path `template`. `find` tells its file; it is asked once
     /// per `generation` of the mod list (`RowsCache::generation`).
     pub(crate) fn of_program(
@@ -75,7 +83,7 @@ impl ExeIcons {
         icon
     }
 
-    /// Reserve the same space while reading. Only a completed miss uses the fallback glyph.
+    /// The saved icon until the program is read, else a skeleton of the same size. Only a completed miss uses the fallback glyph.
     pub(crate) fn get(&mut self, ctx: &Context, program: &Path) -> Option<TextureHandle> {
         self.receive(ctx);
         match self.slots.get_mut(program) {
@@ -89,6 +97,12 @@ impl ExeIcons {
             Some(Slot::Reading) => return Some(self.placeholder(ctx)),
             None => {}
         }
+        if let Some(icon) = self.saved.remove(program) {
+            let texture = Some(texture(ctx, program, &icon));
+            self.slots.insert(program.to_path_buf(), Slot::Read { texture: texture.clone(), stale: false });
+            self.request(ctx, program);
+            return texture;
+        }
         let slot = if self.request(ctx, program) { Slot::Reading } else { Slot::Read { texture: None, stale: false } };
         let pending = matches!(slot, Slot::Reading);
         self.slots.insert(program.to_path_buf(), slot);
@@ -97,7 +111,7 @@ impl ExeIcons {
 
     /// Have the reader read `program`; whether it is there to do so.
     fn request(&mut self, ctx: &Context, program: &Path) -> bool {
-        let (to_reader, _) = self.reader.get_or_insert_with(|| spawn_reader(ctx.clone()));
+        let (to_reader, _) = self.reader.get_or_insert_with(|| spawn_reader(ctx.clone(), self.file.clone()));
         to_reader.send(program.to_path_buf()).is_ok()
     }
 
@@ -120,13 +134,23 @@ impl ExeIcons {
     /// Turn the icons read so far into textures.
     fn receive(&mut self, ctx: &Context) {
         let Some((_, from_reader)) = &self.reader else { return };
-        for (program, icon) in from_reader.try_iter() {
-            let texture = icon.map(|icon| {
-                let size = [icon.width as usize, icon.height as usize];
-                let image = egui::ColorImage::from_rgba_unmultiplied(size, &icon.rgba);
-                ctx.load_texture(program.to_string_lossy(), image, TextureOptions::LINEAR)
-            });
-            self.slots.insert(program, Slot::Read { texture, stale: false });
+        for read in from_reader.try_iter() {
+            match read {
+                Read::Saved(mut saved) => {
+                    for (program, slot) in &mut self.slots {
+                        if matches!(slot, Slot::Reading)
+                            && let Some(icon) = saved.remove(program)
+                        {
+                            *slot = Slot::Read { texture: Some(texture(ctx, program, &icon)), stale: false };
+                        }
+                    }
+                    self.saved = saved;
+                }
+                Read::Program(program, icon) => {
+                    let texture = icon.map(|icon| texture(ctx, &program, &icon));
+                    self.slots.insert(program, Slot::Read { texture, stale: false });
+                }
+            }
         }
     }
 
@@ -142,22 +166,10 @@ impl ExeIcons {
     }
 }
 
-/// One thread reads every icon, in order: few programs, and the drive is the slow part.
-fn spawn_reader(ctx: Context) -> (Sender<PathBuf>, Receiver<Read>) {
-    let (to_reader, requests) = channel::<PathBuf>();
-    let (done, from_reader) = channel::<Read>();
-    // When no thread starts, the closure drops `requests` with it: `get` then finds the
-    // channel closed and marks programs icon-less.
-    let _ = std::thread::Builder::new().name("exe icons".into()).spawn(move || {
-        for program in requests {
-            let icon = exe_icon::load(&program, SIZE);
-            if done.send((program, icon)).is_err() {
-                break;
-            }
-            ctx.request_repaint();
-        }
-    });
-    (to_reader, from_reader)
+fn texture(ctx: &Context, program: &Path, icon: &exe_icon::Icon) -> TextureHandle {
+    let size = [icon.width as usize, icon.height as usize];
+    let image = egui::ColorImage::from_rgba_unmultiplied(size, &icon.rgba);
+    ctx.load_texture(program.to_string_lossy(), image, TextureOptions::LINEAR)
 }
 
 /// An icon image of `size` points, or `None` to let the caller draw a glyph.
@@ -185,6 +197,8 @@ fn guess_program(dir: &Path, game: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    use std::{sync::mpsc::channel, time::Duration};
+
     use super::*;
 
     #[test]
@@ -198,9 +212,37 @@ mod tests {
         assert_eq!(icons.get(&ctx, program).map(|t| t.id()), Some(old.id()));
         // Asked once; the answer (it has none) then replaces the old icon.
         let (_, answers) = icons.reader.as_ref().unwrap();
-        let (path, icon) = answers.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
-        assert_eq!((path.as_path(), icon), (program, None));
+        let answer = answers.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(matches!(&answer, Read::Program(path, None) if path == program), "{answer:?}");
         assert!(matches!(icons.slots[program], Slot::Read { stale: false, .. }));
+    }
+
+    fn dot(n: u8) -> exe_icon::Icon {
+        exe_icon::Icon { width: 1, height: 1, rgba: vec![n; 4] }
+    }
+
+    #[test]
+    fn a_saved_icon_shows_until_the_program_is_read() {
+        let ctx = Context::default();
+        let (early, late) = (Path::new("early.exe"), Path::new("late.exe"));
+        let ((to_reader, requests), (answer, from_reader)) = (channel(), channel());
+        let mut icons = ExeIcons { reader: Some((to_reader, from_reader)), ..ExeIcons::default() };
+
+        // Asked for before the file was read: a skeleton, then the saved icon.
+        let skeleton = icons.get(&ctx, early).unwrap().id();
+        let saved = [(early.into(), dot(1)), (late.into(), dot(2))].into_iter().collect();
+        answer.send(Read::Saved(saved)).unwrap();
+        let first = icons.get(&ctx, early).unwrap().id();
+        assert_ne!(first, skeleton);
+        assert_ne!(icons.get(&ctx, late).unwrap().id(), skeleton);
+        // Both are read all the same, once.
+        icons.get(&ctx, late);
+        assert_eq!(requests.try_iter().collect::<Vec<_>>(), [early, late]);
+
+        answer.send(Read::Program(early.into(), Some(dot(3)))).unwrap();
+        answer.send(Read::Program(late.into(), None)).unwrap();
+        assert_ne!(icons.get(&ctx, early).unwrap().id(), first);
+        assert!(icons.get(&ctx, late).is_none());
     }
 
     #[test]
