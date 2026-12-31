@@ -1,12 +1,13 @@
 //! The mod list's context menu commands beyond editing the list: install next to a mod,
 //! reinstall, back up a mod, export to CSV, fold every group but one.
 
-use moon_i18n::{k, t, tf};
+use moon_i18n::{k, tf};
 use std::path::PathBuf;
 
 use moon_core::{ModId, ModKind, Side};
 
 use super::App;
+use crate::ui::{dialogs::Dialog, install_dialog::Install};
 
 #[derive(Debug, Clone)]
 pub(crate) enum ModTool {
@@ -15,7 +16,7 @@ pub(crate) enum ModTool {
     /// Install an archive, placing the new mod next to this one (MO2's "Install mod above",
     /// and "inside" a separator: right after it).
     InstallNear(PathBuf, ModId, Side),
-    /// Install the mod again from the archive it came from.
+    /// Ask from which archive to install the mod again.
     Reinstall(ModId),
     /// Copy a mod to `<name>_backup<n>`, placed after it.
     Backup(ModId),
@@ -34,26 +35,10 @@ impl App {
                 self.install_near = Some((id, side));
             }
             ModTool::Reinstall(id) => {
-                let Some(entry) = session.mods().get(id) else { return };
-                let file = session.meta(id).map(|m| m.installation_file.clone()).unwrap_or_default();
-                // MO2 stores a file name (in the downloads directory) or a full path.
-                let archive = Some(PathBuf::from(&file))
-                    .filter(|p| !file.is_empty() && p.is_absolute())
-                    .unwrap_or_else(|| session.instance.downloads_dir().join(&file));
-                if file.is_empty() || !archive.is_file() {
-                    let shown = if file.is_empty() {
-                        t(k::mods::NONE_RECORDED).to_owned()
-                    } else {
-                        archive.display().to_string()
-                    };
-                    self.error(tf(k::mods::ARCHIVE_MISSING, &[("mod", &entry.name), ("archive", &shown)]));
-                    return;
+                if let Some(install) = Install::again(session, id) {
+                    self.install_near = None;
+                    self.dialog = Some(Dialog::Install(Box::new(install)));
                 }
-                let mut guess = moon_core::install::guess(&archive);
-                guess.name.clone_from(&entry.name);
-                let (mods_dir, on) = (session.instance.mods_dir(), moon_core::install::OnExisting::Replace);
-                let dialog = crate::ui::dialogs::Dialog::Install { archive, guess, mods_dir, on };
-                self.dialog = Some(dialog);
             }
             ModTool::Backup(id) => match session.backup_target(id) {
                 Ok((name, source, target)) => {

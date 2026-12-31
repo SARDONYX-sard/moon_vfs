@@ -15,6 +15,7 @@ pub(crate) mod icons;
 pub(crate) mod stripes;
 mod switch;
 pub(crate) use switch::Switch;
+pub(crate) mod install_dialog;
 pub(crate) mod instance_manager;
 pub(crate) mod list_style;
 mod loading;

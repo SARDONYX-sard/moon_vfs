@@ -71,6 +71,7 @@
     "mod_list_backups": "Mod list backups",
     "new_mod": "New mod",
     "new_separator": "New separator",
+    "other_archive": "Choose another archive…",
     "profiles_title": "Profiles",
     "rename_hint": "Merge keeps the files the new version lacks; replace moves the old mod to the recycle bin. A new name installs it beside the old one.",
     "replace": "Replace",

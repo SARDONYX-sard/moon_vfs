@@ -78,7 +78,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Expand all, collapse all
 - [x] Collapse others
 - [x] Information… opens the mod information dialog (see Mod information below)
-- [x] Reinstall mod
+- [x] Reinstall mod: from an archive it was installed from before, or another one; merge or replace
 - [x] Create backup (`<mod>_backup1`, placed after the mod)
 - [x] Unhide all files and folders in selected mods from the top level of both default menus
 - [x] Move content to mod (overwrite), picked from a filtered list

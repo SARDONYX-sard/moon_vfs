@@ -453,10 +453,8 @@ impl App {
         // A plain install goes where installs go; "Install mod above" sets this again after.
         self.install_near = None;
         let Some(session) = &self.session else { return };
-        let guess = moon_core::install::guess(&archive);
-        let mods_dir = session.instance.mods_dir();
-        let on = moon_core::install::OnExisting::Refuse;
-        self.dialog = Some(crate::ui::dialogs::Dialog::Install { archive, guess, mods_dir, on });
+        let install = crate::ui::install_dialog::Install::new(session, archive);
+        self.dialog = Some(crate::ui::dialogs::Dialog::Install(Box::new(install)));
     }
 
     /// Archives dropped onto the window are installed, as in MO2. One archive opens the

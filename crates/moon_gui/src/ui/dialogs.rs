@@ -2,10 +2,10 @@
 //!
 //! A dialog only collects input; on OK it pushes the [`Manage`] request it was opened for.
 
-use egui::{Key, RichText, Ui};
-use egui_glass::{Button, Palette, widgets};
-use moon_core::{ModId, Side, install::OnExisting};
-use moon_i18n::{k, t, tf};
+use egui::{Key, Ui};
+use egui_glass::Button;
+use moon_core::{ModId, Side};
+use moon_i18n::{k, t};
 
 use super::remove_dialog::Remove;
 use crate::app::{Action, App, Manage, SendTo};
@@ -43,14 +43,8 @@ pub(crate) enum Dialog {
         filter: String,
         selected: Option<ModId>,
     },
-    /// Install an archive: the name (guessed from the file name) can be edited.
-    /// `mods_dir`: to tell, as the name is typed, whether a mod of that name exists.
-    Install {
-        archive: std::path::PathBuf,
-        guess: moon_core::install::Guess,
-        mods_dir: std::path::PathBuf,
-        on: moon_core::install::OnExisting,
-    },
+    /// Install an archive, or a mod again.
+    Install(Box<super::install_dialog::Install>),
     /// Pick a separator's colour; the row shows it while it is picked.
     Color {
         id: ModId,
@@ -113,7 +107,7 @@ impl App {
             Dialog::Remove(remove) => remove.title,
             Dialog::Transfer(_) => t(k::saves::TRANSFER),
             Dialog::Profiles { .. } => t(k::dialog::PROFILES_TITLE),
-            Dialog::Install { .. } => t(k::dialog::INSTALL_MOD),
+            Dialog::Install(install) => install.title(),
             Dialog::Backups { kind: moon_core::BackupKind::Mods, .. } => t(k::dialog::MOD_LIST_BACKUPS),
             Dialog::Backups { .. } => t(k::dialog::LOAD_ORDER_BACKUPS),
             Dialog::Color { .. } => t(k::mods::SELECT_COLOR),
@@ -158,7 +152,7 @@ impl App {
                     }
                     out
                 }
-                Dialog::Install { archive, guess, mods_dir, on } => install(ui, archive, guess, mods_dir, on),
+                Dialog::Install(install) => install.ui(ui),
                 Dialog::Color { id, color } => {
                     // The picker fills the narrow dialog: egui's default width is a cramped one.
                     ui.spacing_mut().slider_width = COLOR_WIDTH;
@@ -203,9 +197,8 @@ impl App {
                     | Dialog::MoveOverwrite { .. } => {
                         return;
                     }
-                    Dialog::Install { archive, mut guess, on, .. } => {
-                        guess.name = guess.name.trim().to_owned();
-                        self.actions.push(Action::Install(archive, guess, on));
+                    Dialog::Install(install) => {
+                        self.actions.extend(install.action());
                         return;
                     }
                 };
@@ -222,45 +215,6 @@ fn prompt(ui: &mut Ui, text: &mut String, numeric: bool) -> Outcome {
     buttons(ui, valid, "OK", true)
 }
 
-fn install(
-    ui: &mut Ui,
-    archive: &std::path::Path,
-    guess: &mut moon_core::install::Guess,
-    mods_dir: &std::path::Path,
-    on: &mut OnExisting,
-) -> Outcome {
-    let p = Palette::get(ui.ctx());
-    ui.label(RichText::new(archive.display().to_string()).small().color(p.text3));
-    egui::Grid::new("install").num_columns(2).show(ui, |ui| {
-        ui.label(t(k::common::NAME));
-        ui.add(egui::TextEdit::singleline(&mut guess.name).desired_width(320.0));
-        ui.end_row();
-        ui.label(t(k::common::VERSION));
-        ui.add(egui::TextEdit::singleline(&mut guess.version));
-        ui.end_row();
-    });
-    // MO2's question for a taken name: merge, replace, or (a new name) install beside it.
-    let name = guess.name.trim();
-    let exists = !name.is_empty() && mods_dir.join(name).exists();
-    if exists {
-        ui.add_space(4.0);
-        ui.label(RichText::new(tf(k::dialog::MOD_EXISTS, &[("name", name)])).color(p.warn));
-        // Merge first and chosen at first: it deletes nothing.
-        const CHOICES: [OnExisting; 2] = [OnExisting::Merge, OnExisting::Replace];
-        if *on == OnExisting::Refuse {
-            *on = OnExisting::Merge;
-        }
-        let mut index = CHOICES.iter().position(|c| c == on).unwrap_or(0);
-        let labels = [t(k::dialog::MERGE), t(k::dialog::REPLACE)];
-        if widgets::segmented(ui, "install_existing", &mut index, &labels, true).changed() {
-            *on = CHOICES[index];
-        }
-        ui.label(RichText::new(t(k::dialog::RENAME_HINT)).small().color(p.text3));
-    }
-    let ok = !name.is_empty();
-    buttons(ui, ok, t(k::common::INSTALL), true)
-}
-
 fn confirm(ui: &mut Ui, message: &str) -> Outcome {
     ui.label(message);
     ui.add_space(6.0);
@@ -269,7 +223,7 @@ fn confirm(ui: &mut Ui, message: &str) -> Outcome {
 }
 
 /// OK and Cancel; `enter`: Enter or Ctrl+Enter presses OK too (see [`super::submitted`]).
-fn buttons(ui: &mut Ui, can_ok: bool, ok_label: &str, enter: bool) -> Outcome {
+pub(super) fn buttons(ui: &mut Ui, can_ok: bool, ok_label: &str, enter: bool) -> Outcome {
     let mut outcome = Outcome::Stay;
     ui.add_space(8.0);
     ui.horizontal(|ui| {

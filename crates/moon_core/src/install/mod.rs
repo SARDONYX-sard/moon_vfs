@@ -12,6 +12,7 @@ mod fomod;
 pub mod installed_files;
 pub mod layout;
 mod place;
+mod previous;
 
 use std::path::{Path, PathBuf};
 
@@ -19,6 +20,7 @@ pub use self::{
     file_name::{Guess, guess},
     fomod::Fomod,
     place::OnExisting,
+    previous::previous_archives,
 };
 
 /// Folders in the mods directory starting with this hold an archive being installed: not
