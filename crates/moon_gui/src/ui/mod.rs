@@ -17,6 +17,7 @@ mod switch;
 pub(crate) use switch::Switch;
 pub(crate) mod install_dialog;
 pub(crate) mod instance_manager;
+pub(crate) mod keymap;
 pub(crate) mod list_style;
 mod loading;
 pub(crate) mod log_window;
@@ -91,10 +92,14 @@ impl App {
         self.executables_window();
         self.mod_info_window();
         self.overwrite_info_window();
+        let vim = self.settings.editor_vim;
         if let Some(preview) = &mut self.preview
-            && !preview.show(&self.ctx)
+            && !preview.show(&self.ctx, &mut self.settings.editor_vim)
         {
             self.preview = None;
+        }
+        if self.settings.editor_vim != vim {
+            self.actions.push(crate::app::Action::SaveSettings);
         }
         self.reloaded_settings_window();
         self.mod_updates_window();

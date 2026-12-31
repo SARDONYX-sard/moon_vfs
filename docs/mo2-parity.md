@@ -206,7 +206,7 @@ for proposed work and changes to MO2's interactions.
 - [x] Optional File tree tab (enable from the tab menu), with its own layout, search and file actions
 - [x] Delete a file or folder of a mod or of the overwrite in Mod Files, to the recycle bin or for good
 - [x] Read-only text, INI and image previews from file menus in Conflicts, Hidden files and File tree
-- [x] Text preview with encoding detection and override, line numbers, search, minimap and INI/XML/JSON highlighting
+- [x] Text preview with encoding detection and override, line numbers, search, minimap and INI/XML/JSON highlighting, with the plain or Vim keys of the INI editor
 - [ ] Tabs: optional plugins, categories
 
 ### Instances

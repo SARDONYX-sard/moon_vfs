@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 use crate::plugin_api::{PanelCtx, Request, Tool};
 use egui::{RichText, Ui};
-use egui_code_editor::{CodeEditor, CodeEditorState, EditorCommand, Keymap};
+use egui_code_editor::{CodeEditor, CodeEditorState, EditorCommand};
 use egui_glass::{Button, Palette};
 use moon_i18n::{k, t};
 
@@ -111,18 +111,7 @@ impl Tool for IniEditor {
             }
             // Kept in the settings: the same keys in every editor and every session.
             let mut vim = ctx.editor_vim;
-            egui::ComboBox::from_id_salt("ini_keymap")
-                .selected_text(if vim { "Vim" } else { "Normal" })
-                .width(80.0)
-                .show_ui(
-                    ui,
-                    egui_glass::frost::menu_contents(|ui| {
-                        ui.selectable_value(&mut vim, false, "Normal");
-                        ui.selectable_value(&mut vim, true, "Vim");
-                    }),
-                )
-                .response
-                .on_hover_text(t(k::ini_editor::KEYMAP));
+            crate::ui::keymap::picker(ui, &mut vim);
             if vim != ctx.editor_vim {
                 ctx.requests.push(Request::EditorVim(vim));
             }
@@ -132,7 +121,7 @@ impl Tool for IniEditor {
         if let Some(error) = &self.error {
             ui.colored_label(p.danger, error);
         }
-        let keymap = if ctx.editor_vim { Keymap::Vim } else { Keymap::Normal };
+        let keymap = crate::ui::keymap::of(ctx.editor_vim);
         // Measure the status line first instead of guessing its height.
         let output = ui
             .with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {

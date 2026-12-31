@@ -11,7 +11,7 @@ use std::{
 
 use chardetng::{EncodingDetector, Iso2022JpDetection, Utf8Detection};
 use egui::{Context, ScrollArea, TextureHandle};
-use egui_code_editor::{CodeEditor, CodeEditorState, languages::Xml};
+use egui_code_editor::{CodeEditor, CodeEditorState, EditorCommand, languages::Xml};
 use egui_glass::{GlassWindow, Palette};
 use encoding_rs::Encoding;
 use image::{ImageFormat, ImageReader};
@@ -134,9 +134,14 @@ impl Preview {
         preview
     }
 
-    pub(crate) fn show(&mut self, ctx: &Context) -> bool {
+    /// `vim`: the keys of every text editor; can be changed here. Returns whether it stays open.
+    pub(crate) fn show(&mut self, ctx: &Context, vim: &mut bool) -> bool {
         let mut open = true;
-        GlassWindow::new("file_preview", t(k::mod_info::PREVIEW)).size(720.0, 0.0).tall().show(ctx, &mut open, |ui| {
+        let mut quit = false;
+        // Vim needs Escape, e.g. to leave Visual mode; `:q` closes the window then.
+        let escape = !(*vim && self.editor.as_ref().is_some_and(|editor| editor.focused));
+        let window = GlassWindow::new("file_preview", t(k::mod_info::PREVIEW)).size(720.0, 0.0).tall();
+        window.close_on_escape(escape).show(ctx, &mut open, |ui| {
             if std::mem::take(&mut self.raise) {
                 ctx.move_to_top(ui.layer_id());
             }
@@ -202,12 +207,18 @@ impl Preview {
                 }
                 Some(Ok(Content::Text { bytes, detected, text, truncated })) => {
                     let editor = self.editor.get_or_insert_with(|| Box::new(TextPreview::new(text.clone())));
-                    let selected = encoding_picker(ui, detected, editor.encoding);
+                    let selected = ui
+                        .horizontal(|ui| {
+                            let selected = encoding_picker(ui, detected, editor.encoding);
+                            super::keymap::picker(ui, vim);
+                            selected
+                        })
+                        .inner;
                     editor.set_encoding(selected, bytes, text);
                     if *truncated {
                         ui.label(t(k::mod_info::PREVIEW_TRUNCATED));
                     }
-                    editor.show(ui, &self.path);
+                    quit = editor.show(ui, &self.path, *vim);
                 }
                 Some(Ok(Content::Image { texture, dimensions })) => {
                     ui.label(dimensions);
@@ -220,7 +231,7 @@ impl Preview {
                 }
             }
         });
-        open
+        open && !quit
     }
 }
 
@@ -228,11 +239,13 @@ struct TextPreview {
     encoding: Option<&'static Encoding>,
     text: String,
     state: CodeEditorState,
+    /// It had the keyboard in the last frame.
+    focused: bool,
 }
 
 impl TextPreview {
     fn new(text: String) -> Self {
-        Self { encoding: None, text, state: CodeEditorState::default() }
+        Self { encoding: None, text, state: CodeEditorState::default(), focused: false }
     }
 
     fn set_encoding(&mut self, selected: Option<&'static Encoding>, bytes: &[u8], auto: &str) {
@@ -244,19 +257,40 @@ impl TextPreview {
         }
     }
 
-    fn show(&mut self, ui: &mut egui::Ui, path: &Path) {
+    /// Returns whether to close the preview (Vim's `:q`).
+    fn show(&mut self, ui: &mut egui::Ui, path: &Path, vim: bool) -> bool {
         // Cursor and search offsets belong to a particular decoding of the document.
         let id = ("file_preview", path, self.encoding.map(Encoding::name));
-        preview_scroll(ui).id_salt(id).show(ui, |ui| {
-            let editor = CodeEditor::new(id, &mut self.text).read_only(true).whitespace(false).minimap(true);
-            let editor = match extension(path).as_deref() {
-                Some("ini" | "cfg" | "conf") => editor.language(&crate::builtin::Ini),
-                Some("xml") => editor.language(&Xml),
-                Some("json") => editor.language(&json::Json),
-                _ => editor,
-            };
-            editor.show(ui, &mut self.state);
-        });
+        let keymap = super::keymap::of(vim);
+        // From the bottom: the status line (Vim's mode, `:` and `/`) takes its height first.
+        let layout = egui::Layout::bottom_up(egui::Align::Min);
+        ui.with_layout(layout, |ui| {
+            if vim {
+                egui_code_editor::status_line(ui, &self.state, keymap);
+            }
+            let rect = ui.available_rect_before_wrap();
+            let area = egui::UiBuilder::new().max_rect(rect).layout(egui::Layout::top_down(egui::Align::Min));
+            ui.scope_builder(area, |ui| {
+                let scroll = preview_scroll(ui).id_salt(id).show(ui, |ui| {
+                    let editor = CodeEditor::new(id, &mut self.text)
+                        .read_only(true)
+                        .whitespace(false)
+                        .minimap(true)
+                        .keymap(keymap);
+                    let editor = match extension(path).as_deref() {
+                        Some("ini" | "cfg" | "conf") => editor.language(&crate::builtin::Ini),
+                        Some("xml") => editor.language(&Xml),
+                        Some("json") => editor.language(&json::Json),
+                        _ => editor,
+                    };
+                    editor.show(ui, &mut self.state)
+                });
+                self.focused = scroll.inner.response.has_focus();
+                scroll.inner.command == Some(EditorCommand::CloseTab)
+            })
+            .inner
+        })
+        .inner
     }
 }
 
@@ -468,13 +502,65 @@ mod tests {
                 events,
                 ..Default::default()
             };
-            ctx.run_ui(input, |ui| editor.show(ui, path)).drop_without_applying_deltas();
+            ctx.run_ui(input, |ui| {
+                editor.show(ui, path, false);
+            })
+            .drop_without_applying_deltas();
         };
         frame(vec![]);
         assert!(ctx.read_response(id.with("minimap")).is_some());
         egui_code_editor::set_cursor(&ctx, id, 0);
         frame(vec![egui::Event::Text("edit".into())]);
         assert_eq!(editor.text, original);
+    }
+
+    /// Escape is Vim's while the editor has the keyboard; without Vim it closes the window.
+    #[test]
+    fn vim_keys_move_in_the_preview_and_quit_closes_it() {
+        use egui::{Event, Key};
+        for vim in [true, false] {
+            let ctx = Context::default();
+            let path = PathBuf::from("a.txt");
+            let id = egui_code_editor::editor_id(("file_preview", path.as_path(), None::<&str>));
+            let mut preview = Preview::start(&ctx, path, |_, _| read_text(&b"one\ntwo\nthree"[..]));
+            while preview.result.get().is_none() {
+                std::thread::yield_now();
+            }
+            let mut frame = |events: Vec<Event>| {
+                let screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(900.0, 700.0)));
+                let mut open = true;
+                ctx.run_ui(egui::RawInput { screen_rect, events, ..Default::default() }, |ui| {
+                    open = preview.show(ui.ctx(), &mut { vim });
+                })
+                .drop_without_applying_deltas();
+                open
+            };
+            let key = |key| Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let text = |text: &str| Event::Text(text.into());
+            frame(vec![]);
+            egui_code_editor::set_cursor(&ctx, id, 0);
+            ctx.memory_mut(|m| m.request_focus(id));
+            frame(vec![]);
+            frame(vec![]);
+            if vim {
+                assert!(frame(vec![key(Key::V), text("v")]));
+                assert!(frame(vec![key(Key::Escape)]), "leaves Visual mode only");
+                assert!(frame(vec![]));
+                assert!(ctx.memory(|m| m.has_focus(id)));
+                assert!(frame(vec![text(":")]) && frame(vec![key(Key::Q), text("q")]));
+                assert!(!frame(vec![key(Key::Enter)]), ":q closes");
+            } else {
+                assert!(!frame(vec![key(Key::Escape)]));
+            }
+            let Some(editor) = &preview.editor else { panic!("no editor") };
+            assert_eq!(editor.text, "one\ntwo\nthree");
+        }
     }
 
     #[test]
