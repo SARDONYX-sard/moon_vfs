@@ -9,7 +9,10 @@ mod row;
 mod tooltip;
 
 use crate::plugin_api::{Panel, PanelCtx, Request};
-use crate::ui::stripes;
+use crate::ui::{
+    row_scroll::{self, Jump},
+    stripes,
+};
 use egui::{Align, Layout, RichText, ScrollArea, Ui};
 use egui_glass::{Button, Palette, widgets::SortBy};
 use moon_core::Session;
@@ -332,7 +335,7 @@ impl Panel for PluginsPanel {
             shown.iter().position(|&i| plugins[i].key == key)
         });
         let area = ScrollArea::vertical().auto_shrink(false);
-        crate::ui::row_scroll::show_rows(ui, area, ROW, shown.len(), center, |ui, range| {
+        row_scroll::show_rows(ui, area, ROW, shown.len(), center.map(Jump::Center), |ui, range| {
             stripes::paint(ui, &p, stripes::List::Plugins, range.clone(), ROW);
             if list::select_all(ui) {
                 let plugins = ctx.session.plugins().plugins();

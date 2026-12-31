@@ -92,6 +92,8 @@ pub(crate) struct GuiSettings {
     /// Columns and sort of the side panel lists, by list id.
     pub lists: moon_grid::ListViews,
     pub last_instance: Option<String>,
+    /// Scroll offset of the mod list in points, by instance name.
+    pub mod_scroll: std::collections::BTreeMap<String, f32>,
     /// Id of the side panel tab shown last (ids survive tabs being added or reordered).
     pub side_tab: String,
     /// Width of the right pane in logical points. The mod list fills the rest.
@@ -145,6 +147,7 @@ impl Default for GuiSettings {
             toolbar_hidden: Vec::new(),
             lists: moon_grid::ListViews::new(),
             last_instance: None,
+            mod_scroll: std::collections::BTreeMap::new(),
             side_tab: String::new(),
             side_width: None,
             hidden_tabs: Vec::new(),

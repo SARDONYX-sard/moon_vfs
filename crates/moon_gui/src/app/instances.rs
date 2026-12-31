@@ -80,6 +80,7 @@ impl App {
             self.apply(super::Action::CloseInstance);
         }
         self.home.remove_instance(name)?;
+        self.settings.mod_scroll.remove(name);
 
         // After the rows are gone: a failed delete leaves files, never a half instance.
         if paths.is_empty() {
@@ -131,6 +132,11 @@ impl App {
         }
         let renamed = self.home.rename_instance(from, to);
         let to = to.trim();
+        if renamed.is_ok()
+            && let Some(offset) = self.settings.mod_scroll.remove(from)
+        {
+            self.settings.mod_scroll.insert(to.to_owned(), offset);
+        }
         let open = if renamed.is_ok() { to } else { from };
         if reopen {
             self.open_instance(open);

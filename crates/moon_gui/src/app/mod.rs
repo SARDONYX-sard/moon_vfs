@@ -15,6 +15,7 @@ mod instances;
 mod loot;
 pub(crate) mod lua;
 mod manage;
+mod mod_scroll;
 mod mod_tools;
 pub(crate) mod mod_updates;
 pub(crate) mod nexus;
@@ -83,6 +84,8 @@ pub(crate) struct App {
     pub follows: follows::Follows,
     /// The grid's row order, rebuilt only when the list or the view changes.
     pub rows: crate::ui::grid::RowsCache,
+    /// The instance whose place in the mod list is shown (see `mod_scroll`); empty: none yet.
+    scrolled_instance: String,
     pub selection: Selection,
     /// Lua plugins; `None` until started.
     pub lua: Option<lua::LuaPlugins>,
@@ -195,6 +198,7 @@ impl App {
             settings,
             registry,
             session: None,
+            scrolled_instance: String::new(),
             selection: Selection::default(),
             overwrite_selected: false,
             overwrite_info: None,

@@ -9,7 +9,11 @@ use egui_glass::{Button, Palette};
 use moon_core::{ModEntry, ModId, ModKind, ModList, Session};
 use moon_i18n::{k, t};
 
-use super::{list_style::row_fill, row_scroll, search, stripes};
+use super::{
+    list_style::row_fill,
+    row_scroll::{self, Jump},
+    search, stripes,
+};
 use crate::app::Manage;
 
 const ROW: f32 = 24.0;
@@ -94,7 +98,7 @@ pub(super) fn list(
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.set_max_height(height);
-        row_scroll::show_rows(ui, area, ROW, rows.len(), center, |ui, range| {
+        row_scroll::show_rows(ui, area, ROW, rows.len(), center.map(Jump::Center), |ui, range| {
             stripes::paint(ui, &p, stripes::List::Mods, range.clone(), ROW);
             if rows.is_empty() {
                 ui.label(RichText::new(t(k::mods::NO_MOD_MATCHES)).color(p.text3));

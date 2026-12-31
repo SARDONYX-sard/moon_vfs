@@ -20,7 +20,7 @@ use moon_grid::{Selection, SortValue, ViewState, can_drag, visible_rows};
 use moon_i18n::{k, tf};
 
 use crate::app::{Action, Drag};
-use crate::ui::row_scroll;
+use crate::ui::row_scroll::{self, Jump};
 
 pub(crate) const ROW_H: f32 = 22.0;
 
@@ -44,7 +44,7 @@ pub(crate) struct RowsCache {
     links: links::Links,
     /// A display row the jump buttons asked to bring into view (applied the next frame:
     /// the scroll area is built before the buttons).
-    jump: Option<usize>,
+    jump: Option<Jump>,
     /// A mod to bring into view once the rows are rebuilt (see [`Self::reveal`]).
     reveal: Option<ModId>,
     /// Where archives dragged from the file manager would land (kept until they drop).
@@ -74,7 +74,7 @@ impl RowsCache {
     /// conflicts. The rows scroll to the mod on the next frame.
     pub(crate) fn conflict_jump(&mut self, ui: &mut Ui) {
         if let Some(forward) = links::jump_buttons(ui, &self.links) {
-            self.jump = self.links.step(forward);
+            self.jump = self.links.step(forward).map(Jump::Center);
             ui.ctx().request_repaint();
         }
     }
@@ -87,8 +87,18 @@ impl RowsCache {
         let y = row as f32 * ROW_H;
         let (offset, height) = self.shown;
         if y < offset || y + ROW_H > offset + height {
-            self.jump = Some(row);
+            self.jump = Some(Jump::Center(row));
         }
+    }
+
+    /// Scroll the rows to `offset` (from [`Self::scroll_offset`]) on the next frame.
+    pub(crate) const fn restore_scroll(&mut self, offset: f32) {
+        self.jump = Some(Jump::Offset(offset));
+    }
+
+    /// How far the rows were scrolled in the last frame, in points.
+    pub(crate) const fn scroll_offset(&self) -> f32 {
+        self.shown.0
     }
 
     /// Bring a mod just added to the list into view. Unlike [`Self::scroll_to`] it may have no

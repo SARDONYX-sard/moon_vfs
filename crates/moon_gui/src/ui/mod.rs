@@ -110,6 +110,7 @@ impl App {
     }
 
     fn grid(&mut self, ui: &mut Ui) {
+        self.restore_mod_scroll();
         let Some(session) = &self.session else { return };
         let mod_actions = self.lua_mod_actions(&session.instance.game.id);
         grid::Grid {
@@ -142,6 +143,7 @@ impl App {
                 }),
         }
         .show(ui);
+        self.track_mod_scroll();
     }
 }
 
