@@ -1,12 +1,20 @@
 //! The FOMOD installer wizard: MO2's layout, a page of option groups on the left and the
 //! option under the mouse (description and picture) on the right; Back, Next or Install.
 
+use std::borrow::Cow;
+
 use egui::{Align, Color32, Frame, Layout, RichText, ScrollArea, Ui};
 use egui_glass::{Button, Palette, widgets};
 use moon_fomod::{ChoiceType, GroupKind, Wizard};
 use moon_i18n::{k, t, tf};
 
-use crate::{app::App, jobs::FomodReady};
+use crate::{
+    app::{
+        App,
+        translate::{Translation, Translator, target_of},
+    },
+    jobs::FomodReady,
+};
 
 /// The wizard of an archive being installed.
 pub(crate) struct FomodWindow {
@@ -14,6 +22,11 @@ pub(crate) struct FomodWindow {
     wizard: Wizard,
     /// The option whose description shows: (group, option) on the current page.
     focus: Option<(usize, usize)>,
+    translator: Translator,
+    /// The language to translate into.
+    target: String,
+    /// Shows the translation instead of the original. Nothing is sent anywhere without it.
+    translated: bool,
 }
 
 /// What the buttons asked for this frame.
@@ -34,7 +47,14 @@ impl App {
         let wizard = Wizard::new(fomod.config.clone(), plugins);
 
         self.info(tf(k::fomod::CHOOSE_OPTIONS_OF, &[("name", &ready.guess.name)]));
-        self.fomod = Some(Box::new(FomodWindow { ready, wizard, focus: None }));
+        self.fomod = Some(Box::new(FomodWindow {
+            ready,
+            wizard,
+            focus: None,
+            translator: self.translator.clone(),
+            target: target_of(&self.ui_lang()),
+            translated: self.settings.auto_translate,
+        }));
     }
 
     pub(super) fn fomod_window(&mut self) {
@@ -68,9 +88,28 @@ impl App {
 }
 
 impl FomodWindow {
+    /// Asks for the labels of the current page.
+    fn request_labels(&self, ctx: &egui::Context) {
+        let Some(step) = self.wizard.page().filter(|_| self.translated) else { return };
+        let step = &self.wizard.config().steps[step];
+        let groups = step.groups.iter().flat_map(|group| {
+            std::iter::once(group.name.as_str()).chain(group.choices.iter().map(|choice| choice.name.as_str()))
+        });
+        self.translator.request_labels(std::iter::once(step.name.as_str()).chain(groups), &self.target, ctx);
+    }
+
+    /// A label of the page as it is shown: the original until its translation is there.
+    fn label<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        match self.translated.then(|| self.translator.get(text, &self.target)).flatten() {
+            Some(Translation::Done(translated)) => Cow::Owned(translated),
+            _ => Cow::Borrowed(text),
+        }
+    }
+
     fn ui(&mut self, ui: &mut Ui) -> Step {
         let p = Palette::get(ui.ctx());
         ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
+        self.request_labels(ui.ctx());
         self.header(ui, &p);
         ui.add_space(8.0);
 
@@ -131,6 +170,11 @@ impl FomodWindow {
             if ui.add(Button::new(t(k::common::CANCEL)).ghost()).clicked() {
                 step = Step::Cancel;
             }
+            let label = if self.translated { k::gamebanana::SHOW_ORIGINAL } else { k::fomod::TRANSLATE };
+            if ui.add(Button::new(t(label)).ghost()).clicked() {
+                self.translated = !self.translated;
+                self.translator.forget_failures();
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let ready = self.wizard.page_complete();
                 if self.wizard.has_next() {
@@ -165,7 +209,7 @@ impl FomodWindow {
                 let line: Vec<String> = line.into_iter().flatten().collect();
                 ui.label(RichText::new(line.join(" · ")).color(p.text2));
                 if let Some(step) = self.wizard.page() {
-                    ui.label(RichText::new(&self.wizard.config().steps[step].name).size(22.0).strong());
+                    ui.label(RichText::new(self.label(&self.wizard.config().steps[step].name)).size(22.0).strong());
                 }
             });
         });
@@ -180,7 +224,7 @@ impl FomodWindow {
         let groups = self.wizard.config().steps[step].groups.clone();
         for (g, group) in groups.iter().enumerate() {
             ui.horizontal(|ui| {
-                widgets::section_label(ui, &group.name);
+                widgets::section_label(ui, &self.label(&group.name));
                 let rule = match group.kind {
                     GroupKind::ExactlyOne => t(k::fomod::CHOOSE_ONE),
                     GroupKind::AtMostOne => t(k::fomod::ONE_OR_NONE),
@@ -207,14 +251,15 @@ impl FomodWindow {
                     Color32::from_black_alpha(5)
                 };
 
+                let label = self.label(&choice.name);
                 let row = Frame::new().fill(fill).corner_radius(10).inner_margin(8).show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.horizontal(|ui| {
                         let response = if radio {
-                            ui.add_enabled(!locked, egui::RadioButton::new(chosen, &choice.name))
+                            ui.add_enabled(!locked, egui::RadioButton::new(chosen, label.as_ref()))
                         } else {
                             let mut on = chosen;
-                            ui.add_enabled_ui(!locked, |ui| widgets::checkbox(ui, &mut on, &choice.name)).inner
+                            ui.add_enabled_ui(!locked, |ui| widgets::checkbox(ui, &mut on, label.as_ref())).inner
                         };
                         choice_badge(ui, p, ty);
 
@@ -258,13 +303,13 @@ impl FomodWindow {
                     .fill(if dark { Color32::from_white_alpha(9) } else { Color32::from_black_alpha(5) })
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
-                        ui.label(RichText::new(&choice.name).size(17.0).strong());
-                        let text = if choice.description.is_empty() {
-                            t(k::fomod::NO_DESCRIPTION)
-                        } else {
-                            &choice.description
-                        };
-                        ui.label(RichText::new(text).color(p.text2));
+                        let label = self.label(&choice.name);
+                        ui.label(RichText::new(label.as_ref()).size(17.0).strong());
+                        // Guides and the mod's page only know the original name.
+                        if label != choice.name {
+                            ui.label(RichText::new(&choice.name).small().color(p.text3));
+                        }
+                        self.description(ui, &choice.description, p);
                         if let Some(path) = choice.image.as_deref().and_then(|i| fomod.file(i)) {
                             ui.add_space(6.0);
                             ui.add(
@@ -276,6 +321,28 @@ impl FomodWindow {
                         }
                     });
             });
+    }
+}
+
+impl FomodWindow {
+    fn description(&self, ui: &mut Ui, text: &str, p: &Palette) {
+        if text.trim().is_empty() {
+            ui.label(RichText::new(t(k::fomod::NO_DESCRIPTION)).color(p.text2));
+            return;
+        }
+        let mut shown = Cow::Borrowed(text);
+        if self.translated {
+            match self.translator.lookup(text, &self.target, ui.ctx()) {
+                Translation::Done(translated) => shown = Cow::Owned(translated),
+                Translation::Pending => {
+                    ui.weak(t(k::gamebanana::TRANSLATING));
+                }
+                Translation::Failed(error) => {
+                    ui.weak(tf(k::gamebanana::TRANSLATE_FAILED, &[("error", &error)]));
+                }
+            }
+        }
+        ui.label(RichText::new(shown).color(p.text2));
     }
 }
 

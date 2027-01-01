@@ -129,6 +129,8 @@ pub(crate) struct App {
     pub tool: Option<&'static str>,
     /// The GameBanana window of a Reloaded-II game, when open.
     pub gamebanana: Option<Box<gamebanana::Banana>>,
+    /// Translations of installers, kept between them.
+    pub translator: translate::Translator,
     pub new_game: Option<NewGame>,
     /// The instance manager window, when open.
     pub instance_manager: Option<crate::ui::instance_manager::InstanceManager>,
@@ -220,6 +222,7 @@ impl App {
             install_chain: 0,
             tool: None,
             gamebanana: None,
+            translator: translate::Translator::default(),
             running: None,
             run_window: RunWindow::Idle,
             close_after_run: false,

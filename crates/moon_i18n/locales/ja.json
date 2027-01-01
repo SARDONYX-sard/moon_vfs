@@ -89,7 +89,7 @@
     "no_action": "何もしない",
     "list_controls": "リスト操作",
     "mod_alt_click": "Mod の Alt＋左クリック",
-    "auto_translate": "Reloaded-II の設定説明を自動翻訳（Google 翻訳）",
+    "auto_translate": "Reloaded-II の設定説明と FOMOD インストーラーを自動翻訳（Google 翻訳）",
     "follow_sources": "切り替え元",
     "follow_files": "Mod 選択時に「ファイル」へ切り替え",
     "follow_origin": "提供元の Mod を自動選択",
@@ -831,7 +831,8 @@
     "not_usable": "使用不可",
     "nothing_to_choose_install_copies_the_installer_s": "選択肢なし: インストールでインストーラーのファイルをコピー。",
     "one_or_none": "1 つまたはなし",
-    "this_installer_s_requirements_are_not_met_it_may": "このインストーラーの要件を満たしていない。動かない可能性あり。"
+    "this_installer_s_requirements_are_not_met_it_may": "このインストーラーの要件を満たしていない。動かない可能性あり。",
+    "translate": "翻訳"
   },
   "paths": {
     "open_directory": "{dir} を開く",

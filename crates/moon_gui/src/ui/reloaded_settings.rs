@@ -233,14 +233,10 @@ fn tooltip(
     if let Some(description) = description.filter(|s| !s.trim().is_empty()) {
         let mut translated = None;
         if let Some(target) = target {
-            match translator.get(description, target) {
-                Some(Translation::Done(text)) => translated = Some(text),
-                Some(Translation::Failed(_)) => {}
-                state => {
-                    if state.is_none() {
-                        let ctx = ui.ctx().clone();
-                        translator.request(description, target, move || ctx.request_repaint());
-                    }
+            match translator.lookup(description, target, ui.ctx()) {
+                Translation::Done(text) => translated = Some(text),
+                Translation::Failed(_) => {}
+                Translation::Pending => {
                     ui.spinner();
                 }
             }

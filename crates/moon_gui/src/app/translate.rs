@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Machine translation of mod descriptions (the mod site window) into the UI's language, by
+//! Machine translation of mod descriptions and installers into the UI's language, by
 //! Google Translate's public endpoint (no key). Only the text is sent; results are kept for
 //! the session.
 
+use std::collections::hash_map::Entry;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -55,6 +56,67 @@ impl Translator {
             done();
         });
     }
+
+    /// The translation of `text`, asked for if nobody did; the UI repaints when it is there.
+    pub(crate) fn lookup(&self, text: &str, target: &str, ctx: &egui::Context) -> Translation {
+        self.get(text, target).unwrap_or_else(|| {
+            let ctx = ctx.clone();
+            self.request(text, target, move || ctx.request_repaint());
+            Translation::Pending
+        })
+    }
+
+    /// Lets failed translations be asked for again.
+    pub(crate) fn forget_failures(&self) {
+        let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+        cache.retain(|_, translation| !matches!(translation, Translation::Failed(_)));
+    }
+
+    /// Asks for many short texts, such as the labels of a page, with one request: one for
+    /// each could make Google refuse them. Those asked for before are left out.
+    pub(crate) fn request_labels<'a>(
+        &self,
+        labels: impl IntoIterator<Item = &'a str>,
+        target: &str,
+        ctx: &egui::Context,
+    ) {
+        let mut missing = Vec::new();
+        {
+            let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
+            for label in labels.into_iter().filter(|l| !l.trim().is_empty()) {
+                if let Entry::Vacant(entry) = cache.entry((target.to_owned(), label.to_owned())) {
+                    entry.insert(Translation::Pending);
+                    missing.push(label.to_owned());
+                }
+            }
+        }
+        if missing.is_empty() {
+            return;
+        }
+        let (cache, target, ctx) = (Arc::clone(&self.cache), target.to_owned(), ctx.clone());
+        let _ = std::thread::Builder::new().name("translate".into()).spawn(move || {
+            let results = translate_labels(&missing, |text| translate(text, &target));
+            let mut cache = cache.lock().unwrap_or_else(PoisonError::into_inner);
+            cache.extend(missing.into_iter().map(|label| (target.clone(), label)).zip(results));
+            drop(cache);
+            ctx.request_repaint();
+        });
+    }
+}
+
+/// One translation per label: all of them as the lines of one text, or one by one when the
+/// lines do not come back as they were.
+fn translate_labels(labels: &[String], translate: impl Fn(&str) -> Result<String, String>) -> Vec<Translation> {
+    let lines: Vec<String> = labels.iter().map(|l| l.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+    let text = match translate(&lines.join("\n")) {
+        Ok(text) => text,
+        Err(error) => return vec![Translation::Failed(error); labels.len()],
+    };
+    let translated: Vec<&str> = text.trim_end().split('\n').map(str::trim).collect();
+    if translated.len() == lines.len() && translated.iter().all(|line| !line.is_empty()) {
+        return translated.into_iter().map(|line| Translation::Done(line.to_owned())).collect();
+    }
+    lines.iter().map(|line| translate(line).map_or_else(Translation::Failed, Translation::Done)).collect()
 }
 
 /// The Google Translate code of a UI language (`ja`, `en-US`, `zh_TW`, ...).
@@ -133,6 +195,28 @@ mod tests {
     }
 
     #[test]
+    fn labels_go_as_one_text() {
+        let labels = ["High\n quality".to_owned(), "Low".to_owned()];
+        let calls = std::cell::Cell::new(0);
+        let results = translate_labels(&labels, |text| {
+            calls.set(calls.get() + 1);
+            assert_eq!(text, "High quality\nLow");
+            Ok("高画質\n低\n".into())
+        });
+        assert_eq!(results, [Translation::Done("高画質".into()), Translation::Done("低".into())]);
+        assert_eq!(calls.get(), 1);
+    }
+
+    #[test]
+    fn labels_whose_lines_got_lost_go_one_by_one() {
+        let labels = ["A".to_owned(), "B".to_owned()];
+        let results = translate_labels(&labels, |text| Ok(text.replace('\n', " ").to_lowercase()));
+        assert_eq!(results, [Translation::Done("a".into()), Translation::Done("b".into())]);
+        let failed = translate_labels(&labels, |_| Err("offline".into()));
+        assert_eq!(failed, vec![Translation::Failed("offline".into()); 2]);
+    }
+
+    #[test]
     fn ui_languages_become_google_codes() {
         assert_eq!(target_of("ja"), "ja");
         assert_eq!(target_of("en-US"), "en");
@@ -154,5 +238,7 @@ mod tests {
     #[ignore = "uses the network"]
     fn translates() {
         println!("{:?}", translate("Changes the resolution.\nSecond line.", "ja"));
+        let labels = ["Main Files", "Choose one", "2K Textures", "None", "ENB Patch"].map(str::to_owned);
+        println!("{:?}", translate_labels(&labels, |text| translate(text, "ja")));
     }
 }

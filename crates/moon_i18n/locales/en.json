@@ -90,7 +90,7 @@
     "no_action": "Do nothing",
     "list_controls": "List controls",
     "mod_alt_click": "Alt+left-click a mod",
-    "auto_translate": "Auto-translate Reloaded-II tooltips (Google Translate)",
+    "auto_translate": "Auto-translate Reloaded-II tooltips and FOMOD installers (Google Translate)",
     "follow_sources": "From tabs",
     "follow_files": "Switch to Files when selecting a mod",
     "follow_origin": "Automatically select the source mod",
@@ -833,7 +833,8 @@
     "not_usable": "not usable",
     "nothing_to_choose_install_copies_the_installer_s": "Nothing to choose: Install copies the installer's files.",
     "one_or_none": "one or none",
-    "this_installer_s_requirements_are_not_met_it_may": "This installer's requirements are not met; it may not work."
+    "this_installer_s_requirements_are_not_met_it_may": "This installer's requirements are not met; it may not work.",
+    "translate": "Translate"
   },
   "paths": {
     "open_directory": "Open {dir}",
