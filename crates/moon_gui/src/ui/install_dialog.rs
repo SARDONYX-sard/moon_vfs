@@ -111,7 +111,7 @@ impl Install {
         }
         egui::Grid::new("install").num_columns(2).show(ui, |ui| {
             ui.label(t(k::common::NAME));
-            ui.add(egui::TextEdit::singleline(&mut self.guess.name).desired_width(320.0));
+            ui.add(egui::TextEdit::singleline(&mut self.guess.name).desired_width(500.0));
             ui.end_row();
             ui.label(t(k::common::VERSION));
             ui.add(egui::TextEdit::singleline(&mut self.guess.version));

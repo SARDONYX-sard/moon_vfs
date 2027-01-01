@@ -82,6 +82,11 @@ pub(crate) enum Then {
 }
 
 impl Then {
+    /// Whether it asks for a priority, and not for a name.
+    const fn is_number(&self) -> bool {
+        matches!(self, Self::Priority(_) | Self::PluginPriority(_))
+    }
+
     fn request(self, name: String) -> Manage {
         match self {
             Self::NewMod(near) => Manage::CreateMod { name, near, separator: false },
@@ -98,6 +103,8 @@ impl Then {
     }
 }
 
+/// Width of the dialogs that ask for a name.
+const NAME_WIDTH: f32 = 640.0;
 /// Width of the colour dialog and its picker: a colour needs little room.
 const COLOR_WIDTH: f32 = 220.0;
 
@@ -128,15 +135,19 @@ impl App {
             Dialog::MoveOverwrite { .. } => t(k::mods::MOVE_OVERWRITE_TITLE),
         };
         let mut outcome = Outcome::Stay;
-        // Lists get a fixed height; prompts and confirmations fit their text.
-        let (width, height) = match &dialog {
-            Dialog::Profiles { .. } | Dialog::Transfer(_) => (640.0, 500.0),
-            Dialog::Backups { .. } => (440.0, 360.0),
-            Dialog::MoveOverwrite { .. } => (480.0, 480.0),
-            Dialog::Color { .. } => (COLOR_WIDTH, 0.0),
-            _ => (440.0, 0.0),
+        // Lists get a fixed height; prompts and confirmations fit their text. Names of mods and
+        // profiles are often long. egui remembers a window's size by its id, so that a small
+        // dialog with the id of a large one would get its size, or the other way around.
+        let (id, (width, height)) = match &dialog {
+            Dialog::Prompt { then, .. } if !then.is_number() => ("dialog_name", (NAME_WIDTH, 0.0)),
+            Dialog::Install(_) => ("dialog_install", (NAME_WIDTH, 0.0)),
+            Dialog::Profiles { .. } | Dialog::Transfer(_) => ("dialog_profiles", (640.0, 500.0)),
+            Dialog::Backups { .. } => ("dialog_backups", (440.0, 360.0)),
+            Dialog::MoveOverwrite { .. } => ("dialog_overwrite", (480.0, 480.0)),
+            Dialog::Color { .. } => ("dialog_color", (COLOR_WIDTH, 0.0)),
+            _ => ("dialog", (440.0, 0.0)),
         };
-        egui_glass::GlassWindow::new("dialog", title).size(width, height).show(&self.ctx, &mut open, |ui| {
+        egui_glass::GlassWindow::new(id, title).size(width, height).show(&self.ctx, &mut open, |ui| {
             outcome = match &mut dialog {
                 Dialog::Prompt { text, then, .. } => prompt(ui, text, matches!(then, Then::PluginPriority(_))),
                 Dialog::Confirm { message, .. } => confirm(ui, message),
@@ -223,7 +234,7 @@ impl App {
 }
 
 fn prompt(ui: &mut Ui, text: &mut String, numeric: bool) -> Outcome {
-    let edit = ui.add(egui::TextEdit::singleline(text).desired_width(320.0));
+    let edit = ui.add(egui::TextEdit::singleline(text).desired_width(f32::INFINITY));
     edit.request_focus();
     let valid = if numeric { text.trim().parse::<usize>().is_ok() } else { !text.trim().is_empty() };
     buttons(ui, valid, "OK", true)
