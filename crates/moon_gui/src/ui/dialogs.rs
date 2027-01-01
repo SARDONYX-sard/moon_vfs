@@ -103,8 +103,8 @@ impl Then {
     }
 }
 
-/// Width of the dialogs that ask for a name.
-const NAME_WIDTH: f32 = 640.0;
+/// Width of the dialogs with names of mods: about 50 Japanese letters, as translated names are long.
+const NAME_WIDTH: f32 = 900.0;
 /// Width of the colour dialog and its picker: a colour needs little room.
 const COLOR_WIDTH: f32 = 220.0;
 
@@ -143,7 +143,7 @@ impl App {
             Dialog::Install(_) => ("dialog_install", (NAME_WIDTH, 0.0)),
             Dialog::Profiles { .. } | Dialog::Transfer(_) => ("dialog_profiles", (640.0, 500.0)),
             Dialog::Backups { .. } => ("dialog_backups", (440.0, 360.0)),
-            Dialog::MoveOverwrite { .. } => ("dialog_overwrite", (480.0, 480.0)),
+            Dialog::MoveOverwrite { .. } => ("dialog_overwrite", (NAME_WIDTH, 600.0)),
             Dialog::Color { .. } => ("dialog_color", (COLOR_WIDTH, 0.0)),
             _ => ("dialog", (440.0, 0.0)),
         };

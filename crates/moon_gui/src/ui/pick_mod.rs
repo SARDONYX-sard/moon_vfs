@@ -4,7 +4,11 @@
 //!
 //! [`list`] is the list alone; [`ui`] the dialog that moves the overwrite's content, or a part of it, into a mod.
 
-use egui::{Key, RichText, ScrollArea, Sense, TextStyle, Ui, vec2};
+use egui::{
+    Key, RichText, ScrollArea, Sense, TextStyle, Ui,
+    text::{LayoutJob, TextWrapping},
+    vec2,
+};
 use egui_glass::{Button, Palette};
 use moon_core::{ModEntry, ModId, ModKind, ModList, Session};
 use moon_i18n::{k, t};
@@ -151,9 +155,11 @@ fn show_row(ui: &mut Ui, p: &Palette, entry: &ModEntry, picked: bool) -> egui::R
     };
     ui.painter().rect_filled(rect, 4.0, fill);
 
-    let clip = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
-    let at = align.pos_in_rect(&rect.shrink2(vec2(8.0, 0.0)));
-    clip.text(at, align, &entry.name, TextStyle::Body.resolve(ui.style()), color);
+    let inner = rect.shrink2(vec2(8.0, 0.0));
+    let mut job = LayoutJob::simple_singleline(entry.name.clone(), TextStyle::Body.resolve(ui.style()), color);
+    job.wrap = TextWrapping::truncate_at_width(inner.width());
+    let name = ui.painter().layout_job(job);
+    ui.painter().galley(align.align_size_within_rect(name.size(), inner).min, name, color);
     response
 }
 

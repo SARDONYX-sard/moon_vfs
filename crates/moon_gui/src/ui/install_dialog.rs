@@ -101,6 +101,8 @@ impl Install {
     }
 
     pub(super) fn ui(&mut self, ui: &mut Ui) -> Outcome {
+        /// Room for the labels in front of the fields.
+        const LABEL: f32 = 110.0;
         let p = Palette::get(ui.ctx());
         if let Some(again) = &self.again {
             if let Some(archive) = sources(ui, again, self.archive.as_deref(), &p) {
@@ -109,9 +111,11 @@ impl Install {
         } else if let Some(archive) = &self.archive {
             ui.label(RichText::new(archive.display().to_string()).small().color(p.text3));
         }
+        // As its least size: a grid cuts `desired_width` to what the column had before.
+        let width = (ui.available_width() - LABEL).max(200.0);
         egui::Grid::new("install").num_columns(2).show(ui, |ui| {
             ui.label(t(k::common::NAME));
-            ui.add(egui::TextEdit::singleline(&mut self.guess.name).desired_width(500.0));
+            ui.add(egui::TextEdit::singleline(&mut self.guess.name).min_size(egui::vec2(width, 0.0)));
             ui.end_row();
             ui.label(t(k::common::VERSION));
             ui.add(egui::TextEdit::singleline(&mut self.guess.version));
